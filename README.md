@@ -68,7 +68,7 @@ autres fichiers. Si Windows la bloque un jour quand même, `npm start` lance l'a
 
 ## Données & base (SQLite)
 
-Fichier : `%APPDATA%jdr-tablempagne.db`.
+Fichier : `%APPDATA%\jdr-table\campagne.db`.
 
 | Table | Contenu |
 |---|---|
@@ -84,7 +84,7 @@ Les vitesses sont en **mètres**. Les modificateurs (+2 pour 14) ne sont pas sto
 
 ### La visualiser
 1. Installe **DB Browser for SQLite** (gratuit) : https://sqlitebrowser.org/dl/ (version Windows).
-2. *Ouvrir une base de données* → `%APPDATA%jdr-tablempagne.db`. Tape ce chemin dans la barre d'adresse de la fenêtre.
+2. *Ouvrir une base de données* → `%APPDATA%\jdr-table\campagne.db`. Tape ce chemin dans la barre d'adresse de la fenêtre.
 3. Onglet **Parcourir les données** : choisis la table (`creatures`, `tokens`…).
 4. Onglet **Exécuter le SQL** pour poser des questions, par exemple :
    ```sql
