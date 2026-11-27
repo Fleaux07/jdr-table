@@ -1,0 +1,493 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import {
+  DEFAULT_SCENE,
+  type Asset,
+  type AssetKind,
+  type Creature,
+  type Scene,
+  type Token,
+} from '../src/shared/types.js';
+import { imageSize } from './imageSize.js';
+import { SRD_CREATURES } from './seed.js';
+
+/**
+ * Migrations du schéma, dans l'ordre. On n'en modifie JAMAIS une déjà publiée :
+ * pour changer la base, on ajoute une nouvelle entrée à la fin.
+ * `PRAGMA user_version` retient combien ont déjà été appliquées.
+ */
+const MIGRATIONS: string[] = [
+  /* 1 — création */ `
+  CREATE TABLE assets (
+    id          TEXT PRIMARY KEY,
+    file        TEXT NOT NULL UNIQUE,          -- nom du fichier dans uploads/
+    name        TEXT NOT NULL DEFAULT '',
+    kind        TEXT NOT NULL DEFAULT 'map' CHECK (kind IN ('map', 'token', 'handout')),
+    tags        TEXT NOT NULL DEFAULT '[]',     -- JSON : ["donjon", "nuit"]
+    width       INTEGER NOT NULL DEFAULT 0,
+    height      INTEGER NOT NULL DEFAULT 0,
+    hash        TEXT NOT NULL UNIQUE,          -- empreinte SHA-256 : évite les doublons
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE creatures (
+    id                      TEXT PRIMARY KEY,
+    name                    TEXT NOT NULL,
+    kind                    TEXT NOT NULL DEFAULT 'monster' CHECK (kind IN ('monster', 'npc', 'pc')),
+    size                    TEXT NOT NULL DEFAULT 'medium'
+                            CHECK (size IN ('tiny', 'small', 'medium', 'large', 'huge', 'gargantuan')),
+    creature_type           TEXT NOT NULL DEFAULT '',
+    alignment               TEXT NOT NULL DEFAULT '',
+    ac                      INTEGER NOT NULL DEFAULT 10,
+    ac_note                 TEXT NOT NULL DEFAULT '',
+    hp_max                  INTEGER NOT NULL DEFAULT 1,
+    hit_dice                TEXT NOT NULL DEFAULT '',
+    speed                   TEXT NOT NULL DEFAULT '{"walk":9}',  -- JSON, en mètres
+    str                     INTEGER NOT NULL DEFAULT 10,
+    dex                     INTEGER NOT NULL DEFAULT 10,
+    con                     INTEGER NOT NULL DEFAULT 10,
+    int                     INTEGER NOT NULL DEFAULT 10,
+    wis                     INTEGER NOT NULL DEFAULT 10,
+    cha                     INTEGER NOT NULL DEFAULT 10,
+    saves                   TEXT NOT NULL DEFAULT '{}',  -- JSON {"dex": 4}
+    skills                  TEXT NOT NULL DEFAULT '{}',  -- JSON {"Discrétion": 6}
+    damage_vulnerabilities  TEXT NOT NULL DEFAULT '',
+    damage_resistances      TEXT NOT NULL DEFAULT '',
+    damage_immunities       TEXT NOT NULL DEFAULT '',
+    condition_immunities    TEXT NOT NULL DEFAULT '',
+    senses                  TEXT NOT NULL DEFAULT '',
+    passive_perception      INTEGER NOT NULL DEFAULT 10,
+    languages               TEXT NOT NULL DEFAULT '',
+    cr                      TEXT NOT NULL DEFAULT '0',
+    xp                      INTEGER NOT NULL DEFAULT 0,
+    proficiency_bonus       INTEGER NOT NULL DEFAULT 2,
+    class_level             TEXT NOT NULL DEFAULT '',
+    traits                  TEXT NOT NULL DEFAULT '[]',  -- JSON [{"name": "...", "desc": "..."}]
+    actions                 TEXT NOT NULL DEFAULT '[]',
+    bonus_actions           TEXT NOT NULL DEFAULT '[]',
+    reactions               TEXT NOT NULL DEFAULT '[]',
+    legendary_actions       TEXT NOT NULL DEFAULT '[]',
+    notes                   TEXT NOT NULL DEFAULT '',
+    token_asset_id          TEXT REFERENCES assets(id) ON DELETE SET NULL,
+    source                  TEXT NOT NULL DEFAULT '',
+    created_at              TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at              TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX creatures_name ON creatures(name);
+
+  CREATE TABLE scenes (
+    id            TEXT PRIMARY KEY,
+    name          TEXT NOT NULL,
+    map_asset_id  TEXT REFERENCES assets(id) ON DELETE SET NULL,
+    grid          TEXT NOT NULL,   -- JSON (taille, décalage, couleur…)
+    view          TEXT NOT NULL,   -- JSON (cadrage de la télé)
+    notes         TEXT NOT NULL DEFAULT '',
+    sort_order    INTEGER NOT NULL DEFAULT 0,
+    created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE tokens (
+    id              TEXT PRIMARY KEY,
+    scene_id        TEXT NOT NULL REFERENCES scenes(id) ON DELETE CASCADE,
+    creature_id     TEXT REFERENCES creatures(id) ON DELETE SET NULL,
+    name            TEXT NOT NULL,
+    color           TEXT NOT NULL,
+    size            INTEGER NOT NULL DEFAULT 1,
+    col             INTEGER NOT NULL,
+    row             INTEGER NOT NULL,
+    image_asset_id  TEXT REFERENCES assets(id) ON DELETE SET NULL,
+    hidden          INTEGER NOT NULL DEFAULT 0,   -- 0/1
+    hp_current      INTEGER,
+    hp_temp         INTEGER NOT NULL DEFAULT 0,
+    conditions      TEXT NOT NULL DEFAULT '[]',   -- JSON ["à terre"]
+    initiative      INTEGER,
+    sort_order      INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX tokens_scene ON tokens(scene_id);
+
+  CREATE TABLE settings (
+    key    TEXT PRIMARY KEY,
+    value  TEXT NOT NULL   -- JSON
+  );
+  `,
+];
+
+type Row = Record<string, unknown>;
+
+const newId = () => crypto.randomUUID();
+const json = (v: unknown) => JSON.stringify(v ?? null);
+function parse<T>(v: unknown, fallback: T): T {
+  try {
+    return v == null ? fallback : (JSON.parse(String(v)) as T);
+  } catch {
+    return fallback;
+  }
+}
+
+export type Db = ReturnType<typeof openDatabase>;
+
+export function openDatabase(dataDir: string) {
+  const uploadsDir = path.join(dataDir, 'uploads');
+  fs.mkdirSync(uploadsDir, { recursive: true });
+  const dbFile = path.join(dataDir, 'campagne.db');
+  const db = new DatabaseSync(dbFile);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
+
+  /** Exécute fn dans une transaction : tout ou rien. */
+  function tx<T>(fn: () => T): T {
+    db.exec('BEGIN');
+    try {
+      const result = fn();
+      db.exec('COMMIT');
+      return result;
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
+  // ------------------------------------------------------------ migrations
+  const version = Number((db.prepare('PRAGMA user_version').get() as Row).user_version);
+  for (let v = version; v < MIGRATIONS.length; v++) {
+    tx(() => {
+      db.exec(MIGRATIONS[v]);
+      db.exec(`PRAGMA user_version = ${v + 1}`);
+    });
+  }
+
+  // ------------------------------------------------------------ settings
+  function getSetting<T>(key: string, fallback: T): T {
+    const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as Row | undefined;
+    return row ? parse(row.value, fallback) : fallback;
+  }
+  function setSetting(key: string, value: unknown) {
+    db.prepare(
+      'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    ).run(key, json(value));
+  }
+
+  // ------------------------------------------------------------ assets
+  const urlOf = (file: string) => `/uploads/${file}`;
+  const fileOfUrl = (url: string | undefined) => (url?.startsWith('/uploads/') ? url.slice('/uploads/'.length) : null);
+
+  function rowToAsset(r: Row): Asset {
+    return {
+      id: String(r.id),
+      file: String(r.file),
+      url: urlOf(String(r.file)),
+      name: String(r.name),
+      kind: r.kind as AssetKind,
+      tags: parse(r.tags, []),
+      width: Number(r.width),
+      height: Number(r.height),
+    };
+  }
+
+  /**
+   * Enregistre une image : écrit le fichier dans uploads/ et l'ajoute à la base.
+   * Si la même image (même empreinte) existe déjà, on renvoie celle-là.
+   */
+  function registerAsset(data: Buffer, ext: string, name: string, kind: AssetKind): Asset {
+    const hash = crypto.createHash('sha256').update(data).digest('hex');
+    const existing = db.prepare('SELECT * FROM assets WHERE hash = ?').get(hash) as Row | undefined;
+    if (existing) return rowToAsset(existing);
+    const file = hash.slice(0, 16) + ext;
+    fs.writeFileSync(path.join(uploadsDir, file), data);
+    const { width, height } = imageSize(data);
+    const id = newId();
+    db.prepare('INSERT INTO assets (id, file, name, kind, width, height, hash) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      id, file, name, kind, width, height, hash,
+    );
+    return rowToAsset(db.prepare('SELECT * FROM assets WHERE id = ?').get(id) as Row);
+  }
+
+  /** Ajoute à la base un fichier déjà présent dans uploads/ (images d'avant la base). */
+  function registerExistingFile(file: string, kind: AssetKind): Asset | null {
+    const known = db.prepare('SELECT * FROM assets WHERE file = ?').get(file) as Row | undefined;
+    if (known) return rowToAsset(known);
+    const full = path.join(uploadsDir, file);
+    if (!fs.existsSync(full)) return null;
+    const data = fs.readFileSync(full);
+    const hash = crypto.createHash('sha256').update(data).digest('hex');
+    const dup = db.prepare('SELECT * FROM assets WHERE hash = ?').get(hash) as Row | undefined;
+    if (dup) return rowToAsset(dup);
+    const { width, height } = imageSize(data);
+    const id = newId();
+    db.prepare('INSERT INTO assets (id, file, name, kind, width, height, hash) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      id, file, file, kind, width, height, hash,
+    );
+    return rowToAsset(db.prepare('SELECT * FROM assets WHERE id = ?').get(id) as Row);
+  }
+
+  function assetIdForUrl(url: string | undefined, kind: AssetKind): string | null {
+    const file = fileOfUrl(url);
+    return file ? (registerExistingFile(file, kind)?.id ?? null) : null;
+  }
+
+  function listAssets(kind?: AssetKind): Asset[] {
+    const rows = kind
+      ? db.prepare('SELECT * FROM assets WHERE kind = ? ORDER BY created_at DESC').all(kind)
+      : db.prepare('SELECT * FROM assets ORDER BY created_at DESC').all();
+    return (rows as Row[]).map(rowToAsset);
+  }
+
+  // ------------------------------------------------------------ scènes
+  function loadScene(id: string): Scene | null {
+    const s = db
+      .prepare(
+        `SELECT s.*, a.file AS map_file, a.width AS map_w, a.height AS map_h
+         FROM scenes s LEFT JOIN assets a ON a.id = s.map_asset_id WHERE s.id = ?`,
+      )
+      .get(id) as Row | undefined;
+    if (!s) return null;
+    const tokens = (
+      db
+        .prepare(
+          `SELECT t.*, a.file AS image_file FROM tokens t
+           LEFT JOIN assets a ON a.id = t.image_asset_id
+           WHERE t.scene_id = ? ORDER BY t.sort_order`,
+        )
+        .all(id) as Row[]
+    ).map(
+      (t): Token => ({
+        id: String(t.id),
+        name: String(t.name),
+        color: String(t.color),
+        size: Number(t.size),
+        col: Number(t.col),
+        row: Number(t.row),
+        imageUrl: t.image_file ? urlOf(String(t.image_file)) : undefined,
+        hidden: Number(t.hidden) === 1,
+        creatureId: (t.creature_id as string | null) ?? null,
+        hpCurrent: t.hp_current == null ? null : Number(t.hp_current),
+        hpTemp: Number(t.hp_temp),
+        conditions: parse(t.conditions, []),
+        initiative: t.initiative == null ? null : Number(t.initiative),
+      }),
+    );
+    return {
+      id: String(s.id),
+      name: String(s.name),
+      map: s.map_file ? { url: urlOf(String(s.map_file)), width: Number(s.map_w), height: Number(s.map_h) } : null,
+      grid: { ...DEFAULT_SCENE.grid, ...parse(s.grid, {}) },
+      view: { ...DEFAULT_SCENE.view, ...parse(s.view, {}) },
+      tokens,
+    };
+  }
+
+  /** Enregistre une scène complète (et ses pions) d'un coup. */
+  function saveScene(scene: Scene) {
+    tx(() => {
+      const mapAssetId = scene.map ? assetIdForUrl(scene.map.url, 'map') : null;
+      db.prepare(
+        `INSERT INTO scenes (id, name, map_asset_id, grid, view) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, map_asset_id = excluded.map_asset_id,
+           grid = excluded.grid, view = excluded.view, updated_at = datetime('now')`,
+      ).run(scene.id, scene.name, mapAssetId, json(scene.grid), json(scene.view));
+
+      db.prepare('DELETE FROM tokens WHERE scene_id = ?').run(scene.id);
+      const insert = db.prepare(
+        `INSERT INTO tokens (id, scene_id, creature_id, name, color, size, col, row, image_asset_id,
+           hidden, hp_current, hp_temp, conditions, initiative, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      scene.tokens.forEach((t, i) => {
+        const creatureOk =
+          t.creatureId && db.prepare('SELECT 1 FROM creatures WHERE id = ?').get(t.creatureId) ? t.creatureId : null;
+        insert.run(
+          t.id, scene.id, creatureOk, t.name, t.color, t.size, Math.round(t.col), Math.round(t.row),
+          assetIdForUrl(t.imageUrl, 'token'), t.hidden ? 1 : 0, t.hpCurrent ?? null, t.hpTemp ?? 0,
+          json(t.conditions ?? []), t.initiative ?? null, i,
+        );
+      });
+    });
+  }
+
+  function listScenes(): { id: string; name: string }[] {
+    return (db.prepare('SELECT id, name FROM scenes ORDER BY sort_order, created_at').all() as Row[]).map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+    }));
+  }
+
+  /** La scène affichée ; en crée une vide s'il n'y en a aucune. */
+  function getActiveScene(): Scene {
+    const activeId = getSetting<string | null>('active_scene_id', null);
+    const scene = (activeId && loadScene(activeId)) || (listScenes()[0] && loadScene(listScenes()[0].id));
+    if (scene) {
+      if (scene.id !== activeId) setSetting('active_scene_id', scene.id);
+      return scene;
+    }
+    const fresh: Scene = { ...DEFAULT_SCENE, id: newId() };
+    saveScene(fresh);
+    setSetting('active_scene_id', fresh.id);
+    return fresh;
+  }
+
+  // ------------------------------------------------------------ créatures (bestiaire)
+  function rowToCreature(r: Row): Creature {
+    return {
+      id: String(r.id),
+      name: String(r.name),
+      kind: r.kind as Creature['kind'],
+      size: r.size as Creature['size'],
+      creatureType: String(r.creature_type),
+      alignment: String(r.alignment),
+      ac: Number(r.ac),
+      acNote: String(r.ac_note),
+      hpMax: Number(r.hp_max),
+      hitDice: String(r.hit_dice),
+      speed: parse(r.speed, {}),
+      abilities: {
+        str: Number(r.str), dex: Number(r.dex), con: Number(r.con),
+        int: Number(r.int), wis: Number(r.wis), cha: Number(r.cha),
+      },
+      saves: parse(r.saves, {}),
+      skills: parse(r.skills, {}),
+      damageVulnerabilities: String(r.damage_vulnerabilities),
+      damageResistances: String(r.damage_resistances),
+      damageImmunities: String(r.damage_immunities),
+      conditionImmunities: String(r.condition_immunities),
+      senses: String(r.senses),
+      passivePerception: Number(r.passive_perception),
+      languages: String(r.languages),
+      cr: String(r.cr),
+      xp: Number(r.xp),
+      proficiencyBonus: Number(r.proficiency_bonus),
+      classLevel: String(r.class_level),
+      traits: parse(r.traits, []),
+      actions: parse(r.actions, []),
+      bonusActions: parse(r.bonus_actions, []),
+      reactions: parse(r.reactions, []),
+      legendaryActions: parse(r.legendary_actions, []),
+      notes: String(r.notes),
+      tokenAssetId: (r.token_asset_id as string | null) ?? null,
+      source: String(r.source),
+    };
+  }
+
+  function listCreatures(search = ''): Creature[] {
+    return (
+      db
+        .prepare('SELECT * FROM creatures WHERE name LIKE ? ORDER BY name COLLATE NOCASE')
+        .all(`%${search}%`) as Row[]
+    ).map(rowToCreature);
+  }
+
+  function getCreature(id: string): Creature | null {
+    const r = db.prepare('SELECT * FROM creatures WHERE id = ?').get(id) as Row | undefined;
+    return r ? rowToCreature(r) : null;
+  }
+
+  /** Crée ou met à jour un statblock. Sans id → création. */
+  function saveCreature(c: Omit<Creature, 'id'> & { id?: string }): Creature {
+    const id = c.id || newId();
+    const a = c.abilities;
+    db.prepare(
+      `INSERT INTO creatures (id, name, kind, size, creature_type, alignment, ac, ac_note, hp_max, hit_dice, speed,
+         str, dex, con, int, wis, cha, saves, skills, damage_vulnerabilities, damage_resistances, damage_immunities,
+         condition_immunities, senses, passive_perception, languages, cr, xp, proficiency_bonus, class_level,
+         traits, actions, bonus_actions, reactions, legendary_actions, notes, token_asset_id, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         name = excluded.name, kind = excluded.kind, size = excluded.size, creature_type = excluded.creature_type,
+         alignment = excluded.alignment, ac = excluded.ac, ac_note = excluded.ac_note, hp_max = excluded.hp_max,
+         hit_dice = excluded.hit_dice, speed = excluded.speed, str = excluded.str, dex = excluded.dex,
+         con = excluded.con, int = excluded.int, wis = excluded.wis, cha = excluded.cha, saves = excluded.saves,
+         skills = excluded.skills, damage_vulnerabilities = excluded.damage_vulnerabilities,
+         damage_resistances = excluded.damage_resistances, damage_immunities = excluded.damage_immunities,
+         condition_immunities = excluded.condition_immunities, senses = excluded.senses,
+         passive_perception = excluded.passive_perception, languages = excluded.languages, cr = excluded.cr,
+         xp = excluded.xp, proficiency_bonus = excluded.proficiency_bonus, class_level = excluded.class_level,
+         traits = excluded.traits, actions = excluded.actions, bonus_actions = excluded.bonus_actions,
+         reactions = excluded.reactions, legendary_actions = excluded.legendary_actions, notes = excluded.notes,
+         token_asset_id = excluded.token_asset_id, source = excluded.source, updated_at = datetime('now')`,
+    ).run(
+      id, c.name, c.kind, c.size, c.creatureType, c.alignment, c.ac, c.acNote, c.hpMax, c.hitDice, json(c.speed),
+      a.str, a.dex, a.con, a.int, a.wis, a.cha, json(c.saves), json(c.skills), c.damageVulnerabilities,
+      c.damageResistances, c.damageImmunities, c.conditionImmunities, c.senses, c.passivePerception, c.languages,
+      c.cr, c.xp, c.proficiencyBonus, c.classLevel, json(c.traits), json(c.actions), json(c.bonusActions),
+      json(c.reactions), json(c.legendaryActions), c.notes, c.tokenAssetId, c.source,
+    );
+    return getCreature(id)!;
+  }
+
+  function deleteCreature(id: string) {
+    db.prepare('DELETE FROM creatures WHERE id = ?').run(id);
+  }
+
+  // ------------------------------------------------------------ premier lancement
+  /** Reprend les données d'avant la base (scene.json + images) et ajoute les exemples SRD. */
+  function firstRunImport() {
+    const legacy = path.join(dataDir, 'scene.json');
+    if (fs.existsSync(legacy) && listScenes().length === 0) {
+      const old = parse<Partial<Scene>>(fs.readFileSync(legacy, 'utf8'), {});
+      const scene: Scene = {
+        ...DEFAULT_SCENE,
+        ...old,
+        id: newId(),
+        name: 'Scène 1',
+        grid: { ...DEFAULT_SCENE.grid, ...old.grid },
+        view: { ...DEFAULT_SCENE.view, ...old.view },
+        tokens: old.tokens ?? [],
+      };
+      saveScene(scene);
+      setSetting('active_scene_id', scene.id);
+      fs.renameSync(legacy, legacy + '.bak');
+    }
+
+    // Images restantes (non utilisées par la scène) : on les range en « illustration ».
+    tx(() => {
+      for (const file of fs.readdirSync(uploadsDir)) {
+        if (/\.(png|jpe?g|webp|gif)$/i.test(file)) registerExistingFile(file, 'handout');
+      }
+    });
+
+    if (!getSetting('srd_seeded', false)) {
+      tx(() => {
+        for (const c of SRD_CREATURES) saveCreature(c);
+        setSetting('srd_seeded', true);
+      });
+    }
+  }
+
+  // ------------------------------------------------------------ sauvegardes
+  /** Copie de la base dans backups/ (on garde les `keep` plus récentes). */
+  function backup(keep = 10) {
+    const dir = path.join(dataDir, 'backups');
+    fs.mkdirSync(dir, { recursive: true });
+    const d = new Date();
+    const p2 = (n: number) => String(n).padStart(2, '0');
+    const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}`;
+    const target = path.join(dir, `campagne-${stamp}.db`);
+    if (!fs.existsSync(target)) db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+    const old = fs
+      .readdirSync(dir)
+      .filter((f) => /^campagne-.*\.db$/.test(f))
+      .sort()
+      .reverse()
+      .slice(keep);
+    for (const f of old) fs.rmSync(path.join(dir, f));
+  }
+
+  firstRunImport();
+
+  return {
+    file: dbFile,
+    uploadsDir,
+    registerAsset,
+    listAssets,
+    getActiveScene,
+    saveScene,
+    listScenes,
+    listCreatures,
+    getCreature,
+    saveCreature,
+    deleteCreature,
+    backup,
+    close: () => db.close(),
+  };
+}

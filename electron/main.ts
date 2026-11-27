@@ -1,6 +1,7 @@
 import net from 'node:net';
 import path from 'node:path';
 import { app, BrowserWindow, Menu, screen, shell } from 'electron';
+import { openDatabase } from './db.js';
 import { startServer } from './server.js';
 
 const DEV = process.argv.includes('--dev');
@@ -18,14 +19,30 @@ async function main() {
   await app.whenReady();
   Menu.setApplicationMenu(null);
 
+  // Base de données : %APPDATA%\jdr-table\campagne.db (+ copie de sauvegarde à chaque lancement)
+  const dataDir = app.getPath('userData');
+  const db = openDatabase(dataDir);
+  try {
+    db.backup();
+  } catch (e) {
+    console.error('Sauvegarde impossible :', e);
+  }
+
   const port = await findFreePort(3000);
   const server = await startServer({
     port,
     dev: DEV,
-    dataDir: app.getPath('userData'),
+    db,
     webDir: path.join(app.getAppPath(), 'dist-web'),
+    openDataFolder: () => void shell.openPath(dataDir),
   });
-  app.on('before-quit', () => server.close());
+  let closed = false;
+  app.on('before-quit', () => {
+    if (closed) return;
+    closed = true;
+    server.close(); // enregistre la scène en cours
+    db.close();
+  });
 
   const gm = new BrowserWindow({
     width: 1400,

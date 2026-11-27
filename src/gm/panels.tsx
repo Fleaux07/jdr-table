@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import QRCode from 'qrcode';
-import { uploadImage } from '../net/useSync';
+import { openDataFolder, uploadImage } from '../net/useSync';
 import type { Action, GmInfo, Grid, Scene, Token } from '../shared/types';
 
 type Dispatch = (a: Action) => void;
@@ -156,6 +156,9 @@ export function MapPanel({
         <ImagePicker label="Importer une carte" onFile={onImport} />
         {scene.map && <button onClick={() => dispatch({ type: 'map/set', map: null })}>Retirer</button>}
       </div>
+      <button onClick={() => openDataFolder()} title="Base de données (campagne.db), images et sauvegardes">
+        📁 Dossier des données
+      </button>
       {scene.map && (
         <p className="muted small">
           {scene.map.width} × {scene.map.height} px
@@ -326,7 +329,7 @@ export function TokenPanel({
               label={selected.imageUrl ? "Changer l'image" : 'Ajouter une image'}
               onFile={async (f) => {
                 try {
-                  const { url } = await uploadImage(f);
+                  const { url } = await uploadImage(f, 'token');
                   update(selected.id, { imageUrl: url });
                 } catch (e) {
                   alert((e as Error).message);

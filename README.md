@@ -40,6 +40,8 @@ npm run build:win  # fabrique release/win-unpacked/JDR Table.exe
 electron/main.ts     démarre le serveur et ouvre la fenêtre MJ (+ fenêtre joueurs en HDMI)
 electron/server.ts   serveur web (port 3000) + WebSocket temps réel + upload d'images
 electron/state.ts    l'état de la partie, les actions (reduce) et le filtre joueurs (toPlayerView)
+electron/db.ts       la base SQLite : schéma, migrations, lecture/écriture
+electron/seed.ts     les créatures d'exemple (SRD 5.1)
 src/shared/types.ts  les types communs (Scene, Token, Grid, Action…)
 src/board/Board.tsx  le plateau (Konva) partagé par les deux écrans
 src/gm/              l'écran MJ (GmApp + panneaux)
@@ -62,3 +64,36 @@ Windows 11 a une protection, **Smart App Control**, qui bloque les programmes sa
 payante. La version « un seul fichier » (portable) était bloquée. On fabrique donc une version **dossier**
 (`release/win-unpacked/`), qui n'est pas bloquée. Garde tout le dossier ensemble : le `.exe` a besoin des
 autres fichiers. Si Windows la bloque un jour quand même, `npm start` lance l'appli depuis le code source.
+
+## Données & base (SQLite)
+
+Fichier : `%APPDATA%jdr-tablecampagne.db`.
+
+| Table | Contenu |
+|---|---|
+| `scenes` | les scènes : carte, grille, cadrage télé, notes |
+| `tokens` | les pions de chaque scène, avec les infos MJ : PV actuels, états, initiative, statblock lié |
+| `creatures` | les statblocks D&D 5e (monstres, PNJ, PJ) |
+| `assets` | la fiche de chaque image du dossier `uploads/` (nom, type, taille) |
+| `settings` | les réglages, dont la scène active |
+
+Les champs écrits entre crochets ou accolades (`speed`, `skills`, `actions`…) sont du **JSON**.
+Exemple : `[{"name": "Morsure", "desc": "..."}]`.
+Les vitesses sont en **mètres**. Les modificateurs (+2 pour 14) ne sont pas stockés : ils sont calculés.
+
+### La visualiser
+1. Installe **DB Browser for SQLite** (gratuit) : https://sqlitebrowser.org/dl/ (version Windows).
+2. *Ouvrir une base de données* → `%APPDATA%jdr-tablecampagne.db`. Tape ce chemin dans la barre d'adresse de la fenêtre.
+3. Onglet **Parcourir les données** : choisis la table (`creatures`, `tokens`…).
+4. Onglet **Exécuter le SQL** pour poser des questions, par exemple :
+   ```sql
+   SELECT name, cr, ac, hp_max FROM creatures ORDER BY name;
+   SELECT t.name, t.hp_current, s.name AS scene FROM tokens t JOIN scenes s ON s.id = t.scene_id;
+   ```
+
+⚠️ Pendant que l'appli tourne, regarde seulement. Pour **modifier** à la main : ferme l'appli,
+modifie, clique **Écrire les modifications** (Ctrl+S), puis relance l'appli.
+
+### Faire évoluer le schéma
+Ajoute une entrée à la fin de `MIGRATIONS` dans `electron/db.ts` (ex. `ALTER TABLE creatures ADD COLUMN ...`).
+Ne modifie jamais une migration existante. L'appli applique les nouvelles migrations au lancement.

@@ -1,18 +1,18 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { ClientMessage, ScreenSize, ServerMessage } from '../src/shared/types.js';
+import type { AssetKind, ClientMessage, ScreenSize, ServerMessage } from '../src/shared/types.js';
+import type { Db } from './db.js';
 import { SceneStore, toPlayerView } from './state.js';
 
 export interface ServerOptions {
-  dataDir: string; // où sauvegarder la partie et les images
+  db: Db; // la base de données (scènes, images, bestiaire)
   webDir: string; // le site compilé (dist-web)
   dev: boolean; // en dev : Vite sert le site avec rechargement à chaud
   port: number;
+  openDataFolder: () => void; // ouvre le dossier des données dans l'Explorateur
 }
 
 interface Client {
@@ -44,28 +44,38 @@ export function lanAddresses(): string[] {
 }
 
 export async function startServer(opts: ServerOptions) {
-  const uploadsDir = path.join(opts.dataDir, 'uploads');
-  fs.mkdirSync(uploadsDir, { recursive: true });
-  const store = new SceneStore(path.join(opts.dataDir, 'scene.json'));
+  const { db } = opts;
+  const store = new SceneStore(db);
 
   const app = express();
   const server = http.createServer(app);
 
+  /** Bloque les routes réservées au MJ quand la requête vient d'un autre appareil. */
+  const gmOnly: express.RequestHandler = (req, res, next) => {
+    if (isLocal(req.socket.remoteAddress)) next();
+    else res.status(403).send('Réservé au MJ');
+  };
+
   // --- Images (cartes, pions) ---
-  app.use('/uploads', express.static(uploadsDir, { maxAge: '1d' }));
-  app.post('/api/upload', express.raw({ type: 'image/*', limit: '100mb' }), (req, res) => {
-    if (!isLocal(req.socket.remoteAddress)) {
-      res.status(403).send('Réservé au MJ');
-      return;
-    }
+  app.use('/uploads', express.static(db.uploadsDir, { maxAge: '1d' }));
+  app.post('/api/upload', gmOnly, express.raw({ type: 'image/*', limit: '100mb' }), (req, res) => {
     const ext = IMAGE_TYPES[req.headers['content-type'] ?? ''];
     if (!ext || !Buffer.isBuffer(req.body)) {
       res.status(400).send('Format non supporté (png, jpg, webp, gif)');
       return;
     }
-    const name = crypto.randomBytes(8).toString('hex') + ext;
-    fs.writeFileSync(path.join(uploadsDir, name), req.body);
-    res.json({ url: `/uploads/${name}` });
+    const kind = (['map', 'token', 'handout'] as const).find((k) => k === req.query.kind) ?? 'map';
+    let name = '';
+    try {
+      name = decodeURIComponent(String(req.headers['x-file-name'] ?? ''));
+    } catch {}
+    const asset = db.registerAsset(req.body, ext, name, kind as AssetKind);
+    res.json(asset);
+  });
+
+  app.post('/api/open-data-folder', gmOnly, (_req, res) => {
+    opts.openDataFolder();
+    res.json({ ok: true });
   });
 
   // --- Le site (écran MJ + écran joueurs) ---

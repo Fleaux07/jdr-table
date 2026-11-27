@@ -1,6 +1,5 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { DEFAULT_SCENE, type Action, type Scene } from '../src/shared/types.js';
+import type { Action, Scene, Token } from '../src/shared/types.js';
+import type { Db } from './db.js';
 
 /** Applique une action du MJ à la scène et renvoie la nouvelle scène. */
 export function reduce(scene: Scene, action: Action): Scene {
@@ -25,35 +24,35 @@ export function reduce(scene: Scene, action: Action): Scene {
   }
 }
 
-/**
- * Ce que les joueurs ont le droit de recevoir.
- * Les éléments cachés sont RETIRÉS des données : ils n'arrivent jamais à la télé.
- */
-export function toPlayerView(scene: Scene): Scene {
-  return { ...scene, tokens: scene.tokens.filter((t) => !t.hidden) };
+/** Ce qu'un pion montre aux joueurs : pas de PV, d'états, de lien vers le statblock… */
+function publicToken(t: Token): Token {
+  return {
+    id: t.id,
+    name: t.name,
+    color: t.color,
+    size: t.size,
+    col: t.col,
+    row: t.row,
+    imageUrl: t.imageUrl,
+    hidden: false,
+  };
 }
 
-/** Garde la scène en mémoire et la sauvegarde sur disque (JSON). */
+/**
+ * Ce que les joueurs ont le droit de recevoir.
+ * Les éléments cachés et les infos MJ sont RETIRÉS des données : ils n'arrivent jamais à la télé.
+ */
+export function toPlayerView(scene: Scene): Scene {
+  return { ...scene, tokens: scene.tokens.filter((t) => !t.hidden).map(publicToken) };
+}
+
+/** Garde la scène active en mémoire et l'enregistre dans la base. */
 export class SceneStore {
   scene: Scene;
   private saveTimer: NodeJS.Timeout | null = null;
 
-  constructor(private file: string) {
-    this.scene = this.load();
-  }
-
-  private load(): Scene {
-    try {
-      const saved = JSON.parse(fs.readFileSync(this.file, 'utf8')) as Partial<Scene>;
-      return {
-        ...DEFAULT_SCENE,
-        ...saved,
-        grid: { ...DEFAULT_SCENE.grid, ...saved.grid },
-        view: { ...DEFAULT_SCENE.view, ...saved.view },
-      };
-    } catch {
-      return DEFAULT_SCENE;
-    }
+  constructor(private db: Db) {
+    this.scene = db.getActiveScene();
   }
 
   apply(action: Action): Scene {
@@ -62,15 +61,15 @@ export class SceneStore {
     return this.scene;
   }
 
+  // On regroupe les écritures (un déplacement de cadre envoie ~20 actions/s).
   private scheduleSave() {
     if (this.saveTimer) clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => this.saveNow(), 500);
+    this.saveTimer = setTimeout(() => this.saveNow(), 300);
   }
 
   saveNow() {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = null;
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file, JSON.stringify(this.scene, null, 2));
+    this.db.saveScene(this.scene);
   }
 }

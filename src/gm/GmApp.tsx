@@ -51,7 +51,7 @@ export function GmApp() {
   const importMap = useCallback(
     async (file: File) => {
       try {
-        const { url, width, height } = await uploadImage(file);
+        const { url, width, height } = await uploadImage(file, 'map');
         dispatch({ type: 'map/set', map: { url, width, height } });
         const zoom = Math.min(tvScreen.w / width, tvScreen.h / height);
         dispatch({ type: 'view/update', patch: { cx: width / 2, cy: height / 2, zoom } });

@@ -24,6 +24,12 @@ export interface Token {
   row: number;
   imageUrl?: string;
   hidden: boolean; // visible seulement par le MJ
+  // --- Infos MJ (jamais envoyées à la télé) ---
+  creatureId?: string | null; // statblock lié (bestiaire)
+  hpCurrent?: number | null;
+  hpTemp?: number;
+  conditions?: string[]; // ex. ["à terre", "empoisonné"]
+  initiative?: number | null;
 }
 
 /** Cadrage de l'écran joueurs : point central (pixels de la carte) + zoom. */
@@ -34,6 +40,8 @@ export interface PlayerView {
 }
 
 export interface Scene {
+  id: string;
+  name: string;
   map: MapInfo | null;
   grid: Grid;
   tokens: Token[];
@@ -70,6 +78,8 @@ export type ServerMessage =
   | { type: 'error'; message: string };
 
 export const DEFAULT_SCENE: Scene = {
+  id: '',
+  name: 'Scène 1',
   map: null,
   grid: { visible: true, size: 70, offsetX: 0, offsetY: 0, color: '#000000', opacity: 0.35 },
   tokens: [],
@@ -80,4 +90,100 @@ export const DEFAULT_SCENE: Scene = {
 export function sceneSize(scene: Scene): { width: number; height: number } {
   if (scene.map) return { width: scene.map.width, height: scene.map.height };
   return { width: scene.grid.size * 30, height: scene.grid.size * 20 };
+}
+
+// ------------------------------------------------------------------ D&D 5e
+
+export type CreatureKind = 'monster' | 'npc' | 'pc';
+export type CreatureSize = 'tiny' | 'small' | 'medium' | 'large' | 'huge' | 'gargantuan';
+export type Ability = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha';
+
+export const SIZE_LABELS: Record<CreatureSize, string> = {
+  tiny: 'Très petite',
+  small: 'Petite',
+  medium: 'Moyenne',
+  large: 'Grande',
+  huge: 'Très grande',
+  gargantuan: 'Gigantesque',
+};
+
+/** Nombre de cases occupées sur la grille selon la taille 5e. */
+export const SIZE_CELLS: Record<CreatureSize, number> = {
+  tiny: 1,
+  small: 1,
+  medium: 1,
+  large: 2,
+  huge: 3,
+  gargantuan: 4,
+};
+
+/** Un trait, une action, une réaction… : un nom + un texte. */
+export interface NamedText {
+  name: string;
+  desc: string;
+}
+
+/** Vitesses en mètres (9 m = 30 pieds). */
+export interface Speed {
+  walk?: number;
+  fly?: number;
+  swim?: number;
+  climb?: number;
+  burrow?: number;
+  hover?: boolean;
+}
+
+/** Un statblock D&D 5e (monstre, PNJ ou PJ). */
+export interface Creature {
+  id: string;
+  name: string;
+  kind: CreatureKind;
+  size: CreatureSize;
+  creatureType: string; // "humanoïde (gobelinoïde)"
+  alignment: string;
+  ac: number;
+  acNote: string; // "armure de cuir, bouclier"
+  hpMax: number;
+  hitDice: string; // "2d6"
+  speed: Speed;
+  abilities: Record<Ability, number>;
+  saves: Partial<Record<Ability, number>>; // bonus de sauvegarde maîtrisés, ex. { dex: 4 }
+  skills: Record<string, number>; // ex. { "Discrétion": 6 }
+  damageVulnerabilities: string;
+  damageResistances: string;
+  damageImmunities: string;
+  conditionImmunities: string;
+  senses: string;
+  passivePerception: number;
+  languages: string;
+  cr: string; // "1/4"
+  xp: number;
+  proficiencyBonus: number;
+  classLevel: string; // pour les PJ : "Guerrier 3"
+  traits: NamedText[];
+  actions: NamedText[];
+  bonusActions: NamedText[];
+  reactions: NamedText[];
+  legendaryActions: NamedText[];
+  notes: string; // Markdown libre
+  tokenAssetId: string | null; // image du pion
+  source: string;
+}
+
+/** Modificateur de caractéristique : 14 → +2, 8 → -1. */
+export function abilityMod(score: number): number {
+  return Math.floor((score - 10) / 2);
+}
+
+export type AssetKind = 'map' | 'token' | 'handout';
+
+export interface Asset {
+  id: string;
+  file: string; // nom du fichier dans uploads/
+  url: string;
+  name: string;
+  kind: AssetKind;
+  tags: string[];
+  width: number;
+  height: number;
 }

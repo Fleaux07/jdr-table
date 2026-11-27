@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, ClientMessage, GmInfo, Scene, ScreenSize, ServerMessage } from '../shared/types';
+import type { Action, Asset, AssetKind, ClientMessage, GmInfo, Scene, ScreenSize, ServerMessage } from '../shared/types';
 
 /**
  * Connexion temps réel au serveur.
@@ -83,17 +83,26 @@ export function useWindowSize(): ScreenSize {
   return size;
 }
 
-/** Envoie une image au serveur, renvoie son URL et ses dimensions. */
-export async function uploadImage(file: File): Promise<{ url: string; width: number; height: number }> {
-  const res = await fetch('/api/upload', {
+/** Envoie une image au serveur (elle est enregistrée dans la bibliothèque). */
+export async function uploadImage(file: File, kind: AssetKind): Promise<Asset> {
+  const res = await fetch(`/api/upload?kind=${kind}`, {
     method: 'POST',
-    headers: { 'Content-Type': file.type },
+    headers: { 'Content-Type': file.type, 'X-File-Name': encodeURIComponent(file.name) },
     body: file,
   });
   if (!res.ok) throw new Error(await res.text());
-  const { url } = (await res.json()) as { url: string };
-  const img = new Image();
-  img.src = url;
-  await img.decode();
-  return { url, width: img.naturalWidth, height: img.naturalHeight };
+  const asset = (await res.json()) as Asset;
+  if (!asset.width || !asset.height) {
+    // Format dont le serveur n'a pas su lire la taille : on la mesure dans le navigateur.
+    const img = new Image();
+    img.src = asset.url;
+    await img.decode();
+    return { ...asset, width: img.naturalWidth, height: img.naturalHeight };
+  }
+  return asset;
+}
+
+/** Ouvre le dossier des données (base + images) dans l'Explorateur Windows. */
+export function openDataFolder() {
+  return fetch('/api/open-data-folder', { method: 'POST' });
 }
