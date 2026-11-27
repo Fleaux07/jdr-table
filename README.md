@@ -5,7 +5,7 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
 
 ## Utilisation
 
-1. Lance `releasewin-unpackedJDR Table.exe` (crée un raccourci sur le Bureau : clic droit → Envoyer vers → Bureau).
+1. Lance `release\win-unpacked\JDR Table.exe` (crée un raccourci sur le Bureau : clic droit → Envoyer vers → Bureau).
    Au premier lancement, Windows demande l'accès réseau :
    coche **Réseaux privés** et valide. Sinon la télé ne pourra pas se connecter.
 2. Dans le panneau **📺 Écran joueurs**, une adresse s'affiche (ex. `http://192.168.1.13:3000/player`)
