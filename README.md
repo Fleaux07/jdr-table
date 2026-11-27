@@ -23,7 +23,8 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
 Commandes de l'écran MJ : molette = zoom · glisser le fond = se déplacer · glisser un pion = le déplacer
 (il s'aimante à la grille) · **Suppr** = supprimer le pion sélectionné.
 
-La partie est sauvegardée automatiquement dans `%APPDATA%\jdr-table\` (`scene.json` et `uploads/`).
+Tout est sauvegardé automatiquement dans `%APPDATA%\jdr-table\` (bouton **📁 Dossier des données**) :
+`campagne.db` (la base), `uploads/` (les images), `backups/` (une copie de la base à chaque lancement, les 10 dernières).
 
 ## Développement
 
