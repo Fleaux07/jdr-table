@@ -5,7 +5,7 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
 
 ## Utilisation
 
-1. Lance l'appli avec le raccourci `releaseJDR Table.lnk` (copie-le sur ton Bureau).
+1. Lance l'appli avec le raccourci `release/JDR Table.lnk` (copie-le sur ton Bureau).
    Au premier lancement, Windows demande l'accès réseau :
    coche **Réseaux privés** et valide. Sinon la télé ne pourra pas se connecter.
 2. Dans le panneau **📺 Écran joueurs**, une adresse s'affiche (ex. `http://192.168.1.13:3000/player`)
