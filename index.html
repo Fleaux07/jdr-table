@@ -4,8 +4,34 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>JDR Table</title>
+    <style>
+      #boot { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
+        flex-direction: column; background: #000; color: #aaa; font: 24px sans-serif; text-align: center; padding: 20px; }
+      #boot-error { color: #ff7b6b; font-size: 18px; margin-top: 16px; white-space: pre-wrap; max-width: 90%; }
+    </style>
+    <script>
+      // Écrit en vieux JavaScript exprès : s'exécute même sur un navigateur de télé ancien.
+      // Si l'appli plante, l'erreur s'affiche à l'écran au lieu d'un écran noir.
+      window.__bootError = function (msg) {
+        var box = document.getElementById('boot');
+        var err = document.getElementById('boot-error');
+        if (!box || !err) return;
+        box.style.display = 'flex';
+        err.textContent += msg + '\n';
+      };
+      window.onerror = function (msg, src, line) {
+        window.__bootError('Erreur : ' + msg + (line ? ' (ligne ' + line + ')' : ''));
+      };
+      window.addEventListener('unhandledrejection', function (e) {
+        window.__bootError('Erreur : ' + (e.reason && e.reason.message ? e.reason.message : e.reason));
+      });
+      setTimeout(function () {
+        if (!window.__appStarted) window.__bootError("L'appli n'a pas démarré. Navigateur : " + navigator.userAgent);
+      }, 8000);
+    </script>
   </head>
   <body>
+    <div id="boot">Chargement…<div id="boot-error"></div></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
