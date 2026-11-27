@@ -5,7 +5,8 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
 
 ## Utilisation
 
-1. Lance `JDR Table 0.1.0.exe` (dans `release/`). Au premier lancement, Windows demande l'accès réseau :
+1. Lance `releasewin-unpackedJDR Table.exe` (crée un raccourci sur le Bureau : clic droit → Envoyer vers → Bureau).
+   Au premier lancement, Windows demande l'accès réseau :
    coche **Réseaux privés** et valide. Sinon la télé ne pourra pas se connecter.
 2. Dans le panneau **📺 Écran joueurs**, une adresse s'affiche (ex. `http://192.168.1.13:3000/player`)
    avec un QR code.
@@ -30,7 +31,7 @@ La partie est sauvegardée automatiquement dans `%APPDATA%\jdr-table\` (`scene.j
 npm install
 npm run dev        # lance l'appli avec rechargement à chaud du code de l'interface
 npm run typecheck  # vérifie les types TypeScript
-npm run build:win  # fabrique release/JDR Table x.y.z.exe
+npm run build:win  # fabrique release/win-unpacked/JDR Table.exe
 ```
 
 ### Comment c'est organisé
@@ -55,3 +56,9 @@ et renvoie à chaque écran ce qu'il a le droit de voir. Seul un écran ouvert *
 2. Ajouter une `Action` et la gérer dans `reduce` (`electron/state.ts`).
 3. Si c'est secret, le retirer dans `toPlayerView`.
 4. L'afficher dans `Board.tsx` et ajouter les contrôles dans `src/gm/panels.tsx`.
+
+### « Windows a bloqué cette application »
+Windows 11 a une protection, **Smart App Control**, qui bloque les programmes sans signature numérique
+payante. La version « un seul fichier » (portable) était bloquée. On fabrique donc une version **dossier**
+(`release/win-unpacked/`), qui n'est pas bloquée. Garde tout le dossier ensemble : le `.exe` a besoin des
+autres fichiers. Si Windows la bloque un jour quand même, `npm start` lance l'appli depuis le code source.
