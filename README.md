@@ -5,7 +5,7 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
 
 ## Utilisation
 
-1. Lance `release\win-unpacked\JDR Table.exe` (crée un raccourci sur le Bureau : clic droit → Envoyer vers → Bureau).
+1. Lance l'appli avec le raccourci `releaseJDR Table.lnk` (copie-le sur ton Bureau).
    Au premier lancement, Windows demande l'accès réseau :
    coche **Réseaux privés** et valide. Sinon la télé ne pourra pas se connecter.
 2. Dans le panneau **📺 Écran joueurs**, une adresse s'affiche (ex. `http://192.168.1.13:3000/player`)
@@ -32,7 +32,7 @@ Tout est sauvegardé automatiquement dans `%APPDATA%\jdr-table\` (bouton **📁 
 npm install
 npm run dev        # lance l'appli avec rechargement à chaud du code de l'interface
 npm run typecheck  # vérifie les types TypeScript
-npm run build:win  # fabrique release/win-unpacked/JDR Table.exe
+npm run build:win  # fabrique release/JDR Table/ + le raccourci release/JDR Table.lnk
 ```
 
 ### Comment c'est organisé
@@ -61,10 +61,14 @@ et renvoie à chaque écran ce qu'il a le droit de voir. Seul un écran ouvert *
 4. L'afficher dans `Board.tsx` et ajouter les contrôles dans `src/gm/panels.tsx`.
 
 ### « Windows a bloqué cette application »
-Windows 11 a une protection, **Smart App Control**, qui bloque les programmes sans signature numérique
-payante. La version « un seul fichier » (portable) était bloquée. On fabrique donc une version **dossier**
-(`release/win-unpacked/`), qui n'est pas bloquée. Garde tout le dossier ensemble : le `.exe` a besoin des
-autres fichiers. Si Windows la bloque un jour quand même, `npm start` lance l'appli depuis le code source.
+Windows 11 a une protection, **Smart App Control**, qui bloque les `.exe` inconnus et non signés.
+Les outils habituels (electron-builder) modifient le `.exe` à chaque build : Windows voit un fichier
+nouveau et le bloque au hasard.
+
+La solution utilisée ici (`scripts/package-win.mjs`) : on garde le **`electron.exe` officiel, sans le modifier**,
+que Windows connaît et autorise. Notre appli est copiée à côté, dans `resources/app`, où Electron la charge
+automatiquement. Le `.exe` reste donc identique d'une version à l'autre et n'est plus bloqué.
+Garde tout le dossier `release/JDR Table/` ensemble, et lance l'appli avec le raccourci `release/JDR Table.lnk`.
 
 ## Données & base (SQLite)
 
