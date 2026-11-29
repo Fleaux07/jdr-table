@@ -54,7 +54,20 @@ export type Action =
   | { type: 'token/add'; token: Token }
   | { type: 'token/update'; id: string; patch: Partial<Omit<Token, 'id'>> }
   | { type: 'token/remove'; id: string }
-  | { type: 'view/update'; patch: Partial<PlayerView> };
+  | { type: 'view/update'; patch: Partial<PlayerView> }
+  | { type: 'scene/rename'; name: string };
+
+/** Une carte enregistrée, telle qu'affichée dans la recherche. */
+export interface SceneSummary {
+  id: string;
+  name: string;
+  mapUrl: string | null;
+  mapWidth: number;
+  mapHeight: number;
+  tokenCount: number;
+  updatedAt: string; // ISO
+  active: boolean;
+}
 
 export interface ScreenSize {
   w: number;
@@ -70,16 +83,20 @@ export interface GmInfo {
 export type ClientMessage =
   | { type: 'hello'; role: 'gm' | 'player'; screen?: ScreenSize }
   | { type: 'screen'; screen: ScreenSize }
-  | { type: 'action'; action: Action };
+  | { type: 'action'; action: Action }
+  | { type: 'save' }; // « Enregistrer maintenant »
 
 export type ServerMessage =
   | { type: 'state'; scene: Scene }
   | { type: 'info'; info: GmInfo }
+  | { type: 'saved'; at: string } // la carte active vient d'être écrite dans la base
   | { type: 'error'; message: string };
+
+export const DEFAULT_SCENE_NAME = 'Nouvelle carte';
 
 export const DEFAULT_SCENE: Scene = {
   id: '',
-  name: 'Scène 1',
+  name: DEFAULT_SCENE_NAME,
   map: null,
   grid: { visible: true, size: 70, offsetX: 0, offsetY: 0, color: '#000000', opacity: 0.35 },
   tokens: [],

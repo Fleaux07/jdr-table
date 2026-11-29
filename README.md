@@ -20,6 +20,14 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
 6. Le **cadre jaune « Télé »** sur ta carte montre ce que voient les joueurs. Attrape-le par son bord ou par
    son étiquette pour le déplacer. Le zoom de la télé se règle dans le panneau.
 
+### Cartes enregistrées
+- En haut à gauche, **Carte affichée** : clique sur le nom pour le changer. Une carte importée sans nom prend celui du fichier.
+- Tout est **enregistré automatiquement** : image, grille, position des pions, cadrage de la télé.
+  « ✓ Enregistrée à … » le confirme. **💾 Enregistrer** (Ctrl+S) force l'enregistrement tout de suite.
+- **🔍 Mes cartes** (Ctrl+O) : recherche par nom (les accents et les majuscules ne comptent pas), ↑ ↓ puis Entrée pour charger.
+  La télé passe aussitôt à la nouvelle carte. Le même écran sert à créer une **nouvelle carte** ou à en supprimer une 🗑️.
+- La télé ne reçoit jamais le nom de la carte (il pourrait dévoiler la suite).
+
 Commandes de l'écran MJ : molette = zoom · glisser le fond = se déplacer · glisser un pion = le déplacer
 (il s'aimante à la grille) · **Suppr** = supprimer le pion sélectionné.
 

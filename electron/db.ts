@@ -4,10 +4,12 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
   DEFAULT_SCENE,
+  DEFAULT_SCENE_NAME,
   type Asset,
   type AssetKind,
   type Creature,
   type Scene,
+  type SceneSummary,
   type Token,
 } from '../src/shared/types.js';
 import { imageSize } from './imageSize.js';
@@ -286,7 +288,7 @@ export function openDatabase(dataDir: string) {
         `INSERT INTO scenes (id, name, map_asset_id, grid, view) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET name = excluded.name, map_asset_id = excluded.map_asset_id,
            grid = excluded.grid, view = excluded.view, updated_at = datetime('now')`,
-      ).run(scene.id, scene.name, mapAssetId, json(scene.grid), json(scene.view));
+      ).run(scene.id, scene.name.trim() || "Sans nom", mapAssetId, json(scene.grid), json(scene.view));
 
       db.prepare('DELETE FROM tokens WHERE scene_id = ?').run(scene.id);
       const insert = db.prepare(
@@ -306,24 +308,57 @@ export function openDatabase(dataDir: string) {
     });
   }
 
-  function listScenes(): { id: string; name: string }[] {
-    return (db.prepare('SELECT id, name FROM scenes ORDER BY sort_order, created_at').all() as Row[]).map((r) => ({
+  /** Toutes les cartes enregistrées, la plus récemment modifiée en premier. */
+  function listScenes(): SceneSummary[] {
+    const activeId = getSetting<string | null>('active_scene_id', null);
+    const rows = db
+      .prepare(
+        `SELECT s.id, s.name, s.updated_at, a.file AS map_file, a.width AS map_w, a.height AS map_h,
+           (SELECT count(*) FROM tokens t WHERE t.scene_id = s.id) AS token_count
+         FROM scenes s LEFT JOIN assets a ON a.id = s.map_asset_id
+         ORDER BY s.updated_at DESC, s.created_at DESC`,
+      )
+      .all() as Row[];
+    return rows.map((r) => ({
       id: String(r.id),
       name: String(r.name),
+      mapUrl: r.map_file ? urlOf(String(r.map_file)) : null,
+      mapWidth: Number(r.map_w ?? 0),
+      mapHeight: Number(r.map_h ?? 0),
+      tokenCount: Number(r.token_count),
+      // SQLite stocke l'heure UTC sous la forme "AAAA-MM-JJ HH:MM:SS"
+      updatedAt: new Date(String(r.updated_at).replace(' ', 'T') + 'Z').toISOString(),
+      active: r.id === activeId,
     }));
   }
 
-  /** La scène affichée ; en crée une vide s'il n'y en a aucune. */
+  function setActiveScene(id: string) {
+    setSetting('active_scene_id', id);
+  }
+
+  /** Crée une carte vide (et l'enregistre). */
+  function createScene(name = DEFAULT_SCENE_NAME): Scene {
+    const scene: Scene = { ...DEFAULT_SCENE, id: newId(), name: name.trim() || DEFAULT_SCENE_NAME };
+    saveScene(scene);
+    return scene;
+  }
+
+  /** Supprime une carte et ses pions (l'image reste dans la bibliothèque). */
+  function deleteScene(id: string) {
+    db.prepare('DELETE FROM scenes WHERE id = ?').run(id);
+  }
+
+  /** La carte affichée ; en crée une vide s'il n'y en a aucune. */
   function getActiveScene(): Scene {
     const activeId = getSetting<string | null>('active_scene_id', null);
-    const scene = (activeId && loadScene(activeId)) || (listScenes()[0] && loadScene(listScenes()[0].id));
+    const fallback = listScenes()[0];
+    const scene = (activeId && loadScene(activeId)) || (fallback && loadScene(fallback.id));
     if (scene) {
-      if (scene.id !== activeId) setSetting('active_scene_id', scene.id);
+      if (scene.id !== activeId) setActiveScene(scene.id);
       return scene;
     }
-    const fresh: Scene = { ...DEFAULT_SCENE, id: newId() };
-    saveScene(fresh);
-    setSetting('active_scene_id', fresh.id);
+    const fresh = createScene();
+    setActiveScene(fresh.id);
     return fresh;
   }
 
@@ -481,6 +516,10 @@ export function openDatabase(dataDir: string) {
     registerAsset,
     listAssets,
     getActiveScene,
+    loadScene,
+    setActiveScene,
+    createScene,
+    deleteScene,
     saveScene,
     listScenes,
     listCreatures,

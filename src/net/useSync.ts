@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, Asset, AssetKind, ClientMessage, GmInfo, Scene, ScreenSize, ServerMessage } from '../shared/types';
+import type { Action, Asset, AssetKind, ClientMessage, GmInfo, Scene, SceneSummary, ScreenSize, ServerMessage } from '../shared/types';
 
 /**
  * Connexion temps réel au serveur.
@@ -12,6 +12,8 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
   const [info, setInfo] = useState<GmInfo | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Enregistrement : « pending » dès qu'on modifie, « saved » quand le serveur a écrit dans la base.
+  const [saveState, setSaveState] = useState<{ pending: boolean; at: string | null }>({ pending: false, at: null });
   const wsRef = useRef<WebSocket | null>(null);
   const screenRef = useRef(screenSize);
   screenRef.current = screenSize;
@@ -36,6 +38,7 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
         const msg = JSON.parse(e.data) as ServerMessage;
         if (msg.type === 'state') setScene(msg.scene);
         else if (msg.type === 'info') setInfo(msg.info);
+        else if (msg.type === 'saved') setSaveState({ pending: false, at: msg.at });
         else if (msg.type === 'error') setError(msg.message);
       };
       ws.onclose = () => {
@@ -66,10 +69,17 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
     const ws = wsRef.current;
     if (ws?.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: 'action', action } satisfies ClientMessage));
+      setSaveState((s) => (s.pending ? s : { ...s, pending: true }));
     }
   }, []);
 
-  return { scene, info, connected, error, dispatch };
+  /** Demande au serveur d'enregistrer tout de suite (bouton 💾 / Ctrl+S). */
+  const saveNow = useCallback(() => {
+    const ws = wsRef.current;
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'save' } satisfies ClientMessage));
+  }, []);
+
+  return { scene, info, connected, error, dispatch, saveState, saveNow };
 }
 
 /** Taille de la fenêtre, mise à jour au redimensionnement. */
@@ -106,3 +116,23 @@ export async function uploadImage(file: File, kind: AssetKind): Promise<Asset> {
 export function openDataFolder() {
   return fetch('/api/open-data-folder', { method: 'POST' });
 }
+
+// ---------------------------------------------------------------- cartes enregistrées
+
+async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
+  if (!res.ok) throw new Error(await res.text());
+  return (await res.json()) as T;
+}
+
+export const scenesApi = {
+  list: () => api<SceneSummary[]>('/api/scenes'),
+  create: (name: string) =>
+    api<{ id: string }>('/api/scenes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    }),
+  load: (id: string) => api<{ ok: true }>(`/api/scenes/${encodeURIComponent(id)}/load`, { method: 'POST' }),
+  remove: (id: string) => api<{ ok: true }>(`/api/scenes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+};

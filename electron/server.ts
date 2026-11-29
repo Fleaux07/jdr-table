@@ -78,6 +78,30 @@ export async function startServer(opts: ServerOptions) {
     res.json({ ok: true });
   });
 
+  // --- Cartes enregistrées (réservé au MJ) ---
+  app.get('/api/scenes', gmOnly, (_req, res) => {
+    store.saveNow(); // la liste doit refléter les toutes dernières modifications
+    res.json(db.listScenes());
+  });
+  app.post('/api/scenes', gmOnly, express.json(), (req, res) => {
+    const scene = store.createNew(typeof req.body?.name === 'string' ? req.body.name : undefined);
+    broadcastState();
+    res.json({ id: scene.id });
+  });
+  app.post('/api/scenes/:id/load', gmOnly, (req, res) => {
+    if (!store.switchTo(String(req.params.id))) {
+      res.status(404).send('Carte introuvable');
+      return;
+    }
+    broadcastState();
+    res.json({ ok: true });
+  });
+  app.delete('/api/scenes/:id', gmOnly, (req, res) => {
+    store.delete(String(req.params.id));
+    broadcastState();
+    res.json({ ok: true });
+  });
+
   // --- Le site (écran MJ + écran joueurs) ---
   if (opts.dev) {
     const { createServer } = await import('vite');
@@ -121,6 +145,16 @@ export async function startServer(opts: ServerOptions) {
     for (const [ws, c] of clients) if (c.role === 'gm') send(ws, { type: 'info', info });
   };
 
+  /** Envoie la carte active à tous les écrans (chacun reçoit ce qu'il a le droit de voir). */
+  function broadcastState() {
+    for (const [ws, c] of clients) sendState(ws, c);
+  }
+
+  store.onSaved = () => {
+    const at = new Date().toISOString();
+    for (const [ws, c] of clients) if (c.role === 'gm') send(ws, { type: 'saved', at });
+  };
+
   wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
     const local = isLocal(req.socket.remoteAddress);
 
@@ -147,7 +181,9 @@ export async function startServer(opts: ServerOptions) {
         broadcastInfo();
       } else if (msg.type === 'action' && client?.role === 'gm') {
         store.apply(msg.action);
-        for (const [other, c] of clients) sendState(other, c);
+        broadcastState();
+      } else if (msg.type === 'save' && client?.role === 'gm') {
+        store.saveNow(true);
       }
     });
 

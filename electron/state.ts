@@ -19,6 +19,8 @@ export function reduce(scene: Scene, action: Action): Scene {
       return { ...scene, tokens: scene.tokens.filter((t) => t.id !== action.id) };
     case 'view/update':
       return { ...scene, view: { ...scene.view, ...action.patch } };
+    case 'scene/rename':
+      return { ...scene, name: action.name.slice(0, 120) };
     default:
       return scene;
   }
@@ -43,12 +45,16 @@ function publicToken(t: Token): Token {
  * Les éléments cachés et les infos MJ sont RETIRÉS des données : ils n'arrivent jamais à la télé.
  */
 export function toPlayerView(scene: Scene): Scene {
-  return { ...scene, tokens: scene.tokens.filter((t) => !t.hidden).map(publicToken) };
+  // Le nom de la carte peut trahir la suite (« Repaire du dragon ») : la télé ne le reçoit pas.
+  return { ...scene, name: '', tokens: scene.tokens.filter((t) => !t.hidden).map(publicToken) };
 }
 
-/** Garde la scène active en mémoire et l'enregistre dans la base. */
+/** Garde la carte active en mémoire et l'enregistre dans la base. */
 export class SceneStore {
   scene: Scene;
+  /** Appelé après chaque écriture dans la base (pour afficher « Enregistré » côté MJ). */
+  onSaved: (() => void) | null = null;
+  private dirty = false;
   private saveTimer: NodeJS.Timeout | null = null;
 
   constructor(private db: Db) {
@@ -57,6 +63,7 @@ export class SceneStore {
 
   apply(action: Action): Scene {
     this.scene = reduce(this.scene, action);
+    this.dirty = true;
     this.scheduleSave();
     return this.scene;
   }
@@ -67,9 +74,42 @@ export class SceneStore {
     this.saveTimer = setTimeout(() => this.saveNow(), 300);
   }
 
-  saveNow() {
+  /** Écrit la carte active dans la base (si elle a changé, ou si force). */
+  saveNow(force = false) {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = null;
+    if (!this.dirty && !force) return;
     this.db.saveScene(this.scene);
+    this.dirty = false;
+    this.onSaved?.();
+  }
+
+  /** Charge une autre carte enregistrée. La carte en cours est d'abord enregistrée. */
+  switchTo(id: string): boolean {
+    const next = this.db.loadScene(id);
+    if (!next) return false;
+    this.saveNow();
+    this.scene = next;
+    this.db.setActiveScene(id);
+    return true;
+  }
+
+  /** Crée une nouvelle carte vide et l'affiche. */
+  createNew(name?: string): Scene {
+    this.saveNow();
+    this.scene = this.db.createScene(name);
+    this.db.setActiveScene(this.scene.id);
+    return this.scene;
+  }
+
+  /** Supprime une carte. Si c'est celle affichée, on passe à la plus récente (ou une nouvelle). */
+  delete(id: string) {
+    const wasActive = id === this.scene.id;
+    if (wasActive) {
+      if (this.saveTimer) clearTimeout(this.saveTimer);
+      this.dirty = false;
+    }
+    this.db.deleteScene(id);
+    if (wasActive) this.scene = this.db.getActiveScene();
   }
 }

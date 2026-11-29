@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Board, type Transform } from '../board/Board';
 import { uploadImage, useSync } from '../net/useSync';
-import { sceneSize, type Scene, type ScreenSize } from '../shared/types';
+import { DEFAULT_SCENE_NAME, sceneSize, type Scene, type ScreenSize } from '../shared/types';
 import { GridPanel, MapPanel, PlayerScreenPanel, TokenPanel } from './panels';
+import { SceneBar } from './SceneBar';
+import { SceneBrowser } from './SceneBrowser';
 
 const DEFAULT_TV: ScreenSize = { w: 1920, h: 1080 };
 
@@ -26,7 +28,8 @@ function fitTransform(scene: Scene, w: number, h: number): Transform {
 }
 
 export function GmApp() {
-  const { scene, info, connected, error, dispatch } = useSync('gm');
+  const { scene, info, connected, error, dispatch, saveState, saveNow } = useSync('gm');
+  const [browserOpen, setBrowserOpen] = useState(false);
   const [boardRef, boardSize] = useElementSize<HTMLDivElement>();
   const [transform, setTransform] = useState<Transform | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -34,12 +37,16 @@ export function GmApp() {
 
   const tvScreen = info?.playerScreens[0] ?? DEFAULT_TV;
 
-  // Recadrer la vue MJ quand on charge une nouvelle carte.
+  // Recadrer la vue MJ quand on change de carte ou d'image.
   const mapUrl = scene?.map?.url;
+  const sceneId = scene?.id;
   useEffect(() => {
     if (scene && boardSize.w > 0) setTransform(fitTransform(scene, boardSize.w, boardSize.h));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapUrl, boardSize.w > 0, !!scene]);
+  }, [mapUrl, sceneId, boardSize.w > 0, !!scene]);
+
+  // Une autre carte est chargée : le pion sélectionné n'existe plus.
+  useEffect(() => setSelectedId(null), [sceneId]);
 
   const fitTvToMap = useCallback(() => {
     if (!scene) return;
@@ -53,18 +60,33 @@ export function GmApp() {
       try {
         const { url, width, height } = await uploadImage(file, 'map');
         dispatch({ type: 'map/set', map: { url, width, height } });
+        // Carte encore sans nom : on lui donne celui du fichier (« Taverne du Poney.jpg » → « Taverne du Poney »).
+        if (scene && !scene.map && scene.name === DEFAULT_SCENE_NAME) {
+          const name = file.name.replace(/.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+          if (name) dispatch({ type: 'scene/rename', name });
+        }
         const zoom = Math.min(tvScreen.w / width, tvScreen.h / height);
         dispatch({ type: 'view/update', patch: { cx: width / 2, cy: height / 2, zoom } });
       } catch (e) {
         alert(`Impossible d'importer l'image : ${(e as Error).message}`);
       }
     },
-    [dispatch, tvScreen.w, tvScreen.h],
+    [dispatch, tvScreen.w, tvScreen.h, scene],
   );
 
-  // Touche Suppr : supprimer le pion sélectionné (sauf si on tape dans un champ).
+  // Raccourcis : Ctrl+O = mes cartes, Ctrl+S = enregistrer, Suppr = supprimer le pion sélectionné.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        setBrowserOpen(true);
+        return;
+      }
+      if (e.ctrlKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveNow();
+        return;
+      }
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'Delete' && selectedId) {
@@ -74,7 +96,7 @@ export function GmApp() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedId, dispatch]);
+  }, [selectedId, dispatch, saveNow]);
 
   /** Centre de la vue MJ, en pixels de la carte (pour placer les nouveaux pions). */
   const viewCenter = () => {
@@ -95,6 +117,13 @@ export function GmApp() {
         {error && <p className="error">{error}</p>}
         {scene && (
           <>
+            <SceneBar
+              scene={scene}
+              dispatch={dispatch}
+              saveState={saveState}
+              onSave={saveNow}
+              onOpenBrowser={() => setBrowserOpen(true)}
+            />
             <PlayerScreenPanel
               scene={scene}
               info={info}
@@ -155,6 +184,7 @@ export function GmApp() {
           </button>
         )}
       </main>
+      {browserOpen && <SceneBrowser onClose={() => setBrowserOpen(false)} />}
     </div>
   );
 }
