@@ -1,5 +1,5 @@
 import { visibleThroughFog } from '../src/shared/geometry.js';
-import { LINKED_TOKEN_FIELDS, type Action, type Character, type Fog, type LinkedTokenField, type Scene, type Token, type TokenTemplate } from '../src/shared/types.js';
+import { isDead, LINKED_TOKEN_FIELDS, type Action, type Character, type Fog, type LinkedTokenField, type Scene, type Token, type TokenTemplate } from '../src/shared/types.js';
 import type { Db } from './db.js';
 
 /** Applique une action du MJ à la scène et renvoie la nouvelle scène. */
@@ -53,6 +53,8 @@ function publicToken(t: Token): Token {
     row: t.row,
     imageUrl: t.imageUrl,
     hidden: false,
+    // Mort : visible de tous (voile + tête de mort), sans révéler les PV.
+    ...(isDead(t) && { dead: true }),
   };
 }
 

@@ -6,7 +6,7 @@ import { DraftLayer, FogLayer, ZoneOutlines } from './FogLayers';
 import { RulerLayer } from './RulerLayer';
 import { FxLayer, type ActiveFx } from './FxLayer';
 import { CastLayer } from './CastLayer';
-import { sceneSize, type CastVisual, type Cell, type FogZone, type Grid, type Ruler, type Scene, type ScreenSize, type Token } from '../shared/types';
+import { isDead, sceneSize, type CastVisual, type Cell, type FogZone, type Grid, type Ruler, type Scene, type ScreenSize, type Token } from '../shared/types';
 
 /** Outil du brouillard actif sur l'écran MJ. */
 export type FogTool = 'none' | 'rect' | 'polygon' | 'toggle';
@@ -359,6 +359,7 @@ function TokenView({
   const img = useHtmlImage(token.imageUrl);
   const s = grid.size * token.size;
   const r = (s / 2) * 0.88;
+  const dead = isDead(token);
   const x = grid.offsetX + token.col * grid.size;
   const y = grid.offsetY + token.row * grid.size;
   const lastCell = useRef<Cell>([token.col, token.row]);
@@ -426,7 +427,8 @@ function TokenView({
           <KImage image={img} x={s / 2 - r} y={s / 2 - r} width={r * 2} height={r * 2} />
         </Group>
       )}
-      {!img && (
+      {dead && <DeadMark size={s} r={r} />}
+      {!img && !dead && (
         <Text
           text={token.name.slice(0, 2).toUpperCase()}
           width={s}
@@ -454,6 +456,46 @@ function TokenView({
         fillAfterStrokeEnabled
         listening={false}
       />
+    </Group>
+  );
+}
+
+/**
+ * Monstre mort : léger voile sombre sur le pion + tête de mort au centre.
+ * Dessinée en formes (pas d'emoji) pour s'afficher pareil sur toutes les télés.
+ */
+function DeadMark({ size, r }: { size: number; r: number }) {
+  const k = r * 0.62; // taille de la tête de mort
+  const bone = '#ece6da';
+  const hole = '#1b1b1f';
+  return (
+    <Group x={size / 2} y={size / 2} listening={false}>
+      {/* Voile */}
+      <Circle radius={r} fill="#000" opacity={0.5} />
+      <Group opacity={0.92} shadowColor="#000" shadowBlur={6} shadowOpacity={0.8}>
+        {/* Crâne + mâchoire */}
+        <Circle y={-k * 0.12} radius={k * 0.62} fill={bone} />
+        <Rect x={-k * 0.36} y={k * 0.2} width={k * 0.72} height={k * 0.42} cornerRadius={k * 0.1} fill={bone} />
+        {/* Yeux */}
+        <Circle x={-k * 0.24} y={-k * 0.1} radius={k * 0.15} fill={hole} />
+        <Circle x={k * 0.24} y={-k * 0.1} radius={k * 0.15} fill={hole} />
+        {/* Nez */}
+        <Shape
+          fill={hole}
+          sceneFunc={(ctx, shape) => {
+            ctx.beginPath();
+            ctx.moveTo(0, k * 0.08);
+            ctx.lineTo(-k * 0.08, k * 0.24);
+            ctx.lineTo(k * 0.08, k * 0.24);
+            ctx.closePath();
+            ctx.fillShape(shape);
+          }}
+        />
+        {/* Dents */}
+        {[-0.18, 0, 0.18].map((dx) => (
+          <Rect key={dx} x={k * dx - k * 0.012} y={k * 0.36} width={k * 0.024} height={k * 0.24} fill={hole} />
+        ))}
+      </Group>
     </Group>
   );
 }

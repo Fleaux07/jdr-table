@@ -45,6 +45,17 @@ export interface Token {
   hpTemp?: number; // PV temporaires (absorbent les dégâts en premier)
   conditions?: string[]; // ex. ["à terre", "empoisonné"]
   initiative?: number | null;
+  /** Monstre mort (calculé pour la télé, qui ne reçoit pas les PV). */
+  dead?: boolean;
+}
+
+/**
+ * Un monstre est mort quand ses PV tombent à 0. Un personnage joueur à 0 PV est « à terre », pas mort.
+ * (La télé n'a pas les PV : elle reçoit directement `dead`.)
+ */
+export function isDead(t: Token): boolean {
+  if (t.dead != null) return t.dead;
+  return !t.characterId && t.hpMax != null && t.hpCurrent != null && t.hpCurrent <= 0;
 }
 
 /**
