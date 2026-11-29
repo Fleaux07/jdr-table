@@ -450,6 +450,10 @@ const MIGRATIONS: string[] = [
   -- Son joué quand le jet d'attaque est validé, que ça touche ou non (sound_id = son au lancement)
   ALTER TABLE spells ADD COLUMN sound_impact_id TEXT REFERENCES sounds(id) ON DELETE SET NULL;
   `,
+
+  /* 10 — sorts : classes qui les ont (comme sur la fiche : « (Barde, Ensorceleur, Occultiste, Magicien) ») */ `
+  ALTER TABLE spells ADD COLUMN classes TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -891,6 +895,7 @@ export function openDatabase(dataDir: string) {
       ritual: Number(r.ritual) === 1,
       description: String(r.description),
       higherLevels: String(r.higher_levels),
+      classes: String(r.classes ?? ''),
       source: String(r.source),
       fx: (String(r.fx ?? '') as Spell['fx']) || '',
       fxColor: String(r.fx_color ?? ''),
@@ -1016,16 +1021,16 @@ export function openDatabase(dataDir: string) {
     const id = found ? String(found.id) : newId();
     db.prepare(
       `INSERT INTO spells (id, name, name_en, level, school, casting_time, range, components, duration,
-         concentration, ritual, description, higher_levels, source)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         concentration, ritual, description, higher_levels, classes, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET name = excluded.name, name_en = excluded.name_en, level = excluded.level,
          school = excluded.school, casting_time = excluded.casting_time, range = excluded.range,
          components = excluded.components, duration = excluded.duration, concentration = excluded.concentration,
          ritual = excluded.ritual, description = excluded.description, higher_levels = excluded.higher_levels,
-         source = excluded.source, updated_at = datetime('now')`,
+         classes = excluded.classes, source = excluded.source, updated_at = datetime('now')`,
     ).run(
       id, sp.name.trim(), sp.nameEn, sp.level, sp.school, sp.castingTime, sp.range, sp.components, sp.duration,
-      sp.concentration ? 1 : 0, sp.ritual ? 1 : 0, sp.description, sp.higherLevels, sp.source,
+      sp.concentration ? 1 : 0, sp.ritual ? 1 : 0, sp.description, sp.higherLevels, sp.classes ?? '', sp.source,
     );
     return getSpell(id)!;
   }

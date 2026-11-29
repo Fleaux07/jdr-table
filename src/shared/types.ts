@@ -340,7 +340,8 @@ export interface Spell {
   concentration: boolean; // « Durée : concentration, jusqu'à 1 minute »
   ritual: boolean; // peut être lancé comme un rituel
   description: string;
-  higherLevels: string; // « Aux niveaux supérieurs. … »
+  higherLevels: string; // « Aux niveaux supérieurs. … » (ou avec son propre intitulé : « Emplacement de niveau supérieur. … »)
+  classes: string; // classes qui ont ce sort : « Barde, Ensorceleur, Occultiste, Magicien »
   source: string;
   // Au lancement (bouton « ✨ Lancer ») :
   fx: FxKind | ''; // effet visuel ('' = aucun)
