@@ -62,6 +62,16 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
   « 🔑 Nouveau lien » (en bas de la fiche) invalide l'ancien QR code.
 - Le téléphone ne reçoit que **sa** fiche : jamais la carte, ni les autres fiches, ni les routes du MJ.
 
+### Compendium des sorts (outils à droite → 📚 Bibliothèque)
+- Liste de tous les sorts (recherche, filtre par niveau), fiche à droite : **✏️ Modifier**, **⧉ Dupliquer**, **＋ Nouveau sort**.
+- **📋 Coller le texte d'une fiche** : nom, « Évocation de niveau 1 (classes) », « Temps d'incantation : … », « Portée : … »,
+  « Composantes : … », « Durée : … », description, « Emplacement de niveau supérieur. … » → tout est pré-rempli.
+  Les réglages du lancer devinés d'après le texte (attaque, sauvegarde, dégâts, portée) sont surlignés ✱ : à vérifier.
+- L'éditeur a un **aperçu en direct** (la fiche telle que la voient les joueurs) ; rien n'est écrit avant « Enregistrer ».
+- **🗑️ Supprimer** (dans l'éditeur) : confirmation qui liste qui connaît le sort ; il est retiré de leurs fiches.
+- Les téléphones des personnages qui connaissent un sort reçoivent tout de suite la nouvelle version.
+- Aussi depuis la fiche d'un personnage (« ＋ Ajouter des sorts ») et depuis la fiche d'un sort (✏️).
+
 ### Lancer un sort depuis le téléphone (ex. Décharge occulte)
 1. Onglet **Sorts** du téléphone → **Lancer** (sorts dont l'attaque est renseignée : type, dégâts, portée).
 2. La télé montre le **cercle de portée** et une **lettre** sur chaque cible possible (visible, à portée) ; son de lancement.

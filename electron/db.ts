@@ -26,6 +26,8 @@ import {
   type GmSettings,
   type SpellMechanics,
   type SpellSummary,
+  type SpellInput,
+  type SpellUsage,
   type SkillKey,
   type Scene,
   type SceneSummary,
@@ -945,6 +947,71 @@ export function openDatabase(dataDir: string) {
     return getSpell(findOrCreateSpell(name, '', Math.min(9, Math.max(0, Math.round(level) || 0))))!;
   }
 
+  /**
+   * Enregistre un sort depuis l'éditeur (création si id absent). Toutes les valeurs sont vérifiées ici.
+   * Erreur « NOM_PRIS » si un autre sort porte déjà ce nom.
+   */
+  function upsertSpell(id: string | null, sp: SpellInput): Spell {
+    const str = (v: unknown, max = 20000) => (typeof v === 'string' ? v.slice(0, max) : '');
+    const name = str(sp.name, 120).trim();
+    if (!name) throw new Error('NOM_VIDE');
+    const other = db.prepare('SELECT id FROM spells WHERE name = ? COLLATE NOCASE').get(name) as Row | undefined;
+    if (other && String(other.id) !== id) throw new Error('NOM_PRIS');
+    const sid = id ?? newId();
+    const level = Math.min(9, Math.max(0, Math.round(Number(sp.level) || 0)));
+    const resolutions = ['', 'attaque_distance', 'attaque_cac', 'sauvegarde', 'automatique'];
+    const abilities = ['', 'str', 'dex', 'con', 'int', 'wis', 'cha'];
+    const rays =
+      sp.rays && typeof sp.rays === 'object'
+        ? Object.fromEntries(
+            Object.entries(sp.rays)
+              .map(([k, v]) => [String(Math.round(Number(k))), Math.round(Number(v))] as const)
+              .filter(([k, v]) => Number(k) >= 1 && Number(k) <= 20 && v >= 1 && v <= 10),
+          )
+        : null;
+    const soundOk = (v: unknown) => (typeof v === 'string' && db.prepare('SELECT 1 FROM sounds WHERE id = ?').get(v) ? v : null);
+    const rangeM = sp.rangeM == null || (sp.rangeM as unknown) === '' ? null : Math.max(0, Number(sp.rangeM) || 0);
+    tx(() => {
+      if (!id) db.prepare('INSERT INTO spells (id, name) VALUES (?, ?)').run(sid, name);
+      db.prepare(
+        `UPDATE spells SET name = ?, name_en = ?, level = ?, school = ?, casting_time = ?, range = ?, components = ?,
+           duration = ?, concentration = ?, ritual = ?, description = ?, higher_levels = ?, classes = ?, source = ?,
+           resolution = ?, save_ability = ?, damage = ?, range_m = ?, rays = ?,
+           fx = ?, fx_color = ?, sound_id = ?, sound_impact_id = ?, updated_at = datetime('now')
+         WHERE id = ?`,
+      ).run(
+        name, str(sp.nameEn, 120), level, str(sp.school, 60), str(sp.castingTime, 200), str(sp.range, 200),
+        str(sp.components, 500), str(sp.duration, 200), sp.concentration ? 1 : 0, sp.ritual ? 1 : 0,
+        str(sp.description), str(sp.higherLevels), str(sp.classes, 300), str(sp.source, 200),
+        resolutions.includes(sp.resolution) ? sp.resolution : '', abilities.includes(sp.saveAbility) ? sp.saveAbility : '',
+        str(sp.damage, 60), rangeM, rays && Object.keys(rays).length ? json(rays) : '',
+        ['halo', 'rayon'].includes(sp.fx) ? sp.fx : '', /^#[0-9a-f]{6}$/i.test(str(sp.fxColor)) ? sp.fxColor : '',
+        soundOk(sp.soundId), soundOk(sp.soundImpactId), sid,
+      );
+    });
+    return getSpell(sid)!;
+  }
+
+  /** Personnages et créatures qui connaissent un sort. */
+  function spellUsage(id: string): SpellUsage & { characterIds: string[] } {
+    const chars = db
+      .prepare('SELECT c.id, c.name FROM character_spells cs JOIN characters c ON c.id = cs.character_id WHERE cs.spell_id = ? ORDER BY c.name')
+      .all(id) as Row[];
+    const creatures = db
+      .prepare('SELECT c.name FROM creature_spells cs JOIN creatures c ON c.id = cs.creature_id WHERE cs.spell_id = ? ORDER BY c.name')
+      .all(id) as Row[];
+    return {
+      characters: chars.map((r) => String(r.name)),
+      characterIds: chars.map((r) => String(r.id)),
+      creatures: creatures.map((r) => String(r.name)),
+    };
+  }
+
+  /** Supprime un sort : il disparaît aussi des fiches qui le connaissaient. */
+  function deleteSpell(id: string) {
+    db.prepare('DELETE FROM spells WHERE id = ?').run(id);
+  }
+
   /** Effet visuel et son joués quand on lance le sort. */
   function setSpellFx(
     id: string,
@@ -1750,6 +1817,9 @@ export function openDatabase(dataDir: string) {
     getSpell,
     listSpells,
     createSpell,
+    upsertSpell,
+    spellUsage,
+    deleteSpell,
     saveSpellByName,
     setSpellMechanics,
     getGmSettings,

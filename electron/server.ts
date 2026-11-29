@@ -8,6 +8,7 @@ import type {
   AssetKind,
   Character,
   ClientMessage,
+  SpellInput,
   QrInfo,
   LinkedTokenField,
   ScreenSize,
@@ -207,10 +208,44 @@ export async function startServer(opts: ServerOptions) {
 
   // Compendium : tous les sorts, et création d'un sort vide
   app.get('/api/spells', gmOnly, (_req, res) => res.json(db.listSpells()));
-  app.post('/api/spells', gmOnly, express.json(), (req, res) => {
-    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 120) : '';
-    if (!name) return res.status(400).send('Nom du sort manquant');
-    res.json(db.createSpell(name, Number(req.body?.level) || 0));
+  // Éditeur de sorts : créer, modifier, supprimer (et prévenir les téléphones des personnages concernés)
+  const saveSpell = (id: string | null, body: SpellInput, res: express.Response) => {
+    try {
+      const sp = db.upsertSpell(id, body);
+      for (const cid of db.spellUsage(sp.id).characterIds) characterChanged(cid);
+      res.json(sp);
+    } catch (e) {
+      const m = (e as Error).message;
+      if (m === 'NOM_PRIS') res.status(409).send('Un autre sort porte déjà ce nom.');
+      else if (m === 'NOM_VIDE') res.status(400).send('Le sort doit avoir un nom.');
+      else res.status(500).send(m);
+    }
+  };
+  app.post('/api/spells', gmOnly, express.json({ limit: '1mb' }), (req, res) => {
+    const b = req.body ?? {};
+    // Création rapide (nom + niveau) ou complète (éditeur)
+    if (Object.keys(b).every((k) => k === 'name' || k === 'level')) {
+      const name = typeof b.name === 'string' ? b.name.trim().slice(0, 120) : '';
+      if (!name) return res.status(400).send('Nom du sort manquant');
+      return res.json(db.createSpell(name, Number(b.level) || 0));
+    }
+    saveSpell(null, b as SpellInput, res);
+  });
+  app.put('/api/spells/:id', gmOnly, express.json({ limit: '1mb' }), (req, res) => {
+    const id = String(req.params.id);
+    if (!db.getSpell(id)) return res.status(404).send('Sort introuvable');
+    saveSpell(id, req.body as SpellInput, res);
+  });
+  app.get('/api/spells/:id/usage', gmOnly, (req, res) => {
+    const { characters, creatures } = db.spellUsage(String(req.params.id));
+    res.json({ characters, creatures });
+  });
+  app.delete('/api/spells/:id', gmOnly, (req, res) => {
+    const id = String(req.params.id);
+    const { characterIds } = db.spellUsage(id);
+    db.deleteSpell(id);
+    for (const cid of characterIds) characterChanged(cid);
+    res.json({ ok: true });
   });
 
   app.get('/api/spells/:id', gmOnly, (req, res) => {

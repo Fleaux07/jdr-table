@@ -582,3 +582,23 @@ body.phone { overflow: auto; background: #16151a; }
 .cs-spell-level { font-size: 0.75rem; color: var(--muted); width: 48px; flex-shrink: 0; }
 .cs-spell-name { font-size: 0.9rem; }
 .ph-bad { color: var(--danger); font-weight: 600; }
+
+/* ---------- Éditeur de sort ---------- */
+.modal.spell-editor { width: min(1100px, 96vw); max-height: 92vh; padding-bottom: 10px; }
+.se-paste { display: flex; flex-direction: column; gap: 8px; }
+.se-paste textarea { width: 100%; font-family: inherit; }
+.se-body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; min-height: 0; flex: 1; overflow: hidden; }
+.se-form { overflow-y: auto; padding-right: 6px; display: flex; flex-direction: column; gap: 8px; }
+.se-form h3 { margin: 8px 0 0; font-size: 0.95rem; color: #e8c37a; font-variant: small-caps; border-bottom: 1px solid #9c2b1b; }
+.se-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 10px; }
+.se-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.se-field > span { font-size: 0.72rem; color: var(--muted); }
+.se-field.wide { grid-column: 1 / -1; }
+.se-field input:not([type='color']), .se-field select, .se-field textarea { width: 100%; min-width: 0; }
+.se-field.guessed input, .se-field.guessed select { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.se-field.guessed > span { color: var(--accent); }
+.se-checks { display: flex; gap: 14px; align-items: flex-end; padding-bottom: 6px; }
+.se-preview { overflow-y: auto; background: var(--panel-2); border-radius: 10px; padding: 10px 14px; }
+.se-preview-name { margin: 2px 0 0; color: #e8c37a; font-variant: small-caps; font-size: 1.3rem; }
+.se-footer { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid var(--border); padding-top: 10px; }
+.cp-actions { margin-bottom: 6px; }

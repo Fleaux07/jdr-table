@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, Asset, AssetKind, CastVisual, Character, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, SpellSummary, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
+import type { Action, Asset, AssetKind, CastVisual, Character, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, SpellInput, SpellSummary, SpellUsage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
 import { FX_DURATION, type ActiveFx } from '../board/FxLayer';
 
 /**
@@ -258,6 +258,15 @@ export const spellsApi = {
       body: JSON.stringify({ name, level }),
     }),
   get: (id: string) => api<Spell>(`/api/spells/${encodeURIComponent(id)}`),
+  /** Éditeur : création (id null) ou modification complète. */
+  save: (id: string | null, sp: SpellInput) =>
+    api<Spell>(id ? `/api/spells/${encodeURIComponent(id)}` : '/api/spells', {
+      method: id ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(sp),
+    }),
+  usage: (id: string) => api<SpellUsage>(`/api/spells/${encodeURIComponent(id)}/usage`),
+  remove: (id: string) => api<{ ok: true }>(`/api/spells/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   setFx: (id: string, fx: { fx: Spell['fx']; fxColor: string; soundId: string | null; soundImpactId?: string | null }) =>
     api<Spell>(`/api/spells/${encodeURIComponent(id)}/fx`, {
       method: 'PUT',

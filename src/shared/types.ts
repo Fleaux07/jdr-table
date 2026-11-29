@@ -380,6 +380,17 @@ export type SpellData = Omit<
   | 'rays' | 'soundImpactId' | 'soundImpactUrl' | 'soundImpactName'
 >;
 
+/** Tout ce que l'éditeur de sorts enregistre (texte de la fiche + lancer + effet et sons). */
+export type SpellInput = SpellData &
+  SpellMechanics &
+  Pick<Spell, 'fx' | 'fxColor' | 'soundId' | 'soundImpactId'>;
+
+/** Qui connaît un sort (avant de le supprimer). */
+export interface SpellUsage {
+  characters: string[];
+  creatures: string[];
+}
+
 /** Ce qu'il faut pour lancer un sort avec un jet de dé (rempli d'après le texte du sort). */
 export type SpellMechanics = Pick<Spell, 'resolution' | 'saveAbility' | 'damage' | 'rangeM' | 'rays'>;
 

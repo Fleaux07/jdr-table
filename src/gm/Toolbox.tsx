@@ -18,6 +18,7 @@ export function Toolbox({
   rulerShared,
   onRulerShared,
   selected,
+  onOpenCompendium,
   children,
 }: {
   tool: GmTool;
@@ -27,6 +28,7 @@ export function Toolbox({
   rulerShared: boolean;
   onRulerShared: (v: boolean) => void;
   selected: Token | null; // pion sélectionné (onglet Effets)
+  onOpenCompendium: () => void;
   children?: ReactNode; // autres sections (ex. Personnages)
 }) {
   const setGrid = (patch: Partial<Grid>) => dispatch({ type: 'grid/update', patch });
@@ -149,6 +151,12 @@ export function Toolbox({
           </p>
         </section>
       )}
+      <section className="tool-options">
+        <h3>📚 Bibliothèque</h3>
+        <button onClick={onOpenCompendium} title="Créer, modifier, dupliquer, supprimer des sorts">
+          Compendium des sorts
+        </button>
+      </section>
       {children}
     </aside>
   );

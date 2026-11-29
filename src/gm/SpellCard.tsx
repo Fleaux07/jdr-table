@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { soundsApi, spellsApi } from '../net/useSync';
 import { FX_LABELS, type FxKind, type Sound, type Spell } from '../shared/types';
 import { SpellText, spellLevelLine } from '../character/SpellText';
+import { SpellEditor } from './SpellEditor';
 
 const DEFAULT_FX_COLOR = '#5be37d'; // vert « soin »
 
@@ -50,7 +51,7 @@ function CastSettings({ spell, onChange }: { spell: Spell; onChange: (s: Spell) 
           }}
         >
           <option value="">Aucun</option>
-          {(Object.keys(FX_LABELS) as FxKind[]).map((k) => (
+          {(Object.keys(FX_LABELS) as FxKind[]).filter((k) => k !== 'epee').map((k) => (
             <option key={k} value={k}>
               {FX_LABELS[k]}
             </option>
@@ -131,6 +132,7 @@ export function SpellCard({
 }) {
   const [spell, setSpell] = useState<Spell | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     setSpell(null);
@@ -148,9 +150,16 @@ export function SpellCard({
           <h2>{spell?.name ?? '…'}</h2>
           {spell && <p className="sb-sub">{spellLevelLine(spell)}</p>}
         </div>
-        <button className="ghost" onClick={onClose} aria-label="Fermer le sort">
-          ✕
-        </button>
+        <div className="row">
+          {spell && (
+            <button className="ghost" onClick={() => setEditing(true)} title="Modifier ce sort">
+              ✏️
+            </button>
+          )}
+          <button className="ghost" onClick={onClose} aria-label="Fermer le sort">
+            ✕
+          </button>
+        </div>
       </header>
       {error && <p className="error">{error}</p>}
       {spell && (spell.fx || spell.soundId) && (
@@ -160,6 +169,17 @@ export function SpellCard({
       )}
       {spell && <CastSettings spell={spell} onChange={setSpell} />}
       {spell && <SpellText spell={spell} />}
+      {editing && spell && (
+        <SpellEditor
+          spellId={spell.id}
+          onSaved={(sp) => {
+            setSpell(sp);
+            setEditing(false);
+          }}
+          onDeleted={() => onClose()}
+          onClose={() => setEditing(false)}
+        />
+      )}
     </aside>
   );
 }

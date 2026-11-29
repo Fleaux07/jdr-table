@@ -10,6 +10,7 @@ import { GridPanel, MapPanel, PlayerScreenPanel, TokenPanel } from './panels';
 import { SceneBar } from './SceneBar';
 import { SceneBrowser } from './SceneBrowser';
 import { SettingsModal } from './SettingsModal';
+import { SpellCompendium } from './SpellCompendium';
 import { TokenLibrary } from './TokenLibrary';
 import { StatSheet } from './StatSheet';
 import { Toolbox, type GmTool } from './Toolbox';
@@ -41,6 +42,7 @@ export function GmApp() {
     connected, error, dispatch, saveState, saveNow, sendRuler, castFx, showQr, send,
   } = useSync('gm');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [compendiumOpen, setCompendiumOpen] = useState(false);
   const [browserOpen, setBrowserOpen] = useState(false);
   const [boardRef, boardSize] = useElementSize<HTMLDivElement>();
   const [transform, setTransform] = useState<Transform | null>(null);
@@ -368,6 +370,7 @@ export function GmApp() {
           rulerShared={rulerShared}
           onRulerShared={setRulerShared}
           selected={scene.tokens.find((t) => t.id === selectedId) ?? null}
+          onOpenCompendium={() => setCompendiumOpen(true)}
         >
           <CharactersPanel
             openId={sheetCharacterId}
@@ -380,6 +383,7 @@ export function GmApp() {
         </Toolbox>
       )}
       {browserOpen && <SceneBrowser onClose={() => setBrowserOpen(false)} />}
+      {compendiumOpen && <SpellCompendium onClose={() => setCompendiumOpen(false)} />}
       {settingsOpen && <SettingsModal settings={gmSettings} onChange={setGmSettings} onClose={() => setSettingsOpen(false)} />}
     </div>
   );
