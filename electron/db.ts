@@ -6,6 +6,7 @@ import {
   abilityMod,
   proficiencyForLevel,
   SKILLS,
+  DEFAULT_GM_SETTINGS,
   DEFAULT_SCENE,
   DEFAULT_SCENE_NAME,
   type Ability,
@@ -22,6 +23,8 @@ import {
   type CharacterSummary,
   type Creature,
   type FeatureSource,
+  type GmSettings,
+  type SpellMechanics,
   type SkillKey,
   type Scene,
   type SceneSummary,
@@ -438,6 +441,13 @@ const MIGRATIONS: string[] = [
   ALTER TABLE spells ADD COLUMN save_ability TEXT NOT NULL DEFAULT '';   -- 'dex', 'wis'… (jet de sauvegarde)
   ALTER TABLE spells ADD COLUMN damage TEXT NOT NULL DEFAULT '';         -- « 1d10 force »
   ALTER TABLE spells ADD COLUMN range_m REAL;                            -- portée en mètres
+  `,
+
+  /* 9 — lancer un sort depuis le téléphone : rayons, son d'impact */ `
+  -- Nombre de rayons / d'attaques selon le niveau du personnage, ex. {"1":1,"5":2,"11":3,"17":4} (vide = 1)
+  ALTER TABLE spells ADD COLUMN rays TEXT NOT NULL DEFAULT '';
+  -- Son joué quand le jet d'attaque est validé, que ça touche ou non (sound_id = son au lancement)
+  ALTER TABLE spells ADD COLUMN sound_impact_id TEXT REFERENCES sounds(id) ON DELETE SET NULL;
   `,
 ];
 
@@ -890,26 +900,57 @@ export function openDatabase(dataDir: string) {
       saveAbility: (String(r.save_ability ?? '') as Spell['saveAbility']) || '',
       damage: String(r.damage ?? ''),
       rangeM: r.range_m == null ? null : Number(r.range_m),
+      rays: r.rays ? parse<Record<string, number> | null>(r.rays, null) : null,
+      soundImpactId: (r.sound_impact_id as string | null) ?? null,
+      soundImpactUrl: r.impact_file ? `/uploads/sounds/${String(r.impact_file)}` : null,
+      soundImpactName: r.impact_name ? String(r.impact_name) : undefined,
     };
   }
 
   function getSpell(id: string): Spell | null {
     const r = db
       .prepare(
-        `SELECT sp.*, so.file AS sound_file, so.name AS sound_name FROM spells sp
-         LEFT JOIN sounds so ON so.id = sp.sound_id WHERE sp.id = ?`,
+        `SELECT sp.*, so.file AS sound_file, so.name AS sound_name, si.file AS impact_file, si.name AS impact_name
+         FROM spells sp
+         LEFT JOIN sounds so ON so.id = sp.sound_id
+         LEFT JOIN sounds si ON si.id = sp.sound_impact_id
+         WHERE sp.id = ?`,
       )
       .get(id) as Row | undefined;
     return r ? rowToSpell(r) : null;
   }
 
   /** Effet visuel et son joués quand on lance le sort. */
-  function setSpellFx(id: string, fx: { fx: Spell['fx']; fxColor: string; soundId: string | null }): Spell | null {
-    const soundOk = fx.soundId && db.prepare('SELECT 1 FROM sounds WHERE id = ?').get(fx.soundId) ? fx.soundId : null;
-    db.prepare(`UPDATE spells SET fx = ?, fx_color = ?, sound_id = ?, updated_at = datetime('now') WHERE id = ?`).run(
-      fx.fx, fx.fxColor, soundOk, id,
-    );
+  function setSpellFx(
+    id: string,
+    fx: { fx: Spell['fx']; fxColor: string; soundId: string | null; soundImpactId?: string | null },
+  ): Spell | null {
+    const ok = (sid: string | null | undefined) =>
+      sid && db.prepare('SELECT 1 FROM sounds WHERE id = ?').get(sid) ? sid : null;
+    db.prepare(
+      `UPDATE spells SET fx = ?, fx_color = ?, sound_id = ?, sound_impact_id = ?, updated_at = datetime('now') WHERE id = ?`,
+    ).run(fx.fx, fx.fxColor, ok(fx.soundId), ok(fx.soundImpactId), id);
     return getSpell(id);
+  }
+
+  /** Ce qu'il faut pour lancer le sort avec un jet de dé (type d'attaque, dégâts, portée, rayons). */
+  function setSpellMechanics(id: string, m: SpellMechanics) {
+    db.prepare(
+      `UPDATE spells SET resolution = ?, save_ability = ?, damage = ?, range_m = ?, rays = ?, updated_at = datetime('now')
+       WHERE id = ?`,
+    ).run(m.resolution, m.saveAbility, m.damage, m.rangeM, m.rays ? json(m.rays) : '', id);
+  }
+
+  // ------------------------------------------------------------ réglages du MJ
+  function getGmSettings(): GmSettings {
+    return { ...DEFAULT_GM_SETTINGS, ...getSetting<Partial<GmSettings>>('gm_settings', {}) };
+  }
+  function setGmSettings(patch: Partial<GmSettings>): GmSettings {
+    const next = { ...getGmSettings() };
+    if (typeof patch.autoAc === 'boolean') next.autoAc = patch.autoAc;
+    if (typeof patch.showDamageOnTv === 'boolean') next.showDamageOnTv = patch.showDamageOnTv;
+    setSetting('gm_settings', next);
+    return next;
   }
 
   // ------------------------------------------------------------ sons
@@ -958,10 +999,11 @@ export function openDatabase(dataDir: string) {
 
   /** Une seule fois par sort : applique les sorts de SPELLS (ex. Soins). */
   function seedSpells() {
-    for (const { key, spell } of SPELLS) {
+    for (const { key, spell, mechanics } of SPELLS) {
       if (getSetting(key, false)) continue;
       tx(() => {
-        saveSpellByName(spell);
+        const saved = saveSpellByName(spell);
+        if (mechanics) setSpellMechanics(saved.id, mechanics);
         setSetting(key, true);
       });
     }
@@ -1155,7 +1197,7 @@ export function openDatabase(dataDir: string) {
     const spells = (
       db
         .prepare(
-          `SELECT s.id, s.name, s.level, cs.prepared, s.description != '' AS has_details FROM character_spells cs
+          `SELECT s.id, s.name, s.level, cs.prepared, s.description != '' AS has_details, s.resolution FROM character_spells cs
            JOIN spells s ON s.id = cs.spell_id WHERE cs.character_id = ? ORDER BY s.level, cs.sort_order`,
         )
         .all(id) as Row[]
@@ -1166,6 +1208,7 @@ export function openDatabase(dataDir: string) {
         level: Number(s.level),
         prepared: Number(s.prepared) === 1,
         hasDetails: Number(s.has_details) === 1,
+        castable: s.resolution === 'attaque_distance' || s.resolution === 'attaque_cac',
       }),
     );
     const spellSlots = (
@@ -1661,6 +1704,9 @@ export function openDatabase(dataDir: string) {
     linkTemplateToCharacter,
     getSpell,
     saveSpellByName,
+    setSpellMechanics,
+    getGmSettings,
+    setGmSettings,
     setSpellFx,
     registerSound,
     listSounds,

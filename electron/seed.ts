@@ -1,4 +1,4 @@
-import type { CharacterData, Creature, SpellData } from '../src/shared/types.js';
+import type { CharacterData, Creature, SpellData, SpellMechanics } from '../src/shared/types.js';
 
 /**
  * Exemples ajoutés à la création de la base.
@@ -192,7 +192,35 @@ export const SRD_NPCS: { key: string; creature: Omit<Creature, 'id'> }[] = [
  * Si le sort existe déjà (ex. créé vide avec une fiche de monstre), on remplit SA ligne :
  * les liens avec les créatures sont conservés.
  */
-export const SPELLS: { key: string; spell: SpellData }[] = [
+export const SPELLS: { key: string; spell: SpellData; mechanics?: SpellMechanics }[] = [
+  {
+    key: 'spell:decharge-occulte',
+    spell: {
+      name: 'Décharge occulte',
+      nameEn: '',
+      level: 0,
+      school: 'évocation',
+      castingTime: '1 action',
+      range: '36 mètres',
+      components: 'V, S',
+      duration: 'instantanée',
+      concentration: false,
+      ritual: false,
+      description:
+        "Un rayon d'énergie crépitante zigzague jusqu'à une créature à portée. Effectuez une attaque à distance avec un sort contre la cible. En cas de réussite, la cible subit 1d10 dégâts de force.\n" +
+        "Ce sort crée plus d'un rayon lorsque vous montez en niveau : deux rayons au niveau 5, trois rayons au niveau 11, et quatre rayons au niveau 17. Vous pouvez diriger les rayons sur une cible unique et les répartir entre différentes créatures. Effectuez un jet d'attaque séparé pour chaque rayon.",
+      higherLevels: '',
+      source: '',
+    },
+    // D'après le texte : attaque à distance avec un sort, 1d10 force, 36 m, 1/2/3/4 rayons aux niveaux 1/5/11/17.
+    mechanics: {
+      resolution: 'attaque_distance',
+      saveAbility: '',
+      damage: '1d10 force',
+      rangeM: 36,
+      rays: { '1': 1, '5': 2, '11': 3, '17': 4 },
+    },
+  },
   {
     key: 'spell:soins',
     spell: {

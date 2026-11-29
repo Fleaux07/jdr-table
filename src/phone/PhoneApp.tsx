@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ABILITY_LIST, COIN_LABELS, FEATURE_SOURCE_LABELS, abilityShort, meters, signed, spellLevelLabel } from '../character/common';
 import { useCharacterSheet } from '../net/useSync';
-import { SKILLS, type Character, type SkillKey } from '../shared/types';
+import { SKILLS, type Character, type ClientMessage, type SkillKey } from '../shared/types';
+import { CastFlow } from './CastFlow';
 
 type Tab = 'combat' | 'sorts' | 'competences' | 'sac' | 'perso';
 const TABS: { id: Tab; icon: string; label: string }[] = [
@@ -14,7 +15,7 @@ const TABS: { id: Tab; icon: string; label: string }[] = [
 
 /** Téléphone d'un joueur : sa fiche (ouverte par le QR code), en lecture seule, mise à jour en direct par le MJ. */
 export function PhoneApp({ code }: { code: string }) {
-  const { character: c, error, connected } = useCharacterSheet(code);
+  const { character: c, error, connected, cast, notice, clearNotice, send } = useCharacterSheet(code);
   const [tab, setTab] = useState<Tab>(() => {
     try {
       return (localStorage.getItem('jdr-phone-tab') as Tab) || 'combat';
@@ -30,6 +31,11 @@ export function PhoneApp({ code }: { code: string }) {
   useEffect(() => {
     if (c) document.title = `${c.name} — fiche`;
   }, [c?.name]);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(clearNotice, 6000);
+    return () => clearTimeout(t);
+  }, [notice, clearNotice]);
 
   if (error) return <div className="ph-message">⚠️ {error}</div>;
   if (!c) return <div className="ph-message">Ouverture de ta fiche…</div>;
@@ -40,11 +46,17 @@ export function PhoneApp({ code }: { code: string }) {
       {!connected && <div className="ph-offline">Connexion perdue… reconnexion</div>}
       <main className="ph-content">
         {tab === 'combat' && <CombatTab c={c} />}
-        {tab === 'sorts' && <SpellsTab c={c} />}
+        {tab === 'sorts' && <SpellsTab c={c} send={send} />}
         {tab === 'competences' && <SkillsTab c={c} />}
         {tab === 'sac' && <BagTab c={c} />}
         {tab === 'perso' && <PersoTab c={c} />}
       </main>
+      {cast && <CastFlow cast={cast} send={send} />}
+      {notice && (
+        <div className="ph-notice" onClick={clearNotice}>
+          {notice}
+        </div>
+      )}
       <nav className="ph-tabs">
         {TABS.map((t) => (
           <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>
@@ -159,7 +171,7 @@ function CombatTab({ c }: { c: Character }) {
   );
 }
 
-function SpellsTab({ c }: { c: Character }) {
+function SpellsTab({ c, send }: { c: Character; send: (m: ClientMessage) => void }) {
   const d = c.derived;
   const levels = [...new Set(c.spells.map((s) => s.level))].sort((a, b) => a - b);
   if (!d.spellAbility && c.spells.length === 0) return <p className="ph-note">Pas de sorts.</p>;
@@ -187,9 +199,16 @@ function SpellsTab({ c }: { c: Character }) {
               {c.spells
                 .filter((s) => s.level === lvl)
                 .map((s) => (
-                  <li key={s.spellId || s.name}>
-                    ✨ {s.name}
-                    {s.prepared && <span className="ph-pill">préparé</span>}
+                  <li key={s.spellId || s.name} className="ph-spell">
+                    <span>
+                      ✨ {s.name}
+                      {s.prepared && <span className="ph-pill">préparé</span>}
+                    </span>
+                    {s.castable && (
+                      <button className="ph-cast-btn" onClick={() => send({ type: 'cast/start', spellId: s.spellId })}>
+                        Lancer
+                      </button>
+                    )}
                   </li>
                 ))}
             </ul>

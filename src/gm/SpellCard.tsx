@@ -14,22 +14,23 @@ function CastSettings({ spell, onChange }: { spell: Spell; onChange: (s: Spell) 
     soundsApi.list().then(setSounds).catch(() => {});
   }, []);
 
-  const save = async (patch: Partial<Pick<Spell, 'fx' | 'fxColor' | 'soundId'>>) => {
+  const save = async (patch: Partial<Pick<Spell, 'fx' | 'fxColor' | 'soundId' | 'soundImpactId'>>) => {
     try {
       setError(null);
-      const next = { fx: spell.fx, fxColor: spell.fxColor, soundId: spell.soundId, ...patch };
+      const next = { fx: spell.fx, fxColor: spell.fxColor, soundId: spell.soundId, soundImpactId: spell.soundImpactId, ...patch };
       onChange(await spellsApi.setFx(spell.id, next));
     } catch (e) {
       setError((e as Error).message);
     }
   };
 
+  const importTarget = useRef<'soundId' | 'soundImpactId'>('soundId');
   const importSound = async (file: File) => {
     try {
       setError(null);
       const snd = await soundsApi.upload(file);
       setSounds(await soundsApi.list());
-      await save({ soundId: snd.id });
+      await save({ [importTarget.current]: snd.id });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -58,24 +59,47 @@ function CastSettings({ spell, onChange }: { spell: Spell; onChange: (s: Spell) 
           <input type="color" value={spell.fxColor || DEFAULT_FX_COLOR} onChange={(e) => save({ fxColor: e.target.value })} title="Couleur de l'effet" />
         )}
       </label>
-      <label className="field compact">
-        <span>Son (télé)</span>
-        <select value={spell.soundId ?? ''} onChange={(e) => save({ soundId: e.target.value || null })}>
-          <option value="">Aucun</option>
-          {sounds.map((snd) => (
-            <option key={snd.id} value={snd.id}>
-              {snd.name || 'Son'}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="row">
-        <button onClick={() => fileRef.current?.click()}>🎵 Importer un son…</button>
-        {spell.soundUrl && (
-          <button onClick={() => new Audio(spell.soundUrl!).play().catch(() => {})} title="Écouter ici, sur le PC">
-            ▶ Écouter
+      {(
+        [
+          ['soundId', 'Son (télé)', spell.soundUrl, 'Au lancement (cercle de portée, si lancé par un joueur)'],
+          ['soundImpactId', 'Son d\'impact', spell.soundImpactUrl, 'Quand le jet d\'attaque est validé, touché ou raté (sorts lancés par un joueur)'],
+        ] as const
+      ).map(([key, label, url, help]) => (
+        <div key={key} className="field compact" title={help}>
+          <span>{label}</span>
+          <select value={spell[key] ?? ''} onChange={(e) => save({ [key]: e.target.value || null })}>
+            <option value="">Aucun</option>
+            {sounds.map((snd) => (
+              <option key={snd.id} value={snd.id}>
+                {snd.name || 'Son'}
+              </option>
+            ))}
+          </select>
+          {url && (
+            <button onClick={() => new Audio(url).play().catch(() => {})} title="Écouter ici, sur le PC">
+              ▶
+            </button>
+          )}
+          <button
+            onClick={() => {
+              importTarget.current = key;
+              fileRef.current?.click();
+            }}
+            title="Importer un son"
+          >
+            🎵
           </button>
-        )}
+        </div>
+      ))}
+      {spell.resolution && (
+        <p className="muted small">
+          Lancé depuis le téléphone : {spell.resolution === 'attaque_cac' ? 'attaque au corps à corps' : spell.resolution === 'attaque_distance' ? 'attaque à distance' : spell.resolution}
+          {spell.damage && ` · ${spell.damage}`}
+          {spell.rangeM != null && ` · ${spell.rangeM.toLocaleString('fr-FR')} m`}
+          {spell.rays && ` · rayons : ${Object.entries(spell.rays).map(([lvl, n]) => `${n} au niv. ${lvl}`).join(', ')}`}
+        </p>
+      )}
+      <div className="row">
         <input
           ref={fileRef}
           type="file"

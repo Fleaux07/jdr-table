@@ -16,6 +16,7 @@ import type {
   TokenTemplate,
 } from '../src/shared/types.js';
 import type { Db } from './db.js';
+import { CastManager } from './cast.js';
 import { SceneStore, toPlayerView } from './state.js';
 
 export interface ServerOptions {
@@ -202,12 +203,21 @@ export async function startServer(opts: ServerOptions) {
   // Effet visuel + son d'un sort au lancement
   app.put('/api/spells/:id/fx', gmOnly, express.json(), (req, res) => {
     const b = req.body ?? {};
-    const fx = b.fx === 'halo' ? 'halo' : '';
+    const fx = b.fx === 'halo' || b.fx === 'rayon' ? b.fx : '';
     const fxColor = typeof b.fxColor === 'string' && /^#[0-9a-f]{6}$/i.test(b.fxColor) ? b.fxColor : '';
     const soundId = typeof b.soundId === 'string' ? b.soundId : null;
-    const sp = db.setSpellFx(String(req.params.id), { fx, fxColor, soundId });
+    const soundImpactId = typeof b.soundImpactId === 'string' ? b.soundImpactId : null;
+    const sp = db.setSpellFx(String(req.params.id), { fx, fxColor, soundId, soundImpactId });
     if (sp) res.json(sp);
     else res.status(404).send('Sort introuvable');
+  });
+
+  // --- Réglages du MJ (persistés) ---
+  app.get('/api/gm-settings', gmOnly, (_req, res) => res.json(db.getGmSettings()));
+  app.put('/api/gm-settings', gmOnly, express.json(), (req, res) => {
+    const settings = db.setGmSettings(req.body ?? {});
+    for (const [ws, c] of clients) if (c.role === 'gm') send(ws, { type: 'gm-settings', settings });
+    res.json(settings);
   });
 
   // --- Sons (réservé au MJ) ---
@@ -353,13 +363,46 @@ export async function startServer(opts: ServerOptions) {
   let lastSceneId = store.scene.id;
   function broadcastState() {
     if (store.scene.id !== lastSceneId) {
-      // Changement de carte : la règle en cours n'a plus de sens.
+      // Changement de carte : la règle et les sorts en cours n'ont plus de sens.
       lastSceneId = store.scene.id;
       ruler = { ruler: null, shared: ruler.shared };
       broadcastRuler();
+      casts.cancelAll();
     }
     for (const [ws, c] of clients) sendState(ws, c);
+    if (castsActive) broadcastCasts(); // les pions ont pu bouger : cibles et visées à jour
   }
+
+  // --- Sorts lancés depuis les téléphones ---
+  const casts = new CastManager(db, store);
+  let castsActive = false;
+  /** Envoie à chacun sa vue : le téléphone son sort, le MJ tous les sorts, la télé ce qui se voit sur la carte. */
+  function sendCasts(ws: WebSocket, c: Client) {
+    if (c.role === 'sheet' && c.characterId) send(ws, { type: 'cast', cast: casts.phoneView(c.characterId) });
+    else if (c.role === 'gm') {
+      send(ws, { type: 'casts', casts: casts.gmViews() });
+      send(ws, { type: 'cast-visuals', visuals: casts.visuals(false) });
+    } else if (c.role === 'player') send(ws, { type: 'cast-visuals', visuals: casts.visuals(true) });
+  }
+  function broadcastCasts() {
+    castsActive = casts.gmViews().length > 0;
+    for (const [ws, c] of clients) sendCasts(ws, c);
+  }
+  casts.onChange = broadcastCasts;
+  casts.onStateChanged = () => broadcastState();
+  casts.onNotice = (characterId, message) => {
+    for (const [ws, c] of clients) if (c.role === 'sheet' && c.characterId === characterId) send(ws, { type: 'cast-notice', message });
+  };
+  casts.onFx = (fx, kind) => {
+    // MJ : toujours. Télé : si la cible (et le lanceur) y sont visibles ; les dégâts seulement si le MJ l'a choisi.
+    const visible = new Set(toPlayerView(store.scene).tokens.map((t) => t.id));
+    const tvOk =
+      visible.has(fx.tokenId) && (!fx.fromTokenId || visible.has(fx.fromTokenId)) &&
+      (kind !== 'damage' || db.getGmSettings().showDamageOnTv);
+    for (const [ws, c] of clients) {
+      if (c.role === 'gm' || (c.role === 'player' && tvOk)) send(ws, { type: 'fx', fx });
+    }
+  };
 
   /** Envoie la bibliothèque « Mes pions » aux écrans MJ (regroupé : au plus une fois par tour de boucle). */
   let templatesQueued = false;
@@ -400,8 +443,10 @@ export async function startServer(opts: ServerOptions) {
           send(ws, { type: 'error', message: "Ce lien n'est plus valide. Demande au MJ d'afficher ton QR code." });
           return;
         }
-        clients.set(ws, { role: 'sheet', characterId: character.id });
+        const c: Client = { role: 'sheet', characterId: character.id };
+        clients.set(ws, c);
         send(ws, { type: 'character', character });
+        sendCasts(ws, c); // un sort était peut-être en cours (téléphone rechargé)
       } else if (msg.type === 'hello') {
         const role = msg.role === 'gm' && local ? 'gm' : 'player';
         if (msg.role === 'gm' && !local) {
@@ -413,6 +458,8 @@ export async function startServer(opts: ServerOptions) {
         if (role === 'gm') send(ws, { type: 'templates', templates: db.listTemplates() });
         if (ruler.ruler) sendRuler(ws, c);
         if (qr) sendQr(ws, c);
+        if (role === 'gm') send(ws, { type: 'gm-settings', settings: db.getGmSettings() });
+        sendCasts(ws, c);
         send(ws, { type: 'version', build: buildId });
         broadcastInfo();
       } else if (msg.type === 'screen' && client) {
@@ -438,6 +485,21 @@ export async function startServer(opts: ServerOptions) {
         }
       } else if (msg.type === 'qr' && client?.role === 'gm') {
         setQr(typeof msg.characterId === 'string' ? msg.characterId : null);
+      } else if (client?.role === 'sheet' && client.characterId && msg.type.startsWith('cast/')) {
+        // Téléphone : seulement SON personnage, et le serveur vérifie chaque valeur.
+        const id = client.characterId;
+        if (msg.type === 'cast/start') {
+          const character = db.getCharacter(id);
+          if (character && typeof msg.spellId === 'string') casts.start(character, msg.spellId);
+        } else if (msg.type === 'cast/target' && typeof msg.letter === 'string') casts.target(id, msg.letter);
+        else if (msg.type === 'cast/attack') casts.attack(id, Number(msg.d20), Number(msg.bonus) || 0);
+        else if (msg.type === 'cast/damage') casts.damage(id, Number(msg.total));
+        else if (msg.type === 'cast/cancel') casts.cancel(id);
+      } else if (client?.role === 'gm' && msg.type.startsWith('cast/')) {
+        if (msg.type === 'cast/resolve') casts.resolve(String(msg.castId), msg.hit === true);
+        else if (msg.type === 'cast/undo') casts.undo(String(msg.castId));
+        else if (msg.type === 'cast/dismiss') casts.dismiss(String(msg.castId));
+        else if (msg.type === 'cast/cancel' && msg.castId) casts.cancel(null, String(msg.castId));
       }
     });
 

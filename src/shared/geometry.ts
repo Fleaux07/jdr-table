@@ -105,6 +105,17 @@ export function measure(grid: Grid, ruler: Ruler): Measure {
 }
 
 /** « 3 cases · 4,5 m » */
+/**
+ * Distance entre deux pions, en cases, de bord à bord (deux pions côte à côte = 1 case = 1,50 m).
+ * Diagonales comme la règle : 1 case (5e) ou 1, 2, 1… (variante).
+ */
+export function tokenDistanceCells(grid: Grid, a: Token, b: Token): number {
+  const gap = (a0: number, as: number, b0: number, bs: number) => Math.max(0, b0 - (a0 + as - 1), a0 - (b0 + bs - 1));
+  const dx = gap(a.col, a.size, b.col, b.size);
+  const dy = gap(a.row, a.size, b.row, b.size);
+  return grid.diagonals === 'alternate' ? Math.max(dx, dy) + Math.floor(Math.min(dx, dy) / 2) : Math.max(dx, dy);
+}
+
 export function formatDistance(grid: Grid, cells: number): string {
   const d = Math.round(cells * grid.cellDistance * 100) / 100;
   const dist = d.toLocaleString('fr-FR', { maximumFractionDigits: 2 });

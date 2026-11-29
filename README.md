@@ -62,6 +62,18 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
   « 🔑 Nouveau lien » (en bas de la fiche) invalide l'ancien QR code.
 - Le téléphone ne reçoit que **sa** fiche : jamais la carte, ni les autres fiches, ni les routes du MJ.
 
+### Lancer un sort depuis le téléphone (ex. Décharge occulte)
+1. Onglet **Sorts** du téléphone → **Lancer** (sorts dont l'attaque est renseignée : type, dégâts, portée).
+2. La télé montre le **cercle de portée** et une **lettre** sur chaque cible possible (visible, à portée) ; son de lancement.
+3. Le joueur touche la lettre, lance son **d20 physique** et touche le chiffre du dé (le bonus est ajouté tout seul).
+4. **Toi** : la carte du sort (en haut à gauche du plateau) montre le jet contre la CA → **✔ Touché / ✘ Raté**.
+   Rayon touché ou raté sur la télé + son d'impact.
+5. Touché : le joueur lance ses **dés de dégâts** et touche le total ; les PV de la cible sont retirés
+   (**↩ Annuler les dégâts** possible). 20 naturel = critique (dés doublés), 1 naturel = raté.
+- **⚙️ Paramètres** (en haut à gauche) : vérification de la CA **automatique** ou non, dégâts affichés sur la télé ou non.
+  Enregistré dans la base (`settings` → `gm_settings`).
+- Sons : fiche du sort → « Au lancement » : **Son (télé)** = au lancement, **Son d'impact** = à la validation du d20.
+
 ### Outils (section de droite)
 - **📏 Règle** (touche **R**) : cliquer-glisser pour mesurer, comme dans Foundry VTT. La règle s'aimante au centre des cases,
   surligne les cases traversées et affiche la distance **en cases et en mètres** (1 case = 1,5 m, réglable).

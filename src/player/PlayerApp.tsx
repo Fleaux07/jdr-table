@@ -32,7 +32,7 @@ function QrOverlay({ qr }: { qr: QrInfo }) {
 /** Écran joueurs (la télé) : plein écran, aucune interface, cadrage piloté par le MJ. */
 export function PlayerApp() {
   const size = useWindowSize();
-  const { scene, connected, ruler, effects, qr } = useSync('player', size);
+  const { scene, connected, ruler, effects, qr, castVisuals } = useSync('player', size);
   const [hint, setHint] = useState(true);
   // Son bloqué par le navigateur (aucun clic sur la page) : on demande de toucher l'écran, puis on rejoue.
   const [blockedSound, setBlockedSound] = useState<string | null>(null);
@@ -81,7 +81,10 @@ export function PlayerApp() {
         unlockSound();
       }}
     >
-      <Board scene={scene} width={size.w} height={size.h} transform={transform} ruler={ruler} effects={effects} />
+      <Board scene={scene} width={size.w} height={size.h} transform={transform} ruler={ruler} effects={effects} castVisuals={castVisuals} />
+      {castVisuals.map((v) => v.banner && (
+        <div key={v.id} className="cast-tv-banner" style={{ borderColor: v.color }}>{v.banner}</div>
+      ))}
       {!connected && <div className="player-banner">Connexion perdue… reconnexion en cours</div>}
       {blockedSound && <div className="player-banner sound">🔊 Touchez l'écran pour activer le son</div>}
       {qr && <QrOverlay qr={qr} />}

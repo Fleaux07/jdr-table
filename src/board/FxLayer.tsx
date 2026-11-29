@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Circle, Group, Layer, Text } from 'react-konva';
+import { Circle, Group, Layer, Line, Text } from 'react-konva';
 import type { FxEvent, Grid, Token } from '../shared/types';
 
 /** Durée d'un effet à l'écran (ms). */
@@ -97,6 +97,167 @@ function Halo({ fx, token, grid, now, scale, showLabel }: { fx: ActiveFx; token:
   );
 }
 
+/** Centre d'un pion, en pixels de la carte. */
+function center(token: Token, grid: Grid) {
+  const size = grid.size * token.size;
+  return { x: grid.offsetX + token.col * grid.size + size / 2, y: grid.offsetY + token.row * grid.size + size / 2, r: size / 2 };
+}
+
+/** Ligne brisée qui crépite entre deux points (le tracé change toutes les 50 ms). */
+function zigzag(x1: number, y1: number, x2: number, y2: number, amp: number, seed: string): number[] {
+  const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+  const nx = -(y2 - y1) / len, ny = (x2 - x1) / len; // perpendiculaire
+  const steps = Math.max(4, Math.round(len / 18));
+  const pts: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const j = i === 0 || i === steps ? 0 : (seeded(seed, i) - 0.5) * 2 * amp;
+    pts.push(x1 + (x2 - x1) * t + nx * j, y1 + (y2 - y1) * t + ny * j);
+  }
+  return pts;
+}
+
+/**
+ * Rayon du lanceur vers la cible.
+ * Touché : le rayon frappe la cible (éclair + onde de choc). Raté : il passe à côté et s'éteint en grésillant.
+ */
+function Rayon({ fx, from, to, grid, now, scale, showLabel }: { fx: ActiveFx; from: Token; to: Token; grid: Grid; now: number; scale: number; showLabel: boolean }) {
+  const p = clamp((now - fx.startedAt) / FX_DURATION);
+  const a = center(from, grid);
+  const b = center(to, grid);
+  const hit = fx.outcome !== 'miss';
+  // Raté : le rayon file à côté de la cible et continue un peu plus loin.
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const end = hit
+    ? { x: b.x, y: b.y }
+    : { x: a.x + dx * 1.35 + (-dy / len) * b.r * 1.7, y: a.y + dy * 1.35 + (dx / len) * b.r * 1.7 };
+  const grow = easeOut(clamp(p / 0.18)); // le rayon part
+  const tip = { x: a.x + (end.x - a.x) * grow, y: a.y + (end.y - a.y) * grow };
+  const beamAlpha = p < 0.18 ? 1 : 1 - clamp((p - 0.45) / 0.3);
+  const tick = String(Math.floor(now / 50));
+  const amp = Math.max(4 / scale, grid.size * 0.18);
+  const impact = clamp((p - 0.16) / 0.5); // après l'arrivée du rayon
+
+  return (
+    <Group listening={false}>
+      {beamAlpha > 0 && (
+        <>
+          {/* Lueur large + cœur blanc, tracés qui crépitent */}
+          <Line
+            points={zigzag(a.x, a.y, tip.x, tip.y, amp, fx.id + tick)}
+            stroke={fx.color}
+            strokeWidth={Math.max(3 / scale, grid.size * 0.16)}
+            lineCap="round"
+            lineJoin="round"
+            opacity={0.75 * beamAlpha}
+            shadowColor={fx.color}
+            shadowBlur={18 / scale}
+            globalCompositeOperation="lighter"
+          />
+          <Line
+            points={zigzag(a.x, a.y, tip.x, tip.y, amp * 0.6, fx.id + tick + 'c')}
+            stroke="#ffffff"
+            strokeWidth={Math.max(1.5 / scale, grid.size * 0.05)}
+            lineCap="round"
+            lineJoin="round"
+            opacity={beamAlpha}
+          />
+          {/* Lueur au départ (main du lanceur) */}
+          <Circle x={a.x} y={a.y} radius={a.r * 0.9} opacity={0.6 * beamAlpha} fill={fx.color} globalCompositeOperation="lighter" />
+        </>
+      )}
+      {hit && impact > 0 && impact < 1 && (
+        <Group x={b.x} y={b.y}>
+          <Circle
+            radius={b.r * (0.6 + 1.6 * easeOut(impact))}
+            stroke={fx.color}
+            strokeWidth={Math.max(2 / scale, (8 / scale) * (1 - impact))}
+            opacity={1 - impact}
+            shadowColor={fx.color}
+            shadowBlur={16 / scale}
+          />
+          <Circle radius={b.r * 1.2} opacity={0.8 * (1 - impact)} fill="#ffffff" globalCompositeOperation="lighter" />
+          {Array.from({ length: 14 }, (_, i) => {
+            const ang = seeded(fx.id, i) * Math.PI * 2;
+            const d = b.r * (0.4 + 1.8 * easeOut(impact)) * (0.6 + 0.4 * seeded(fx.id, i + 30));
+            return (
+              <Circle
+                key={i}
+                x={Math.cos(ang) * d}
+                y={Math.sin(ang) * d}
+                radius={Math.max(1.5 / scale, b.r * 0.08)}
+                fill="#fff"
+                opacity={1 - impact}
+                shadowColor={fx.color}
+                shadowBlur={10 / scale}
+              />
+            );
+          })}
+        </Group>
+      )}
+      {!hit && impact > 0 && impact < 1 && (
+        // Raté : quelques étincelles grises qui retombent au bout du rayon
+        <Group x={end.x} y={end.y} opacity={1 - impact}>
+          {Array.from({ length: 10 }, (_, i) => {
+            const ang = seeded(fx.id, i) * Math.PI * 2;
+            const d = b.r * 0.9 * easeOut(impact) * (0.5 + seeded(fx.id, i + 20));
+            return (
+              <Circle
+                key={i}
+                x={Math.cos(ang) * d}
+                y={Math.sin(ang) * d + b.r * impact}
+                radius={Math.max(1.2 / scale, b.r * 0.06)}
+                fill="#b9b4c7"
+              />
+            );
+          })}
+        </Group>
+      )}
+      {showLabel && fx.label && (
+        <Text
+          text={`${hit ? '✨' : '💨'} ${fx.label} : ${hit ? 'touché' : 'raté'}`}
+          x={b.x - 200 / scale}
+          y={b.y - b.r * 1.9 - 18 / scale}
+          width={400 / scale}
+          align="center"
+          fontSize={16 / scale}
+          fontStyle="bold"
+          fill="#fff"
+          stroke="#000"
+          strokeWidth={3 / scale}
+          fillAfterStrokeEnabled
+          opacity={Math.sin(Math.PI * p)}
+        />
+      )}
+    </Group>
+  );
+}
+
+/** Dégâts : « −7 » qui monte au-dessus de la cible et s'efface. */
+function Degats({ fx, token, grid, now, scale }: { fx: ActiveFx; token: Token; grid: Grid; now: number; scale: number }) {
+  const p = clamp((now - fx.startedAt) / FX_DURATION);
+  const c = center(token, grid);
+  const size = Math.max(26 / scale, grid.size * 0.55);
+  return (
+    <Text
+      listening={false}
+      text={fx.label ?? ''}
+      x={c.x - 150 / scale}
+      y={c.y - c.r - size - grid.size * 0.6 * easeOut(p)}
+      width={300 / scale}
+      align="center"
+      fontSize={size}
+      fontStyle="bold"
+      fill={fx.color}
+      stroke="#000"
+      strokeWidth={Math.max(2, size * 0.12)}
+      fillAfterStrokeEnabled
+      opacity={p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3}
+    />
+  );
+}
+
 /** Les effets en cours, animés tant qu'il y en a. */
 export function FxLayer({
   effects,
@@ -128,8 +289,16 @@ export function FxLayer({
     <Layer listening={false}>
       {effects.map((fx) => {
         const token = tokens.find((t) => t.id === fx.tokenId);
-        if (!token || fx.kind !== 'halo') return null;
-        return <Halo key={fx.id} fx={fx} token={token} grid={grid} now={now} scale={scale} showLabel={showLabel} />;
+        if (!token) return null;
+        if (fx.kind === 'halo') return <Halo key={fx.id} fx={fx} token={token} grid={grid} now={now} scale={scale} showLabel={showLabel} />;
+        if (fx.kind === 'degats') return <Degats key={fx.id} fx={fx} token={token} grid={grid} now={now} scale={scale} />;
+        if (fx.kind === 'rayon') {
+          const from = tokens.find((t) => t.id === fx.fromTokenId);
+          // Sans lanceur sur la carte (ex. lancé depuis une fiche) : simple halo sur la cible.
+          if (!from) return <Halo key={fx.id} fx={fx} token={token} grid={grid} now={now} scale={scale} showLabel={showLabel} />;
+          return <Rayon key={fx.id} fx={fx} from={from} to={token} grid={grid} now={now} scale={scale} showLabel={showLabel} />;
+        }
+        return null;
       })}
     </Layer>
   );

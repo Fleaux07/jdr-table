@@ -5,7 +5,8 @@ import { cellAt, rectToPoints, visibleThroughFog } from '../shared/geometry';
 import { DraftLayer, FogLayer, ZoneOutlines } from './FogLayers';
 import { RulerLayer } from './RulerLayer';
 import { FxLayer, type ActiveFx } from './FxLayer';
-import { sceneSize, type Cell, type FogZone, type Grid, type Ruler, type Scene, type ScreenSize, type Token } from '../shared/types';
+import { CastLayer } from './CastLayer';
+import { sceneSize, type CastVisual, type Cell, type FogZone, type Grid, type Ruler, type Scene, type ScreenSize, type Token } from '../shared/types';
 
 /** Outil du brouillard actif sur l'écran MJ. */
 export type FogTool = 'none' | 'rect' | 'polygon' | 'toggle';
@@ -25,6 +26,8 @@ interface BoardProps {
   ruler?: Ruler | null;
   /** Effets visuels en cours (halo d'un sort…). */
   effects?: ActiveFx[];
+  /** Sort lancé par un joueur : cercle de portée, lettres des cibles, visée. */
+  castVisuals?: CastVisual[];
   /** Écran MJ uniquement : */
   gm?: {
     selectedId: string | null;
@@ -76,7 +79,7 @@ function useHtmlImage(url: string | undefined) {
   return img;
 }
 
-export function Board({ scene, width, height, transform, ruler, effects = [], gm }: BoardProps) {
+export function Board({ scene, width, height, transform, ruler, effects = [], castVisuals = [], gm }: BoardProps) {
   const mapImg = useHtmlImage(scene.map?.url);
   const { width: mapW, height: mapH } = sceneSize(scene);
   const { grid } = scene;
@@ -301,6 +304,7 @@ export function Board({ scene, width, height, transform, ruler, effects = [], gm
         />
       )}
       {draft && <DraftLayer kind={draft.kind} points={draft.points} cursor={draft.cursor} scale={transform.scale} />}
+      <CastLayer visuals={castVisuals} tokens={scene.tokens} grid={grid} scale={transform.scale} />
       <FxLayer effects={effects} tokens={scene.tokens} grid={grid} scale={transform.scale} showLabel={!!gm} />
       {ruler && <RulerLayer ruler={ruler} grid={grid} scale={transform.scale} big={!gm} />}
       {gm && !busy && (

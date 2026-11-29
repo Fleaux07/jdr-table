@@ -2,12 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Board, type FogTool, type Transform } from '../board/Board';
 import { uploadImage, useSync } from '../net/useSync';
 import { DEFAULT_SCENE_NAME, sceneSize, type FogZone, type Ruler, type Scene, type ScreenSize, type Spell } from '../shared/types';
+import { CastCards } from './CastCards';
 import { CharacterSheet } from './CharacterSheet';
 import { CharactersPanel } from './CharactersPanel';
 import { FogPanel } from './FogPanel';
 import { GridPanel, MapPanel, PlayerScreenPanel, TokenPanel } from './panels';
 import { SceneBar } from './SceneBar';
 import { SceneBrowser } from './SceneBrowser';
+import { SettingsModal } from './SettingsModal';
 import { TokenLibrary } from './TokenLibrary';
 import { StatSheet } from './StatSheet';
 import { Toolbox, type GmTool } from './Toolbox';
@@ -35,9 +37,10 @@ function fitTransform(scene: Scene, w: number, h: number): Transform {
 
 export function GmApp() {
   const {
-    scene, info, templates, effects, qr, characterEvent, connected, error,
-    dispatch, saveState, saveNow, sendRuler, castFx, showQr,
+    scene, info, templates, effects, qr, characterEvent, casts, castVisuals, gmSettings, setGmSettings,
+    connected, error, dispatch, saveState, saveNow, sendRuler, castFx, showQr, send,
   } = useSync('gm');
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [browserOpen, setBrowserOpen] = useState(false);
   const [boardRef, boardSize] = useElementSize<HTMLDivElement>();
   const [transform, setTransform] = useState<Transform | null>(null);
@@ -229,6 +232,9 @@ export function GmApp() {
         <header className="brand">
           <h1>Écran MJ</h1>
           <span className={connected ? 'status ok' : 'status ko'}>{connected ? 'connecté' : 'hors ligne'}</span>
+          <button className="ghost settings-btn" onClick={() => setSettingsOpen(true)} title="Paramètres du MJ">
+            ⚙️
+          </button>
         </header>
         {error && <p className="error">{error}</p>}
         {scene && (
@@ -301,6 +307,7 @@ export function GmApp() {
             transform={transform}
             ruler={ruler}
             effects={effects}
+            castVisuals={castVisuals}
             gm={{
               selectedId,
               onSelect: setSelectedId,
@@ -343,6 +350,7 @@ export function GmApp() {
         {sheetToken && !sheetCharacterId && !casting && (
           <StatSheet token={sheetToken} dispatch={dispatch} onClose={() => setSheetTokenId(null)} onCast={setCasting} />
         )}
+        <CastCards casts={casts} send={send} autoAc={!!gmSettings?.autoAc} />
         {casting && (
           <div className="cast-banner">
             ✨ <b>{casting.name}</b> : clique sur le pion ciblé
@@ -370,6 +378,7 @@ export function GmApp() {
         </Toolbox>
       )}
       {browserOpen && <SceneBrowser onClose={() => setBrowserOpen(false)} />}
+      {settingsOpen && <SettingsModal settings={gmSettings} onChange={setGmSettings} onClose={() => setSettingsOpen(false)} />}
     </div>
   );
 }

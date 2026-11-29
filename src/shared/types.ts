@@ -144,7 +144,17 @@ export type ClientMessage =
   | { type: 'save' } // « Enregistrer maintenant »
   | { type: 'ruler'; ruler: Ruler | null; shared: boolean } // règle du MJ (shared = montrée à la télé)
   | { type: 'fx'; fx: FxEvent; shared: boolean } // effet lancé par le MJ (shared = montré à la télé)
-  | { type: 'qr'; characterId: string | null }; // MJ : afficher (ou retirer) le QR d'un personnage sur la télé
+  | { type: 'qr'; characterId: string | null } // MJ : afficher (ou retirer) le QR d'un personnage sur la télé
+  // Téléphone : lancer un sort
+  | { type: 'cast/start'; spellId: string }
+  | { type: 'cast/target'; letter: string }
+  | { type: 'cast/attack'; d20: number; bonus: number }
+  | { type: 'cast/damage'; total: number }
+  | { type: 'cast/cancel'; castId?: string } // téléphone (son sort) ou MJ (n'importe lequel)
+  // MJ
+  | { type: 'cast/resolve'; castId: string; hit: boolean } // valider / corriger : touché ou raté
+  | { type: 'cast/undo'; castId: string } // annuler les derniers dégâts
+  | { type: 'cast/dismiss'; castId: string }; // fermer la carte d'un sort terminé
 
 export type ServerMessage =
   | { type: 'state'; scene: Scene }
@@ -157,6 +167,11 @@ export type ServerMessage =
   | { type: 'qr'; qr: QrInfo | null } // QR code affiché sur la télé
   | { type: 'character'; character: Character } // téléphone : sa fiche (à jour)
   | { type: 'character-changed'; id: string } // MJ : une fiche a changé (à recharger)
+  | { type: 'cast'; cast: PhoneCast | null } // téléphone : son sort en cours
+  | { type: 'cast-notice'; message: string } // téléphone : sort impossible (« ton pion n'est pas sur la carte »…)
+  | { type: 'casts'; casts: GmCast[] } // MJ : les sorts en cours
+  | { type: 'cast-visuals'; visuals: CastVisual[] } // télé et MJ : cercle de portée, lettres, visée
+  | { type: 'gm-settings'; settings: GmSettings } // MJ : ses réglages
   | { type: 'error'; message: string };
 
 /** QR code d'accès à une fiche, affiché sur la télé. */
@@ -322,6 +337,10 @@ export interface Spell {
   saveAbility: Ability | ''; // caractéristique du jet de sauvegarde
   damage: string; // « 1d10 force »
   rangeM: number | null; // portée en mètres (pour proposer les cibles à portée)
+  rays: Record<string, number> | null; // nombre de rayons selon le niveau du personnage : { "1": 1, "5": 2 }
+  soundImpactId: string | null; // son joué quand le jet d'attaque est validé (touché ou raté)
+  soundImpactUrl?: string | null;
+  soundImpactName?: string;
 }
 
 /** Comment se résout un sort : jet d'attaque, jet de sauvegarde de la cible, ou automatiquement. */
@@ -330,12 +349,19 @@ export type SpellResolution = '' | 'attaque_distance' | 'attaque_cac' | 'sauvega
 /** Le contenu d'un sort tel qu'on le saisit (sans l'effet ni le son, réglés dans l'appli). */
 export type SpellData = Omit<
   Spell,
-  'id' | 'fx' | 'fxColor' | 'soundId' | 'soundUrl' | 'soundName' | 'resolution' | 'saveAbility' | 'damage' | 'rangeM'
+  | 'id' | 'fx' | 'fxColor' | 'soundId' | 'soundUrl' | 'soundName' | 'resolution' | 'saveAbility' | 'damage' | 'rangeM'
+  | 'rays' | 'soundImpactId' | 'soundImpactUrl' | 'soundImpactName'
 >;
 
+/** Ce qu'il faut pour lancer un sort avec un jet de dé (rempli d'après le texte du sort). */
+export type SpellMechanics = Pick<Spell, 'resolution' | 'saveAbility' | 'damage' | 'rangeM' | 'rays'>;
+
 /** Effets visuels disponibles. */
-export type FxKind = 'halo';
-export const FX_LABELS: Record<FxKind, string> = { halo: 'Halo (soin, bénédiction…)' };
+export type FxKind = 'halo' | 'rayon';
+export const FX_LABELS: Record<FxKind, string> = {
+  halo: 'Halo (soin, bénédiction…)',
+  rayon: 'Rayon (du lanceur vers la cible)',
+};
 
 /** Un son enregistré dans la base. */
 export interface Sound {
@@ -347,11 +373,101 @@ export interface Sound {
 /** Un effet en cours d'affichage (diffusé en direct, jamais enregistré). */
 export interface FxEvent {
   id: string;
-  kind: FxKind | ''; // '' = son seul, sans effet visuel
+  kind: FxKind | '' | 'degats'; // '' = son seul ; 'degats' = nombre qui flotte au-dessus de la cible
   color: string;
   tokenId: string; // pion ciblé
-  label?: string; // ex. « Soins »
+  fromTokenId?: string; // rayon : pion du lanceur
+  outcome?: 'hit' | 'miss'; // rayon : touché ou raté
+  label?: string; // ex. « Soins », ou « −7 » pour des dégâts
   soundUrl?: string | null; // joué par la télé
+}
+
+// ------------------------------------------------------------------ Lancer un sort depuis le téléphone
+
+/** Réglages du MJ (persistés dans la base). */
+export interface GmSettings {
+  autoAc: boolean; // true = l'appli compare le jet à la CA toute seule ; false = le MJ valide chaque attaque
+  showDamageOnTv: boolean; // afficher « −7 » au-dessus de la cible sur la télé
+}
+export const DEFAULT_GM_SETTINGS: GmSettings = { autoAc: false, showDamageOnTv: false };
+
+/**
+ * Étapes d'un sort lancé par un joueur :
+ * target (choix de la cible) → attack (jet de d20) → validate (le MJ tranche, si besoin)
+ * → damage (jet de dégâts, si touché) ou missed → rayon suivant, ou done.
+ */
+export type CastStep = 'target' | 'attack' | 'validate' | 'missed' | 'damage' | 'done';
+
+/** Une cible possible : seulement ce que la télé montre déjà (lettre, nom, image). */
+export interface CastCandidate {
+  letter: string; // « A », « B »…
+  name: string;
+  imageUrl?: string;
+  color: string;
+  distanceM: number;
+}
+
+/** Résultat d'un rayon (ou de l'attaque, s'il n'y en a qu'un). */
+export interface CastRayResult {
+  letter: string;
+  targetName: string;
+  d20: number;
+  total: number;
+  hit: boolean;
+  crit: boolean;
+  damage: number | null;
+}
+
+/** Ce que le téléphone du joueur voit du sort en cours (jamais la CA ni les PV de la cible). */
+export interface PhoneCast {
+  id: string;
+  spellName: string;
+  color: string;
+  step: CastStep;
+  rays: number; // nombre de rayons / d'attaques
+  rayIndex: number; // rayon en cours (0 = le premier)
+  attackBonus: number;
+  candidates: CastCandidate[];
+  letter: string | null; // cible choisie pour ce rayon
+  d20: number | null;
+  total: number | null;
+  crit: boolean;
+  damageDice: { count: number; sides: number; type: string }; // « 1d10 force » (doublé en cas de critique)
+  results: CastRayResult[];
+  rangeM: number;
+}
+
+/** Ce que les écrans (télé et MJ) dessinent sur la carte pendant un sort. */
+export interface CastVisual {
+  id: string;
+  casterTokenId: string;
+  color: string;
+  rangeCells: number; // cercle de portée, en cases
+  candidates: { letter: string; tokenId: string }[]; // pastilles A, B, C… (étape « cible »)
+  aimTokenId: string | null; // ligne de visée vers la cible choisie
+  banner: string | null; // « 🎲 Nalna lance son d20 ! »
+}
+
+/** Ce que le MJ voit du sort en cours (avec la CA et les PV). */
+export interface GmCast {
+  id: string;
+  characterName: string;
+  spellName: string;
+  color: string;
+  step: CastStep;
+  rays: number;
+  rayIndex: number;
+  targetName: string | null;
+  targetHp: string | null; // « 9/9 »
+  ac: number | null; // CA de la cible (null = inconnue : le MJ tranche)
+  d20: number | null;
+  bonus: number;
+  total: number | null;
+  suggestion: boolean | null; // ce que dit la CA (touché ?), si elle est connue
+  crit: boolean;
+  results: CastRayResult[];
+  canUndo: boolean; // des dégâts ont été appliqués et peuvent être annulés
+  damageType: string;
 }
 
 /** Modificateur de caractéristique : 14 → +2, 8 → -1. */
@@ -413,6 +529,7 @@ export interface CharacterSpell {
   level: number; // 0 = sort mineur
   prepared: boolean;
   hasDetails: boolean; // fiche du sort remplie
+  castable: boolean; // peut être lancé depuis le téléphone (attaque de sort renseignée)
 }
 
 export interface CharacterSpellSlot {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, Asset, AssetKind, Character, CharacterSummary, ClientMessage, QrInfo, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
+import type { Action, Asset, AssetKind, CastVisual, Character, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
 import { FX_DURATION, type ActiveFx } from '../board/FxLayer';
 
 /**
@@ -33,6 +33,9 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
     setEffects((list) => [...list.filter((e) => e.id !== fx.id), active]);
     setTimeout(() => setEffects((list) => list.filter((e) => e.id !== fx.id)), FX_DURATION + 100);
   }, []);
+  const [casts, setCasts] = useState<GmCast[]>([]); // MJ : sorts lancés par les joueurs
+  const [castVisuals, setCastVisuals] = useState<CastVisual[]>([]); // cercle de portée, lettres, visée
+  const [gmSettings, setGmSettings] = useState<GmSettings | null>(null);
   const [qr, setQr] = useState<QrInfo | null>(null); // QR code d'une fiche affiché sur la télé
   // MJ : une fiche de personnage a changé (n augmente à chaque fois, pour recharger).
   const [characterEvent, setCharacterEvent] = useState<{ id: string; n: number } | null>(null);
@@ -69,6 +72,9 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
         else if (msg.type === 'fx') showFx(msg.fx);
         else if (msg.type === 'version') reloadIfOutdated(msg.build);
         else if (msg.type === 'qr') setQr(msg.qr);
+        else if (msg.type === 'casts') setCasts(msg.casts);
+        else if (msg.type === 'cast-visuals') setCastVisuals(msg.visuals);
+        else if (msg.type === 'gm-settings') setGmSettings(msg.settings);
         else if (msg.type === 'character-changed') setCharacterEvent((ev) => ({ id: msg.id, n: (ev?.n ?? 0) + 1 }));
         else if (msg.type === 'saved') setSaveState({ pending: false, at: msg.at });
         else if (msg.type === 'error') setError(msg.message);
@@ -150,9 +156,15 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'qr', characterId } satisfies ClientMessage));
   }, []);
 
+  /** Envoie un message au serveur (ex. MJ : valider une attaque). */
+  const send = useCallback((msg: ClientMessage) => {
+    const ws = wsRef.current;
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+  }, []);
+
   return {
-    scene, info, templates, ruler, effects, qr, characterEvent, connected, error,
-    dispatch, saveState, saveNow, sendRuler, castFx, showQr,
+    scene, info, templates, ruler, effects, qr, characterEvent, casts, castVisuals, gmSettings, setGmSettings,
+    connected, error, dispatch, saveState, saveNow, sendRuler, castFx, showQr, send,
   };
 }
 
@@ -237,7 +249,7 @@ export const soundsApi = {
 
 export const spellsApi = {
   get: (id: string) => api<Spell>(`/api/spells/${encodeURIComponent(id)}`),
-  setFx: (id: string, fx: { fx: Spell['fx']; fxColor: string; soundId: string | null }) =>
+  setFx: (id: string, fx: { fx: Spell['fx']; fxColor: string; soundId: string | null; soundImpactId?: string | null }) =>
     api<Spell>(`/api/spells/${encodeURIComponent(id)}/fx`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -273,6 +285,9 @@ export function useCharacterSheet(code: string) {
   const [character, setCharacter] = useState<Character | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
+  const [cast, setCast] = useState<PhoneCast | null>(null); // sort en cours
+  const [notice, setNotice] = useState<string | null>(null); // « ton pion n'est pas sur la carte »…
+  const wsRef = useRef<WebSocket | null>(null);
   useEffect(() => {
     let stopped = false;
     let retry: ReturnType<typeof setTimeout>;
@@ -282,6 +297,7 @@ export function useCharacterSheet(code: string) {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
       const sock = new WebSocket(`${proto}://${location.host}/ws`);
       ws = sock;
+      wsRef.current = sock;
       sock.onopen = () => {
         delay = 500;
         setConnected(true);
@@ -295,7 +311,9 @@ export function useCharacterSheet(code: string) {
         } else if (msg.type === 'error') {
           setError(msg.message);
           stopped = true; // lien plus valide : inutile de réessayer
-        } else if (msg.type === 'version') reloadIfOutdated(msg.build);
+        } else if (msg.type === 'cast') setCast(msg.cast);
+        else if (msg.type === 'cast-notice') setNotice(msg.message);
+        else if (msg.type === 'version') reloadIfOutdated(msg.build);
       };
       sock.onclose = () => {
         setConnected(false);
@@ -311,5 +329,20 @@ export function useCharacterSheet(code: string) {
       ws?.close();
     };
   }, [code]);
-  return { character, error, connected };
+  const send = useCallback((msg: ClientMessage) => {
+    const sock = wsRef.current;
+    if (sock?.readyState === WebSocket.OPEN) sock.send(JSON.stringify(msg));
+  }, []);
+  const clearNotice = useCallback(() => setNotice(null), []);
+  return { character, error, connected, cast, notice, clearNotice, send };
 }
+
+/** Réglages du MJ (persistés dans la base). */
+export const gmSettingsApi = {
+  update: (patch: Partial<GmSettings>) =>
+    api<GmSettings>('/api/gm-settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    }),
+};

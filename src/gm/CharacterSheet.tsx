@@ -414,7 +414,7 @@ export function CharacterSheet({
         <Rows<CharacterSpell>
           items={spellsByLevel}
           onChange={(spells) => update({ spells })}
-          blank={() => ({ spellId: '', name: '', level: 0, prepared: false, hasDetails: false })}
+          blank={() => ({ spellId: '', name: '', level: 0, prepared: false, hasDetails: false, castable: false })}
           addLabel="sort"
           render={(s, set) => (
             <>
