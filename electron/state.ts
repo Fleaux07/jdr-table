@@ -123,7 +123,7 @@ export class SceneStore {
           color: tpl.color,
           size: tpl.size,
           imageUrl: tpl.imageUrl,
-          ...(creature && { creatureId: creature.id, hpCurrent: t.hpCurrent ?? creature.hpMax }),
+          ...(creature && { creatureId: creature.id, hpMax: creature.hpMax, hpCurrent: t.hpCurrent ?? creature.hpMax }),
         },
       };
     }

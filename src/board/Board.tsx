@@ -40,6 +40,8 @@ interface BoardProps {
     rulerActive: boolean;
     /** Nouvelle règle ; final = la mesure est terminée (bouton relâché / pion lâché). */
     onRulerChange: (ruler: Ruler | null, final?: boolean, secret?: boolean) => void;
+    // Fiche du pion (double-clic)
+    onOpenSheet: (tokenId: string) => void;
   };
 }
 
@@ -275,6 +277,7 @@ export function Board({ scene, width, height, transform, ruler, gm }: BoardProps
             grid={grid}
             selected={gm?.selectedId === t.id}
             secret={t.hidden || !visibleThroughFog(scene, t)}
+            scale={transform.scale}
             gm={gm}
           />
         ))}
@@ -332,12 +335,14 @@ function TokenView({
   grid,
   selected,
   secret,
+  scale,
   gm,
 }: {
   token: Token;
   grid: Grid;
   selected: boolean;
   secret: boolean; // invisible pour les joueurs (caché ou dans le brouillard)
+  scale: number; // zoom actuel (pour garder la barre de vie lisible)
   gm: BoardProps['gm'];
 }) {
   const img = useHtmlImage(token.imageUrl);
@@ -363,6 +368,10 @@ function TokenView({
         e.cancelBubble = true;
         gm?.onSelect(token.id);
       }}
+      onDblClick={(e) => {
+        e.cancelBubble = true;
+        gm?.onOpenSheet(token.id);
+      }}
       onDragStart={() => {
         lastCell.current = [token.col, token.row];
       }}
@@ -383,6 +392,7 @@ function TokenView({
       }}
     >
       {selected && <Circle x={s / 2} y={s / 2} radius={r + 6} stroke="#ffd34d" strokeWidth={4} />}
+      {gm && token.hpMax != null && <HpBar token={token} width={s} scale={scale} />}
       <Circle
         x={s / 2}
         y={s / 2}
@@ -419,9 +429,12 @@ function TokenView({
       )}
       <Text
         text={token.name}
+        // Le nom peut déborder de la case : sur une seule ligne, centré sous le pion.
+        x={-s * 2}
         y={s - 2}
-        width={s}
+        width={s * 5}
         align="center"
+        wrap="none"
         fontSize={Math.max(12, grid.size * 0.22)}
         fill="#fff"
         stroke="#000"
@@ -492,5 +505,41 @@ function TvFrame({
         />
       </Group>
     </Layer>
+  );
+}
+
+/** Barre de vie au-dessus d'un pion (écran MJ uniquement : la télé ne reçoit jamais les PV). */
+function HpBar({ token, width, scale }: { token: Token; width: number; scale: number }) {
+  const max = token.hpMax ?? 1;
+  const cur = token.hpCurrent ?? max;
+  const temp = token.hpTemp ?? 0;
+  const ratio = Math.max(0, Math.min(1, cur / max));
+  // Taille minimale À L'ÉCRAN (en pixels), pour rester lisible même sur une carte à petites cases.
+  const w = Math.max(width * 0.9, 40 / scale);
+  const h = Math.max(width * 0.11, 6 / scale);
+  const x = (width - w) / 2;
+  const y = -h - Math.max(width * 0.04, 2 / scale);
+  const color = ratio > 0.5 ? '#4caf6a' : ratio > 0.25 ? '#e0a43c' : '#d9534f';
+  const font = Math.max(h * 1.15, 12 / scale);
+  return (
+    <Group x={x} y={y} listening={false}>
+      <Rect width={w} height={h} fill="rgba(0,0,0,0.7)" stroke="#000" strokeWidth={1} cornerRadius={h / 2} />
+      {ratio > 0 && <Rect width={w * ratio} height={h} fill={color} cornerRadius={h / 2} />}
+      {temp > 0 && (
+        <Rect width={Math.min(w, w * (temp / max))} height={h * 0.4} y={h * 0.6} fill="#5aa9e6" cornerRadius={h / 4} />
+      )}
+      <Text
+        text={`${cur}/${max}${temp > 0 ? ` +${temp}` : ''}`}
+        width={w}
+        y={-font - 1}
+        align="center"
+        fontSize={font}
+        fontStyle="bold"
+        fill={cur === 0 ? '#ff6b6b' : '#fff'}
+        stroke="#000"
+        strokeWidth={font * 0.12}
+        fillAfterStrokeEnabled
+      />
+    </Group>
   );
 }

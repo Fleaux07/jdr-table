@@ -28,6 +28,14 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
   La télé passe aussitôt à la nouvelle carte. Le même écran sert à créer une **nouvelle carte** ou à en supprimer une 🗑️.
 - La télé ne reçoit jamais le nom de la carte (il pourrait dévoiler la suite).
 
+### Fiche et points de vie (écran MJ uniquement)
+- **Double-clic sur un pion** (ou **📖 Fiche** dans « Pion sélectionné ») : ouvre sa fiche à droite du plateau :
+  PV, caractéristiques, compétences, incantation (sorts par niveau, emplacements), actions, notes. **Échap** ferme.
+- **PV** : dans la fiche ou dans « Pion sélectionné » : **− Dégâts** / **+ Soins** (Entrée = dégâts, Maj+Entrée = soins),
+  PV temporaires (absorbent les dégâts en premier), PV max. « ❤️ Donner des PV » pour un pion sans fiche (ex. un PJ).
+- **Barre de vie** au-dessus de chaque pion qui a des PV : verte, orange puis rouge. La télé ne reçoit jamais les PV.
+- Les PV max d'un pion relié à une fiche suivent la fiche ; chaque exemplaire posé a ses propres PV actuels.
+
 ### Outils (section de droite)
 - **📏 Règle** (touche **R**) : cliquer-glisser pour mesurer, comme dans Foundry VTT. La règle s'aimante au centre des cases,
   surligne les cases traversées et affiche la distance **en cases et en mètres** (1 case = 1,5 m, réglable).

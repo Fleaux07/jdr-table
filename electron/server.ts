@@ -110,6 +110,13 @@ export async function startServer(opts: ServerOptions) {
     res.json({ ok: true });
   });
 
+  // --- Fiches (bestiaire, réservé au MJ) ---
+  app.get('/api/creatures/:id', gmOnly, (req, res) => {
+    const c = db.getCreature(String(req.params.id));
+    if (c) res.json(c);
+    else res.status(404).send('Fiche introuvable');
+  });
+
   // --- Bibliothèque « Mes pions » (réservé au MJ) ---
   app.get('/api/templates', gmOnly, (_req, res) => res.json(db.listTemplates()));
   app.put('/api/templates/:id', gmOnly, express.json(), (req, res) => {

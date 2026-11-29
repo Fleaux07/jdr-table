@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import QRCode from 'qrcode';
 import { openDataFolder, uploadImage } from '../net/useSync';
+import { HpEditor } from './HpEditor';
 import type { Action, GmInfo, Grid, Scene, Token } from '../shared/types';
 
 type Dispatch = (a: Action) => void;
@@ -205,12 +206,14 @@ export function TokenPanel({
   selectedId,
   onSelect,
   viewCenter,
+  onOpenSheet,
 }: {
   scene: Scene;
   dispatch: Dispatch;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   viewCenter: () => { x: number; y: number };
+  onOpenSheet: (tokenId: string) => void;
 }) {
   const [name, setName] = useState('');
   const [color, setColor] = useState(COLORS[0]);
@@ -304,7 +307,13 @@ export function TokenPanel({
 
       {selected && (
         <div className="token-edit">
-          <h3>Pion sélectionné</h3>
+          <div className="row token-edit-head">
+            <h3>Pion sélectionné</h3>
+            <button onClick={() => onOpenSheet(selected.id)} title="Ouvrir la fiche (ou double-clic sur le pion)">
+              📖 {selected.creatureId ? 'Fiche' : 'PV'}
+            </button>
+          </div>
+          <HpEditor token={selected} dispatch={dispatch} />
           {selected.templateId && (
             <p className="muted small">🔗 Lié à « Mes pions » : nom, couleur, taille et image changent sur toutes les cartes.</p>
           )}

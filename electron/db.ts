@@ -196,6 +196,11 @@ const MIGRATIONS: string[] = [
   -- Un pion de « Mes pions » peut être relié à une fiche : ses exemplaires posés en reçoivent les PV.
   ALTER TABLE token_templates ADD COLUMN creature_id TEXT REFERENCES creatures(id) ON DELETE SET NULL;
   `,
+
+  /* 5 — PV max propres à un pion */ `
+  -- Vide = les PV max de la fiche liée. Rempli = PV max propres à ce pion (ex. un PJ sans fiche).
+  ALTER TABLE tokens ADD COLUMN hp_max INTEGER;
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -338,8 +343,10 @@ export function openDatabase(dataDir: string) {
         .prepare(
           // Un pion lié prend nom, couleur, taille et image dans la bibliothèque (tt).
           `SELECT t.*, a.file AS image_file,
-             tt.id AS tpl_id, tt.name AS tpl_name, tt.color AS tpl_color, tt.size AS tpl_size, ta.file AS tpl_image
+             tt.id AS tpl_id, tt.name AS tpl_name, tt.color AS tpl_color, tt.size AS tpl_size, ta.file AS tpl_image,
+             c.hp_max AS creature_hp_max
            FROM tokens t
+           LEFT JOIN creatures c ON c.id = t.creature_id
            LEFT JOIN assets a ON a.id = t.image_asset_id
            LEFT JOIN token_templates tt ON tt.id = t.template_id
            LEFT JOIN assets ta ON ta.id = tt.image_asset_id
@@ -361,6 +368,7 @@ export function openDatabase(dataDir: string) {
         hidden: Number(t.hidden) === 1,
         creatureId: (t.creature_id as string | null) ?? null,
         hpCurrent: t.hp_current == null ? null : Number(t.hp_current),
+        hpMax: t.hp_max != null ? Number(t.hp_max) : t.creature_hp_max != null ? Number(t.creature_hp_max) : null,
         hpTemp: Number(t.hp_temp),
         conditions: parse(t.conditions, []),
         initiative: t.initiative == null ? null : Number(t.initiative),
@@ -414,17 +422,21 @@ export function openDatabase(dataDir: string) {
       db.prepare('DELETE FROM tokens WHERE scene_id = ?').run(scene.id);
       const insert = db.prepare(
         `INSERT INTO tokens (id, scene_id, creature_id, template_id, name, color, size, col, row, image_asset_id,
-           hidden, hp_current, hp_temp, conditions, initiative, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           hidden, hp_current, hp_max, hp_temp, conditions, initiative, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       scene.tokens.forEach((t, i) => {
-        const creatureOk =
-          t.creatureId && db.prepare('SELECT 1 FROM creatures WHERE id = ?').get(t.creatureId) ? t.creatureId : null;
+        const creature = t.creatureId
+          ? (db.prepare('SELECT hp_max FROM creatures WHERE id = ?').get(t.creatureId) as Row | undefined)
+          : undefined;
+        const creatureOk = creature ? (t.creatureId as string) : null;
+        // PV max : on n'enregistre que ce qui diffère de la fiche (si la fiche change, le pion suit).
+        const hpMaxOwn = t.hpMax == null || (creature && Number(creature.hp_max) === t.hpMax) ? null : t.hpMax;
         const templateOk =
           t.templateId && db.prepare('SELECT 1 FROM token_templates WHERE id = ?').get(t.templateId) ? t.templateId : null;
         insert.run(
           t.id, scene.id, creatureOk, templateOk, t.name, t.color, t.size, Math.round(t.col), Math.round(t.row),
-          assetIdForUrl(t.imageUrl, 'token'), t.hidden ? 1 : 0, t.hpCurrent ?? null, t.hpTemp ?? 0,
+          assetIdForUrl(t.imageUrl, 'token'), t.hidden ? 1 : 0, t.hpCurrent ?? null, hpMaxOwn, t.hpTemp ?? 0,
           json(t.conditions ?? []), t.initiative ?? null, i,
         );
       });

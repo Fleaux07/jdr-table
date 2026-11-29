@@ -40,7 +40,8 @@ export interface Token {
   templateId?: string | null; // pion de la bibliothèque « Mes pions » dont il est issu
   creatureId?: string | null; // statblock lié (bestiaire)
   hpCurrent?: number | null;
-  hpTemp?: number;
+  hpMax?: number | null; // PV max : ceux de la fiche liée, ou propres au pion (ex. un PJ)
+  hpTemp?: number; // PV temporaires (absorbent les dégâts en premier)
   conditions?: string[]; // ex. ["à terre", "empoisonné"]
   initiative?: number | null;
 }

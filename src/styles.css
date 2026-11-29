@@ -183,3 +183,41 @@ button.danger { background: var(--danger); border-color: var(--danger); }
 .field.compact > span { width: 74px; }
 .field .unit { width: 46px; }
 .field select { flex: 1; min-width: 0; }
+
+/* ---------- PV ---------- */
+.token-edit-head { justify-content: space-between; }
+.hp-editor { display: flex; flex-direction: column; gap: 6px; background: var(--panel); border-radius: 8px; padding: 8px; }
+.hp-head { display: flex; align-items: baseline; gap: 8px; }
+.hp-head strong { font-size: 1.1rem; }
+.hp-temp { color: #5aa9e6; font-size: 0.85rem; }
+.hp-down { color: var(--danger); font-size: 0.8rem; font-weight: 700; text-transform: uppercase; }
+.hp-bar-ui { height: 8px; border-radius: 4px; background: #00000080; overflow: hidden; }
+.hp-bar-ui > div { height: 100%; transition: width 0.2s; }
+.hp-actions input { width: 70px; }
+.hp-actions button { flex: 1; }
+button.heal { background: color-mix(in srgb, var(--ok) 70%, #000); border-color: var(--ok); }
+.hp-fields label { display: flex; flex-direction: column; font-size: 0.75rem; color: var(--muted); flex: 1; }
+.hp-fields input { width: 100%; }
+
+/* ---------- Fiche (volet MJ) ---------- */
+.stat-sheet {
+  position: absolute; top: 10px; right: 10px; bottom: 10px; width: min(380px, 60%); z-index: 20;
+  overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
+}
+.sb-header { display: flex; justify-content: space-between; align-items: flex-start; }
+.sb-header h2 { margin: 0; font-size: 1.25rem; color: #e8c37a; font-variant: small-caps; letter-spacing: 0.02em; }
+.statblock { font-size: 0.9rem; line-height: 1.4; }
+.statblock hr { border: none; border-top: 2px solid #9c2b1b; margin: 8px 0; }
+.sb-sub { margin: 0; font-style: italic; color: var(--muted); }
+.sb-line { margin: 2px 0; }
+.sb-line b { color: #e8c37a; }
+.sb-abilities { display: grid; grid-template-columns: repeat(6, 1fr); text-align: center; gap: 2px; }
+.sb-abilities div { display: flex; flex-direction: column; }
+.sb-abilities b { color: #e8c37a; font-size: 0.8rem; }
+.sb-abilities span { font-size: 0.82rem; }
+.sb-section { margin: 12px 0 4px; font-size: 1rem; color: #e8c37a; border-bottom: 1px solid #9c2b1b; font-variant: small-caps; }
+.sb-trait { margin: 4px 0 8px; }
+.sb-spells { margin: 0 0 8px; padding-left: 18px; }
+.spell-link { font-style: italic; color: #9fc4ff; border-bottom: 1px dotted #9fc4ff80; cursor: help; }
+.sb-notes { margin: 0 0 8px; font-style: italic; color: var(--muted); }

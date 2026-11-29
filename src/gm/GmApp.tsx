@@ -7,6 +7,7 @@ import { GridPanel, MapPanel, PlayerScreenPanel, TokenPanel } from './panels';
 import { SceneBar } from './SceneBar';
 import { SceneBrowser } from './SceneBrowser';
 import { TokenLibrary } from './TokenLibrary';
+import { StatSheet } from './StatSheet';
 import { Toolbox, type GmTool } from './Toolbox';
 
 const DEFAULT_TV: ScreenSize = { w: 1920, h: 1080 };
@@ -36,6 +37,13 @@ export function GmApp() {
   const [boardRef, boardSize] = useElementSize<HTMLDivElement>();
   const [transform, setTransform] = useState<Transform | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Fiche ouverte (volet à droite du plateau) : celle d'un pion de la carte affichée.
+  const [sheetTokenId, setSheetTokenId] = useState<string | null>(null);
+  const sheetToken = scene?.tokens.find((t) => t.id === sheetTokenId) ?? null;
+  const openSheet = (id: string) => {
+    setSelectedId(id);
+    setSheetTokenId(id);
+  };
   const [dragOver, setDragOver] = useState(false);
   // Brouillard : outil actif, aimantation, zone sélectionnée (réglages d'écran, non enregistrés)
   const [fogTool, setFogToolState] = useState<FogTool>('none');
@@ -150,6 +158,7 @@ export function GmApp() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (!e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'r') setTool(tool === 'ruler' ? 'select' : 'ruler');
       if (!e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'v') setTool('select');
+      if (e.key === 'Escape') setSheetTokenId(null);
       if (e.key === 'Delete' && selectedId) {
         dispatch({ type: 'token/remove', id: selectedId });
         setSelectedId(null);
@@ -211,6 +220,7 @@ export function GmApp() {
               selectedId={selectedId}
               onSelect={setSelectedId}
               viewCenter={viewCenter}
+              onOpenSheet={openSheet}
             />
             <TokenLibrary
               templates={templates}
@@ -259,6 +269,7 @@ export function GmApp() {
               onZoneClick: toggleZone,
               rulerActive: tool === 'ruler',
               onRulerChange,
+              onOpenSheet: openSheet,
             }}
           />
         )}
@@ -270,6 +281,7 @@ export function GmApp() {
             Recentrer ma vue
           </button>
         )}
+        {sheetToken && <StatSheet token={sheetToken} dispatch={dispatch} onClose={() => setSheetTokenId(null)} />}
       </main>
       {scene && (
         <Toolbox
