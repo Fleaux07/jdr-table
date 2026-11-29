@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, Asset, AssetKind, ClientMessage, GmInfo, Scene, SceneSummary, ScreenSize, ServerMessage } from '../shared/types';
+import type { Action, Asset, AssetKind, ClientMessage, GmInfo, Scene, SceneSummary, ScreenSize, ServerMessage, TokenTemplate } from '../shared/types';
 
 /**
  * Connexion temps réel au serveur.
@@ -10,6 +10,7 @@ import type { Action, Asset, AssetKind, ClientMessage, GmInfo, Scene, SceneSumma
 export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
   const [scene, setScene] = useState<Scene | null>(null);
   const [info, setInfo] = useState<GmInfo | null>(null);
+  const [templates, setTemplates] = useState<TokenTemplate[]>([]);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Enregistrement : « pending » dès qu'on modifie, « saved » quand le serveur a écrit dans la base.
@@ -38,6 +39,7 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
         const msg = JSON.parse(e.data) as ServerMessage;
         if (msg.type === 'state') setScene(msg.scene);
         else if (msg.type === 'info') setInfo(msg.info);
+        else if (msg.type === 'templates') setTemplates(msg.templates);
         else if (msg.type === 'saved') setSaveState({ pending: false, at: msg.at });
         else if (msg.type === 'error') setError(msg.message);
       };
@@ -79,7 +81,7 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'save' } satisfies ClientMessage));
   }, []);
 
-  return { scene, info, connected, error, dispatch, saveState, saveNow };
+  return { scene, info, templates, connected, error, dispatch, saveState, saveNow };
 }
 
 /** Taille de la fenêtre, mise à jour au redimensionnement. */
@@ -135,4 +137,16 @@ export const scenesApi = {
     }),
   load: (id: string) => api<{ ok: true }>(`/api/scenes/${encodeURIComponent(id)}/load`, { method: 'POST' }),
   remove: (id: string) => api<{ ok: true }>(`/api/scenes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+};
+
+// ---------------------------------------------------------------- bibliothèque « Mes pions »
+
+export const templatesApi = {
+  update: (id: string, patch: Partial<Pick<TokenTemplate, 'name' | 'color' | 'size' | 'imageUrl'>>) =>
+    api<TokenTemplate>(`/api/templates/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    }),
+  remove: (id: string) => api<{ ok: true }>(`/api/templates/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };

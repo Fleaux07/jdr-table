@@ -10,6 +10,8 @@ import {
   type Creature,
   type Scene,
   type SceneSummary,
+  type LinkedTokenField,
+  type TokenTemplate,
   type Token,
 } from '../src/shared/types.js';
 import { imageSize } from './imageSize.js';
@@ -130,6 +132,21 @@ const MIGRATIONS: string[] = [
     sort_order  INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX fog_zones_scene ON fog_zones(scene_id);
+  `,
+
+  /* 3 — bibliothèque « Mes pions » */ `
+  CREATE TABLE token_templates (
+    id              TEXT PRIMARY KEY,
+    name            TEXT NOT NULL,
+    color           TEXT NOT NULL DEFAULT '#2f6fdf',
+    size            INTEGER NOT NULL DEFAULT 1,
+    image_asset_id  TEXT REFERENCES assets(id) ON DELETE SET NULL,
+    created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  -- Chaque pion posé sur une carte peut être lié à un pion de la bibliothèque.
+  ALTER TABLE tokens ADD COLUMN template_id TEXT REFERENCES token_templates(id) ON DELETE SET NULL;
+  CREATE INDEX tokens_template ON tokens(template_id);
   `,
 ];
 
@@ -264,20 +281,28 @@ export function openDatabase(dataDir: string) {
     const tokens = (
       db
         .prepare(
-          `SELECT t.*, a.file AS image_file FROM tokens t
+          // Un pion lié prend nom, couleur, taille et image dans la bibliothèque (tt).
+          `SELECT t.*, a.file AS image_file,
+             tt.id AS tpl_id, tt.name AS tpl_name, tt.color AS tpl_color, tt.size AS tpl_size, ta.file AS tpl_image
+           FROM tokens t
            LEFT JOIN assets a ON a.id = t.image_asset_id
+           LEFT JOIN token_templates tt ON tt.id = t.template_id
+           LEFT JOIN assets ta ON ta.id = tt.image_asset_id
            WHERE t.scene_id = ? ORDER BY t.sort_order`,
         )
         .all(id) as Row[]
     ).map(
       (t): Token => ({
         id: String(t.id),
-        name: String(t.name),
-        color: String(t.color),
-        size: Number(t.size),
+        templateId: t.tpl_id ? String(t.tpl_id) : null,
+        name: String(t.tpl_id ? t.tpl_name : t.name),
+        color: String(t.tpl_id ? t.tpl_color : t.color),
+        size: Number(t.tpl_id ? t.tpl_size : t.size),
         col: Number(t.col),
         row: Number(t.row),
-        imageUrl: t.image_file ? urlOf(String(t.image_file)) : undefined,
+        imageUrl: t.tpl_id
+          ? t.tpl_image ? urlOf(String(t.tpl_image)) : undefined
+          : t.image_file ? urlOf(String(t.image_file)) : undefined,
         hidden: Number(t.hidden) === 1,
         creatureId: (t.creature_id as string | null) ?? null,
         hpCurrent: t.hp_current == null ? null : Number(t.hp_current),
@@ -333,15 +358,17 @@ export function openDatabase(dataDir: string) {
 
       db.prepare('DELETE FROM tokens WHERE scene_id = ?').run(scene.id);
       const insert = db.prepare(
-        `INSERT INTO tokens (id, scene_id, creature_id, name, color, size, col, row, image_asset_id,
+        `INSERT INTO tokens (id, scene_id, creature_id, template_id, name, color, size, col, row, image_asset_id,
            hidden, hp_current, hp_temp, conditions, initiative, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       scene.tokens.forEach((t, i) => {
         const creatureOk =
           t.creatureId && db.prepare('SELECT 1 FROM creatures WHERE id = ?').get(t.creatureId) ? t.creatureId : null;
+        const templateOk =
+          t.templateId && db.prepare('SELECT 1 FROM token_templates WHERE id = ?').get(t.templateId) ? t.templateId : null;
         insert.run(
-          t.id, scene.id, creatureOk, t.name, t.color, t.size, Math.round(t.col), Math.round(t.row),
+          t.id, scene.id, creatureOk, templateOk, t.name, t.color, t.size, Math.round(t.col), Math.round(t.row),
           assetIdForUrl(t.imageUrl, 'token'), t.hidden ? 1 : 0, t.hpCurrent ?? null, t.hpTemp ?? 0,
           json(t.conditions ?? []), t.initiative ?? null, i,
         );
@@ -401,6 +428,80 @@ export function openDatabase(dataDir: string) {
     const fresh = createScene();
     setActiveScene(fresh.id);
     return fresh;
+  }
+
+  // ------------------------------------------------------------ bibliothèque « Mes pions »
+  function rowToTemplate(r: Row): TokenTemplate {
+    return {
+      id: String(r.id),
+      name: String(r.name),
+      color: String(r.color),
+      size: Number(r.size),
+      imageUrl: r.image_file ? urlOf(String(r.image_file)) : undefined,
+      usage: Number(r.usage ?? 0),
+    };
+  }
+
+  const TEMPLATE_SELECT = `SELECT tt.*, a.file AS image_file,
+      (SELECT count(*) FROM tokens t WHERE t.template_id = tt.id) AS usage
+    FROM token_templates tt LEFT JOIN assets a ON a.id = tt.image_asset_id`;
+
+  function listTemplates(): TokenTemplate[] {
+    return (db.prepare(`${TEMPLATE_SELECT} ORDER BY tt.name COLLATE NOCASE`).all() as Row[]).map(rowToTemplate);
+  }
+
+  function getTemplate(id: string): TokenTemplate | null {
+    const r = db.prepare(`${TEMPLATE_SELECT} WHERE tt.id = ?`).get(id) as Row | undefined;
+    return r ? rowToTemplate(r) : null;
+  }
+
+  function createTemplate(t: { name: string; color: string; size: number; imageUrl?: string }): TokenTemplate {
+    const id = newId();
+    db.prepare('INSERT INTO token_templates (id, name, color, size, image_asset_id) VALUES (?, ?, ?, ?, ?)').run(
+      id, t.name.trim() || 'Pion', t.color, t.size, assetIdForUrl(t.imageUrl, 'token'),
+    );
+    return getTemplate(id)!;
+  }
+
+  function updateTemplate(id: string, patch: Partial<Pick<TokenTemplate, LinkedTokenField>>): TokenTemplate | null {
+    const cur = getTemplate(id);
+    if (!cur) return null;
+    const next = { ...cur, ...patch };
+    db.prepare(
+      `UPDATE token_templates SET name = ?, color = ?, size = ?, image_asset_id = ?, updated_at = datetime('now')
+       WHERE id = ?`,
+    ).run(next.name.trim() || cur.name, next.color, next.size, assetIdForUrl(next.imageUrl || undefined, 'token'), id);
+    return getTemplate(id);
+  }
+
+  /** Supprime un pion de la bibliothèque. Les pions déjà posés restent, mais ne sont plus liés. */
+  function deleteTemplate(id: string) {
+    db.prepare('DELETE FROM token_templates WHERE id = ?').run(id);
+  }
+
+  /** Une seule fois : chaque pion déjà posé rejoint la bibliothèque (un pion de bibliothèque par nom). */
+  function linkExistingTokens() {
+    if (getSetting('templates_migrated', false)) return;
+    tx(() => {
+      const rows = db
+        // Les pions avec image d'abord : pour un même nom, c'est leur image qui sera gardée.
+        .prepare('SELECT * FROM tokens WHERE template_id IS NULL ORDER BY image_asset_id IS NULL, scene_id, sort_order')
+        .all() as Row[];
+      const byName = new Map<string, string>();
+      for (const t of rows) {
+        const key = String(t.name).trim().toLowerCase();
+        let tplId = byName.get(key);
+        if (!tplId) {
+          tplId = newId();
+          db.prepare('INSERT INTO token_templates (id, name, color, size, image_asset_id) VALUES (?, ?, ?, ?, ?)').run(
+            tplId, String(t.name), String(t.color), Number(t.size), (t.image_asset_id as string | null) ?? null,
+          );
+          byName.set(key, tplId);
+        }
+        db.prepare('UPDATE tokens SET template_id = ? WHERE id = ?').run(tplId, String(t.id));
+      }
+      setSetting('templates_migrated', true);
+    });
   }
 
   // ------------------------------------------------------------ créatures (bestiaire)
@@ -551,6 +652,7 @@ export function openDatabase(dataDir: string) {
   }
 
   firstRunImport();
+  linkExistingTokens();
 
   return {
     file: dbFile,
@@ -562,6 +664,11 @@ export function openDatabase(dataDir: string) {
     setActiveScene,
     createScene,
     deleteScene,
+    listTemplates,
+    getTemplate,
+    createTemplate,
+    updateTemplate,
+    deleteTemplate,
     saveScene,
     listScenes,
     listCreatures,

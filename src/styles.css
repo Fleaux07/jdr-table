@@ -156,3 +156,12 @@ button.danger { background: var(--danger); border-color: var(--danger); }
 .tool.active { background: color-mix(in srgb, var(--accent) 22%, var(--panel-2)); border-color: var(--accent); }
 .zone-name { flex: 1; min-width: 0; background: transparent; border-color: transparent; padding: 2px 4px; }
 .zone-name:focus { border-color: var(--border); background: var(--panel); outline: none; }
+
+/* ---------- Mes pions ---------- */
+.library li { cursor: default; }
+.avatar {
+  width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%; border: 2px solid;
+  display: grid; place-items: center; font-size: 0.65rem; font-weight: 700; color: #fff;
+}
+.library .token-name { display: flex; flex-direction: column; line-height: 1.2; white-space: normal; }
+.library button.place { background: var(--panel-2); border-color: var(--border); }

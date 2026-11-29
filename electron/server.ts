@@ -3,7 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { AssetKind, ClientMessage, ScreenSize, ServerMessage } from '../src/shared/types.js';
+import type {
+  AssetKind,
+  ClientMessage,
+  LinkedTokenField,
+  ScreenSize,
+  ServerMessage,
+  TokenTemplate,
+} from '../src/shared/types.js';
 import type { Db } from './db.js';
 import { SceneStore, toPlayerView } from './state.js';
 
@@ -102,6 +109,32 @@ export async function startServer(opts: ServerOptions) {
     res.json({ ok: true });
   });
 
+  // --- Bibliothèque « Mes pions » (réservé au MJ) ---
+  app.get('/api/templates', gmOnly, (_req, res) => res.json(db.listTemplates()));
+  app.put('/api/templates/:id', gmOnly, express.json(), (req, res) => {
+    const b = req.body ?? {};
+    const patch: Partial<Pick<TokenTemplate, LinkedTokenField>> = {};
+    if (typeof b.name === 'string') patch.name = b.name;
+    if (typeof b.color === 'string') patch.color = b.color;
+    if (Number.isInteger(b.size) && b.size >= 1 && b.size <= 6) patch.size = b.size;
+    if (typeof b.imageUrl === 'string') patch.imageUrl = b.imageUrl;
+    const tpl = db.updateTemplate(String(req.params.id), patch);
+    if (!tpl) {
+      res.status(404).send('Pion introuvable');
+      return;
+    }
+    store.applyTemplate(tpl);
+    broadcastState();
+    res.json(tpl);
+  });
+  app.delete('/api/templates/:id', gmOnly, (req, res) => {
+    const id = String(req.params.id);
+    db.deleteTemplate(id);
+    store.unlinkTemplate(id);
+    broadcastState();
+    res.json({ ok: true });
+  });
+
   // --- Le site (écran MJ + écran joueurs) ---
   if (opts.dev) {
     const { createServer } = await import('vite');
@@ -150,9 +183,23 @@ export async function startServer(opts: ServerOptions) {
     for (const [ws, c] of clients) sendState(ws, c);
   }
 
+  /** Envoie la bibliothèque « Mes pions » aux écrans MJ (regroupé : au plus une fois par tour de boucle). */
+  let templatesQueued = false;
+  const broadcastTemplates = () => {
+    if (templatesQueued) return;
+    templatesQueued = true;
+    setImmediate(() => {
+      templatesQueued = false;
+      const templates = db.listTemplates();
+      for (const [ws, c] of clients) if (c.role === 'gm') send(ws, { type: 'templates', templates });
+    });
+  };
+  store.onTemplatesChanged = broadcastTemplates;
+
   store.onSaved = () => {
     const at = new Date().toISOString();
     for (const [ws, c] of clients) if (c.role === 'gm') send(ws, { type: 'saved', at });
+    broadcastTemplates(); // le nombre d'exemplaires posés a pu changer
   };
 
   wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
@@ -175,6 +222,7 @@ export async function startServer(opts: ServerOptions) {
         const c: Client = { role, screen: msg.screen };
         clients.set(ws, c);
         sendState(ws, c);
+        if (role === 'gm') send(ws, { type: 'templates', templates: db.listTemplates() });
         broadcastInfo();
       } else if (msg.type === 'screen' && client) {
         client.screen = msg.screen;

@@ -28,6 +28,13 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
   La télé passe aussitôt à la nouvelle carte. Le même écran sert à créer une **nouvelle carte** ou à en supprimer une 🗑️.
 - La télé ne reçoit jamais le nom de la carte (il pourrait dévoiler la suite).
 
+### Mes pions (panneau 📚)
+- Chaque pion créé est enregistré dans la bibliothèque **Mes pions** (table `token_templates`).
+- **＋ Poser** place un exemplaire sur la carte affichée, au centre de ta vue.
+- Les pions posés sont **liés** : changer le nom, la couleur, la taille ou l'image d'un pion le change sur **toutes les cartes**.
+  La position, « caché », les PV… restent propres à chaque carte.
+- 🗑️ retire un pion de la bibliothèque : les exemplaires déjà posés restent, mais ne sont plus liés.
+
 ### Brouillard de guerre (panneau 🌫️)
 - **Activer le brouillard** : la télé devient noire, sauf les zones révélées. Le MJ voit la carte assombrie (réglage « Opacité MJ »).
 - Tracer des zones : **▭ Rectangle** (cliquer-glisser) ou **⬠ Polygone** (un clic par coin, puis double-clic, Entrée
@@ -96,6 +103,7 @@ Fichier : `%APPDATA%\jdr-table\campagne.db`.
 | `tokens` | les pions de chaque scène, avec les infos MJ : PV actuels, états, initiative, statblock lié |
 | `creatures` | les statblocks D&D 5e (monstres, PNJ, PJ) |
 | `assets` | la fiche de chaque image du dossier `uploads/` (nom, type, taille) |
+| `token_templates` | la bibliothèque « Mes pions » : nom, couleur, taille, image (les `tokens` y sont liés par `template_id`) |
 | `fog_zones` | les zones du brouillard de chaque carte : nom, forme (points JSON), révélée ou non |
 | `settings` | les réglages, dont la scène active |
 

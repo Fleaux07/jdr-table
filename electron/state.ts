@@ -1,5 +1,5 @@
 import { visibleThroughFog } from '../src/shared/geometry.js';
-import type { Action, Fog, Scene, Token } from '../src/shared/types.js';
+import { LINKED_TOKEN_FIELDS, type Action, type Fog, type LinkedTokenField, type Scene, type Token, type TokenTemplate } from '../src/shared/types.js';
 import type { Db } from './db.js';
 
 /** Applique une action du MJ à la scène et renvoie la nouvelle scène. */
@@ -84,6 +84,8 @@ export class SceneStore {
   scene: Scene;
   /** Appelé après chaque écriture dans la base (pour afficher « Enregistré » côté MJ). */
   onSaved: (() => void) | null = null;
+  /** Appelé quand la bibliothèque « Mes pions » change (pour mettre à jour l'écran MJ). */
+  onTemplatesChanged: (() => void) | null = null;
   private dirty = false;
   private saveTimer: NodeJS.Timeout | null = null;
 
@@ -92,10 +94,63 @@ export class SceneStore {
   }
 
   apply(action: Action): Scene {
-    this.scene = reduce(this.scene, action);
+    this.scene = reduce(this.scene, this.linkTemplates(action));
     this.dirty = true;
     this.scheduleSave();
     return this.scene;
+  }
+
+  /**
+   * Fait le lien avec la bibliothèque « Mes pions » avant d'appliquer une action :
+   * - un nouveau pion sans modèle crée son entrée dans la bibliothèque ;
+   * - un pion posé depuis la bibliothèque en reprend nom, couleur, taille et image ;
+   * - modifier nom / couleur / taille / image d'un pion lié modifie la bibliothèque,
+   *   donc tous ses exemplaires, sur toutes les cartes.
+   */
+  private linkTemplates(action: Action): Action {
+    if (action.type === 'token/add') {
+      const t = action.token;
+      const tpl = (t.templateId && this.db.getTemplate(t.templateId)) || this.db.createTemplate(t);
+      this.onTemplatesChanged?.();
+      return {
+        ...action,
+        token: { ...t, templateId: tpl.id, name: tpl.name, color: tpl.color, size: tpl.size, imageUrl: tpl.imageUrl },
+      };
+    }
+    if (action.type === 'token/update') {
+      const token = this.scene.tokens.find((t) => t.id === action.id);
+      const linked: Partial<Pick<Token, LinkedTokenField>> = {};
+      for (const f of LINKED_TOKEN_FIELDS) if (f in action.patch) Object.assign(linked, { [f]: action.patch[f] });
+      if (token?.templateId && Object.keys(linked).length > 0) {
+        const tpl = this.db.updateTemplate(token.templateId, linked);
+        if (tpl) this.applyTemplate(tpl);
+      }
+    }
+    return action;
+  }
+
+  /** Recopie une fiche de la bibliothèque sur les pions liés de la carte affichée. */
+  applyTemplate(tpl: TokenTemplate) {
+    this.scene = {
+      ...this.scene,
+      tokens: this.scene.tokens.map((t) =>
+        t.templateId === tpl.id ? { ...t, name: tpl.name, color: tpl.color, size: tpl.size, imageUrl: tpl.imageUrl } : t,
+      ),
+    };
+    this.dirty = true;
+    this.scheduleSave();
+    this.onTemplatesChanged?.();
+  }
+
+  /** Après suppression d'une fiche : les pions posés restent, mais ne sont plus liés. */
+  unlinkTemplate(id: string) {
+    this.scene = {
+      ...this.scene,
+      tokens: this.scene.tokens.map((t) => (t.templateId === id ? { ...t, templateId: null } : t)),
+    };
+    this.dirty = true;
+    this.scheduleSave();
+    this.onTemplatesChanged?.();
   }
 
   // On regroupe les écritures (un déplacement de cadre envoie ~20 actions/s).

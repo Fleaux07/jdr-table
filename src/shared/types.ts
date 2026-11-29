@@ -25,12 +25,31 @@ export interface Token {
   imageUrl?: string;
   hidden: boolean; // visible seulement par le MJ
   // --- Infos MJ (jamais envoyées à la télé) ---
+  templateId?: string | null; // pion de la bibliothèque « Mes pions » dont il est issu
   creatureId?: string | null; // statblock lié (bestiaire)
   hpCurrent?: number | null;
   hpTemp?: number;
   conditions?: string[]; // ex. ["à terre", "empoisonné"]
   initiative?: number | null;
 }
+
+/**
+ * Un pion de la bibliothèque « Mes pions ». Les pions posés sur les cartes y sont LIÉS :
+ * nom, couleur, taille et image viennent d'ici (changer l'image ici la change sur toutes les cartes).
+ * La position, « caché », les PV… restent propres à chaque carte.
+ */
+export interface TokenTemplate {
+  id: string;
+  name: string;
+  color: string;
+  size: number;
+  imageUrl?: string;
+  usage: number; // nombre de pions posés (toutes cartes confondues)
+}
+
+/** Les champs d'un pion qui viennent de la bibliothèque. */
+export const LINKED_TOKEN_FIELDS = ['name', 'color', 'size', 'imageUrl'] as const;
+export type LinkedTokenField = (typeof LINKED_TOKEN_FIELDS)[number];
 
 /** Cadrage de l'écran joueurs : point central (pixels de la carte) + zoom. */
 export interface PlayerView {
@@ -111,6 +130,7 @@ export type ServerMessage =
   | { type: 'state'; scene: Scene }
   | { type: 'info'; info: GmInfo }
   | { type: 'saved'; at: string } // la carte active vient d'être écrite dans la base
+  | { type: 'templates'; templates: TokenTemplate[] } // bibliothèque « Mes pions » (MJ seulement)
   | { type: 'error'; message: string };
 
 export const DEFAULT_SCENE_NAME = 'Nouvelle carte';

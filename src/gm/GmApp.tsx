@@ -6,6 +6,7 @@ import { FogPanel } from './FogPanel';
 import { GridPanel, MapPanel, PlayerScreenPanel, TokenPanel } from './panels';
 import { SceneBar } from './SceneBar';
 import { SceneBrowser } from './SceneBrowser';
+import { TokenLibrary } from './TokenLibrary';
 
 const DEFAULT_TV: ScreenSize = { w: 1920, h: 1080 };
 
@@ -29,7 +30,7 @@ function fitTransform(scene: Scene, w: number, h: number): Transform {
 }
 
 export function GmApp() {
-  const { scene, info, connected, error, dispatch, saveState, saveNow } = useSync('gm');
+  const { scene, info, templates, connected, error, dispatch, saveState, saveNow } = useSync('gm');
   const [browserOpen, setBrowserOpen] = useState(false);
   const [boardRef, boardSize] = useElementSize<HTMLDivElement>();
   const [transform, setTransform] = useState<Transform | null>(null);
@@ -176,6 +177,13 @@ export function GmApp() {
               scene={scene}
               dispatch={dispatch}
               selectedId={selectedId}
+              onSelect={setSelectedId}
+              viewCenter={viewCenter}
+            />
+            <TokenLibrary
+              templates={templates}
+              scene={scene}
+              dispatch={dispatch}
               onSelect={setSelectedId}
               viewCenter={viewCenter}
             />

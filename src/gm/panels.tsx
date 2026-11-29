@@ -305,6 +305,9 @@ export function TokenPanel({
       {selected && (
         <div className="token-edit">
           <h3>Pion sélectionné</h3>
+          {selected.templateId && (
+            <p className="muted small">🔗 Lié à « Mes pions » : nom, couleur, taille et image changent sur toutes les cartes.</p>
+          )}
           <input value={selected.name} onChange={(e) => update(selected.id, { name: e.target.value })} />
           <div className="row">
             <input type="color" value={selected.color} onChange={(e) => update(selected.id, { color: e.target.value })} />
