@@ -21,6 +21,8 @@ export const EMPTY_SPELL: SpellInput = {
   damage: '',
   rangeM: null,
   rays: null,
+  rollEffect: 'degats',
+  addAbilityMod: false,
   fx: '',
   fxColor: '',
   soundId: null,
@@ -121,7 +123,20 @@ export function parseSpellText(text: string): { spell: Partial<SpellInput>; gues
       guessed.push('resolution', 'saveAbility');
     }
   }
+  // Soin : « récupère un nombre de points de vie égal à 1d8 + le modificateur de votre caractéristique d'incantation »
+  const heal = /(?:récupère|regagne|rend)[^.]*?points de vie[^.]*?(\d+d\d+)/i.exec(all);
   const dmg = /(\d+d\d+(?:\s*\+\s*\d+)?)\s+dégâts\s+(?:de\s+|d')?(\p{L}+)/iu.exec(all);
+  if (heal && !dmg) {
+    sp.rollEffect = 'soins';
+    sp.damage = heal[1];
+    if (!sp.resolution) sp.resolution = 'automatique';
+    guessed.push('rollEffect', 'damage');
+    if (!guessed.includes('resolution')) guessed.push('resolution');
+    if (/modificateur de (?:votre|sa) caractéristique d'incantation/i.test(heal[0] + all)) {
+      sp.addAbilityMod = true;
+      guessed.push('addAbilityMod');
+    }
+  }
   if (dmg) {
     sp.damage = `${dmg[1].replace(/\s/g, '')} ${dmg[2].toLowerCase()}`;
     guessed.push('damage');

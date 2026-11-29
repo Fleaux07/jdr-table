@@ -7,6 +7,7 @@ import type { Sound, Spell, SpellInput } from '../shared/types';
 const RESOLUTIONS: { value: SpellInput['resolution']; label: string }[] = [
   { value: '', label: 'Aucun (pas de bouton Lancer)' },
   { value: 'attaque_distance', label: 'Attaque de sort à distance' },
+  { value: 'automatique', label: 'Jet de dé seulement (ex. Soins)' },
   { value: 'sauvegarde', label: 'Jet de sauvegarde de la cible' },
 ];
 const ABILITIES: { value: SpellInput['saveAbility']; label: string }[] = [
@@ -283,9 +284,25 @@ export function SpellEditor({
                     </select>
                   </F>
                 )}
-                <F label="Dégâts (ex. « 2d12 foudre »)" guessed={g('damage')}>
+                <F label={form.rollEffect === 'soins' ? 'Dés de soin (ex. « 1d8 »)' : 'Dégâts (ex. « 2d12 foudre »)'} guessed={g('damage')}>
                   <input value={form.damage} onChange={(e) => set('damage', e.target.value)} />
                 </F>
+                {(form.resolution === 'attaque_distance' || form.resolution === 'automatique') && (
+                  <>
+                    <F label="Le jet de dés" guessed={g('rollEffect')}>
+                      <select value={form.rollEffect} onChange={(e) => set('rollEffect', e.target.value as SpellInput['rollEffect'])}>
+                        <option value="degats">inflige des dégâts</option>
+                        <option value="soins">soigne la cible (rend des PV)</option>
+                      </select>
+                    </F>
+                    <div className="se-checks">
+                      <label className={`check${g('addAbilityMod') ? ' guessed-check' : ''}`} title="Ex. Soins : 1d8 + le modificateur de la caractéristique d'incantation">
+                        <input type="checkbox" checked={form.addAbilityMod} onChange={(e) => set('addAbilityMod', e.target.checked)} />
+                        + modificateur d'incantation{g('addAbilityMod') && ' ✱'}
+                      </label>
+                    </div>
+                  </>
+                )}
                 <F label="Portée en mètres" guessed={g('rangeM')}>
                   <input
                     type="number"
@@ -308,6 +325,12 @@ export function SpellEditor({
                   </F>
                 )}
               </div>
+              {form.resolution === 'automatique' && (
+                <p className="muted small">
+                  Sur le téléphone : Lancer → choix de la cible (le lanceur compris) → le joueur lance ses dés et touche le total.
+                  {form.rollEffect === 'soins' ? ' Les PV de la cible remontent (sans dépasser le maximum).' : ' Les PV de la cible baissent.'}
+                </p>
+              )}
               {form.resolution === 'sauvegarde' && (
                 <p className="muted small">
                   Enregistré pour plus tard : les sorts à jet de sauvegarde n'ont pas encore de bouton Lancer sur le téléphone.

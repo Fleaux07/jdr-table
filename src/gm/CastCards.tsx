@@ -67,7 +67,10 @@ export function CastCards({ casts, send, autoAc }: { casts: GmCast[]; send: (m: 
                 </div>
               </>
             )}
-            {c.step === 'damage' && (
+            {c.step === 'damage' && c.auto && (
+              <p className="cast-line small">{c.heals ? '💚 En attente du jet de soin…' : '🎲 En attente du jet de dés…'}</p>
+            )}
+            {c.step === 'damage' && !c.auto && (
               <div className="row">
                 <span className="small">
                   {c.crit ? '💥 Critique ! ' : '✔ Touché. '}En attente des dégâts ({c.damageType || 'dégâts'})…
@@ -90,9 +93,15 @@ export function CastCards({ casts, send, autoAc }: { casts: GmCast[]; send: (m: 
               <ul className="cast-results">
                 {c.results.map((r, i) => (
                   <li key={i}>
-                    {r.letter} · {r.targetName} : {r.total} →{' '}
-                    {r.hit ? <b className="ok">{r.crit ? 'critique' : 'touché'}</b> : <b className="ko">raté</b>}
-                    {r.damage != null && ` · ${r.damage} dégâts`}
+                    {r.letter} · {r.targetName}
+                    {r.heal ? (
+                      <b className="ok"> : +{r.damage} PV</b>
+                    ) : (
+                      <>
+                        {' '}: {r.total} → {r.hit ? <b className="ok">{r.crit ? 'critique' : 'touché'}</b> : <b className="ko">raté</b>}
+                        {r.damage != null && ` · ${r.damage} dégâts`}
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -100,8 +109,8 @@ export function CastCards({ casts, send, autoAc }: { casts: GmCast[]; send: (m: 
 
             <div className="row cast-actions">
               {c.canUndo && (
-                <button onClick={() => send({ type: 'cast/undo', castId: c.id })} title="Rendre les PV retirés par ce sort">
-                  ↩ Annuler les dégâts
+                <button onClick={() => send({ type: 'cast/undo', castId: c.id })} title="Remettre les PV d'avant ce sort">
+                  ↩ {c.heals ? 'Annuler les soins' : 'Annuler les dégâts'}
                 </button>
               )}
               {c.step === 'done' ? (

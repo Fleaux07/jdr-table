@@ -602,3 +602,4 @@ body.phone { overflow: auto; background: #16151a; }
 .se-preview-name { margin: 2px 0 0; color: #e8c37a; font-variant: small-caps; font-size: 1.3rem; }
 .se-footer { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid var(--border); padding-top: 10px; }
 .cp-actions { margin-bottom: 6px; }
+.guessed-check { color: var(--accent); }

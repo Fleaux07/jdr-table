@@ -34,6 +34,15 @@ interface CastSource {
   impactSoundUrl: string | null; // à la validation du d20
   rays: Record<string, number> | null;
   sprite: SpriteSheet | null; // animation image par image du coup
+  auto: boolean; // jet de dé seulement : pas de jet d'attaque (ex. Soins)
+  heals: boolean; // le jet rend des PV au lieu d'en retirer
+  extraBonus: number; // ajouté au jet de dés (modificateur d'incantation)
+}
+
+/** Dés du sort ou de l'arme, avec le modificateur d'incantation s'il s'ajoute. */
+function diceOf(src: CastSource) {
+  const d = parseDice(src.damage);
+  return { ...d, bonus: d.bonus + src.extraBonus };
 }
 
 /** Allonge d'une arme de corps à corps (5e) : 1,50 m, les cases adjacentes. */
@@ -110,6 +119,8 @@ export class CastManager {
     return {
       id: s.id,
       icon: s.spell.icon,
+      auto: s.spell.auto,
+      heals: s.spell.heals,
       spellName: s.spell.name,
       color: s.color,
       step: s.step,
@@ -133,6 +144,8 @@ export class CastManager {
       return {
         id: s.id,
         icon: s.spell.icon,
+        auto: s.spell.auto,
+        heals: s.spell.heals,
         characterName: s.characterName,
         spellName: s.spell.name,
         color: s.color,
@@ -183,7 +196,11 @@ export class CastManager {
               ? `🎲 ${s.characterName} lance son d20 !`
               : s.step === 'validate'
                 ? `🎲 ${s.characterName} : ${s.total} !`
-                : `💥 ${s.characterName} lance ses dégâts !`,
+                : s.spell.heals
+                  ? `💚 ${s.characterName} lance ses dés de soin !`
+                  : s.spell.auto
+                    ? `🎲 ${s.characterName} lance ses dés !`
+                    : `💥 ${s.characterName} lance ses dégâts !`,
       });
     }
     return out;
@@ -206,7 +223,7 @@ export class CastManager {
     const visibleIds = new Set(toPlayerView(scene).tokens.map((t) => t.id));
     const rangeCells = Math.floor((s.spell.rangeM ?? 0) / (scene.grid.cellDistance || 1.5));
     return scene.tokens
-      .filter((t) => t.id !== caster.id && visibleIds.has(t.id))
+      .filter((t) => (t.id !== caster.id || s.spell.auto) && visibleIds.has(t.id))
       .map((t) => ({ t, d: tokenDistanceCells(scene.grid, caster, t) }))
       .filter(({ d }) => d <= rangeCells)
       .sort((a, b) => a.d - b.d)
@@ -250,6 +267,9 @@ export class CastManager {
       impactSoundUrl: spell.soundImpactUrl ?? null,
       rays: spell.rays,
       sprite: null,
+      auto: spell.resolution === 'automatique',
+      heals: spell.rollEffect === 'soins',
+      extraBonus: spell.addAbilityMod && character.derived.spellAbility ? character.derived.mods[character.derived.spellAbility] : 0,
     });
   }
 
@@ -272,6 +292,9 @@ export class CastManager {
       impactSoundUrl: sound?.url ?? null,
       rays: null,
       sprite: meleeSprite,
+      auto: false,
+      heals: false,
+      extraBonus: 0,
     });
   }
 
@@ -304,7 +327,7 @@ export class CastManager {
       ac: null,
       suggestion: null,
       crit: false,
-      dice: parseDice(spell.damage),
+      dice: diceOf(spell),
       results: [],
       undo: [],
       phoneClosed: false,
@@ -334,7 +357,8 @@ export class CastManager {
     s.targetName = c.name;
     const t = this.token(c.tokenId);
     s.ac = t ? this.acOf(t) : null;
-    s.step = 'attack';
+    // Jet de dé seulement (ex. Soins) : pas de jet d'attaque, on passe directement aux dés.
+    s.step = s.spell.auto ? 'damage' : 'attack';
     this.changed();
   }
 
@@ -364,6 +388,39 @@ export class CastManager {
     }
     const total = Math.max(0, rolled + s.dice.bonus);
     const t = s.targetTokenId ? this.token(s.targetTokenId) : undefined;
+    if (s.spell.auto && t) {
+      // Pas de jet d'attaque : l'effet du sort (halo…) et son son partent quand les dés sont validés.
+      const caster = this.token(s.casterTokenId);
+      this.onFx?.(
+        {
+          id: crypto.randomUUID(),
+          kind: s.spell.fx === 'epee' ? 'halo' : s.spell.fx,
+          color: s.color,
+          tokenId: t.id,
+          fromTokenId: caster && caster.id !== t.id ? caster.id : undefined,
+          outcome: 'hit',
+          label: s.spell.name,
+          soundUrl: s.spell.impactSoundUrl ?? s.spell.startSoundUrl,
+        },
+        'visual',
+      );
+    }
+    if (s.spell.heals) {
+      if (t && t.hpMax != null) {
+        // Soins : on ne dépasse pas les PV max (les PV temporaires ne changent pas).
+        s.undo.push({ tokenId: t.id, hpCurrent: t.hpCurrent, hpTemp: t.hpTemp });
+        const cur = t.hpCurrent ?? t.hpMax;
+        this.store.apply({ type: 'token/update', id: t.id, patch: { hpCurrent: Math.min(t.hpMax, cur + total) } });
+        this.onStateChanged?.();
+      }
+      if (t) {
+        this.onFx?.({ id: crypto.randomUUID(), kind: 'degats', color: '#5be37d', tokenId: t.id, label: `+${total}` }, 'damage');
+      }
+      s.results.push({
+        letter: s.letter ?? '?', targetName: s.targetName ?? '?', d20: 0, total: 0, hit: true, crit: false, damage: total, heal: true,
+      });
+      return this.nextRay(s);
+    }
     if (t && t.hpMax != null) {
       // Comme le bouton « − Dégâts » : les PV temporaires absorbent d'abord.
       s.undo.push({ tokenId: t.id, hpCurrent: t.hpCurrent, hpTemp: t.hpTemp });
@@ -393,7 +450,7 @@ export class CastManager {
     if (characterId && s.characterId !== characterId) return;
     if (s.step === 'done' && characterId) {
       s.phoneClosed = true; // le joueur a fermé ; la carte reste chez le MJ (annuler les dégâts…)
-    } else if (characterId && !['target', 'attack'].includes(s.step)) {
+    } else if (characterId && !['target', 'attack'].includes(s.step) && !(s.spell.auto && s.step === 'damage')) {
       return; // après le jet, seul le MJ peut annuler
     } else this.remove(s);
     this.changed();
@@ -403,7 +460,7 @@ export class CastManager {
   /** Valider (ou corriger) : touché ou raté. */
   resolve(castId: string, hit: boolean) {
     const s = this.sessions.get(castId);
-    if (!s) return;
+    if (!s || s.spell.auto) return;
     if (s.step === 'validate') return this.applyResult(s, hit, true);
     // Correction : un « touché » pas encore jeté en dégâts → raté ; un « raté » encore affiché → touché.
     if ((s.step === 'damage' && !hit) || (s.step === 'missed' && hit)) {
@@ -466,7 +523,7 @@ export class CastManager {
     }
     if (hit) {
       s.crit = s.d20 === 20;
-      const base = parseDice(s.spell.damage);
+      const base = diceOf(s.spell);
       s.dice = { ...base, count: base.count * (s.crit ? 2 : 1) }; // critique : on lance deux fois plus de dés
       s.step = 'damage';
       this.changed();
@@ -489,7 +546,7 @@ export class CastManager {
     if (s.rayIndex + 1 < s.rays) {
       s.rayIndex++;
       Object.assign(s, { letter: null, targetTokenId: null, targetName: null, d20: null, bonus: 0, total: null, ac: null, suggestion: null, crit: false });
-      s.dice = parseDice(s.spell.damage);
+      s.dice = diceOf(s.spell);
       s.step = 'target';
       s.candidates = this.computeCandidates(s);
     } else {

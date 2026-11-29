@@ -355,6 +355,8 @@ export interface Spell {
   damage: string; // « 1d10 force »
   rangeM: number | null; // portée en mètres (pour proposer les cibles à portée)
   rays: Record<string, number> | null; // nombre de rayons selon le niveau du personnage : { "1": 1, "5": 2 }
+  rollEffect: 'degats' | 'soins'; // le jet de dés inflige des dégâts, ou soigne la cible
+  addAbilityMod: boolean; // ajouter le modificateur de la caractéristique d'incantation au jet (ex. Soins : 1d8 + mod)
   soundImpactId: string | null; // son joué quand le jet d'attaque est validé (touché ou raté)
   soundImpactUrl?: string | null;
   soundImpactName?: string;
@@ -377,7 +379,7 @@ export interface SpellSummary {
 export type SpellData = Omit<
   Spell,
   | 'id' | 'fx' | 'fxColor' | 'soundId' | 'soundUrl' | 'soundName' | 'resolution' | 'saveAbility' | 'damage' | 'rangeM'
-  | 'rays' | 'soundImpactId' | 'soundImpactUrl' | 'soundImpactName'
+  | 'rays' | 'soundImpactId' | 'soundImpactUrl' | 'soundImpactName' | 'rollEffect' | 'addAbilityMod'
 >;
 
 /** Tout ce que l'éditeur de sorts enregistre (texte de la fiche + lancer + effet et sons). */
@@ -392,7 +394,8 @@ export interface SpellUsage {
 }
 
 /** Ce qu'il faut pour lancer un sort avec un jet de dé (rempli d'après le texte du sort). */
-export type SpellMechanics = Pick<Spell, 'resolution' | 'saveAbility' | 'damage' | 'rangeM' | 'rays'>;
+export type SpellMechanics = Pick<Spell, 'resolution' | 'saveAbility' | 'damage' | 'rangeM' | 'rays'> &
+  Partial<Pick<Spell, 'rollEffect' | 'addAbilityMod'>>;
 
 /** Effets visuels disponibles. */
 export type FxKind = 'halo' | 'rayon' | 'epee';
@@ -467,6 +470,7 @@ export interface CastRayResult {
   hit: boolean;
   crit: boolean;
   damage: number | null;
+  heal?: boolean; // « damage » = PV rendus (sort de soin)
 }
 
 /** Ce que le téléphone du joueur voit du sort en cours (jamais la CA ni les PV de la cible). */
@@ -474,6 +478,8 @@ export interface PhoneCast {
   id: string;
   icon: string; // ✨ sort, ⚔️ arme
   spellName: string; // nom du sort ou de l'arme
+  auto: boolean; // jet de dé seulement (pas de jet d'attaque)
+  heals: boolean; // le jet soigne la cible
   color: string;
   step: CastStep;
   rays: number; // nombre de rayons / d'attaques
@@ -505,6 +511,8 @@ export interface CastVisual {
 export interface GmCast {
   id: string;
   icon: string;
+  auto: boolean;
+  heals: boolean;
   characterName: string;
   spellName: string;
   color: string;

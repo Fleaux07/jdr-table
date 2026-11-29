@@ -118,11 +118,13 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
 
       {cast.step === 'damage' && (
         <>
-          <p className="ph-cast-big ok">{cast.crit ? '💥 Critique !' : '✔ Touché !'}</p>
+          <p className="ph-cast-big ok">
+            {cast.auto ? (cast.heals ? '💚 Jet de soin' : '🎲 Jet de dés') : cast.crit ? '💥 Critique !' : '✔ Touché !'}
+          </p>
           <p className="ph-cast-hint">
             Lance {dice.sides ? `${dice.count}d${dice.sides}` : 'tes dés de dégâts'} et touche le total des dés
             {dice.bonus ? ` (le ${signed(dice.bonus)} est ajouté tout seul)` : ''}
-            {dice.type && ` — dégâts ${dice.type}`}.
+            {cast.heals ? ' — PV rendus à la cible' : dice.type && ` — dégâts ${dice.type}`}.
           </p>
           {dice.sides && dice.count * dice.sides <= 40 ? (
             <NumberGrid min={dice.count} max={dice.count * dice.sides} value={dmg} onPick={setDmg} cols={5} />
@@ -151,10 +153,13 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
               ? 'Choisis le total'
               : !dmgOk
                 ? `${dmg} est impossible avec ${dice.count}d${dice.sides}`
-                : dice.bonus
-                  ? `Valider : ${dmg} ${signed(dice.bonus)} = ${Math.max(0, dmg + dice.bonus)} dégâts`
-                  : `Valider : ${dmg} dégâts`}
+                : `Valider : ${dice.bonus ? `${dmg} ${signed(dice.bonus)} = ${Math.max(0, dmg + dice.bonus)}` : dmg} ${cast.heals ? 'PV soignés' : 'dégâts'}`}
           </button>
+          {cast.auto && (
+            <button className="ph-cancel" onClick={cancel}>
+              Annuler
+            </button>
+          )}
         </>
       )}
 
@@ -170,9 +175,16 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
           <ul className="ph-results">
             {cast.results.map((r, i) => (
               <li key={i} className={r.hit ? 'ok' : 'ko'}>
-                <b>{r.letter}</b> {r.targetName} : {r.total} →{' '}
-                {r.hit ? (r.crit ? 'critique !' : 'touché') : 'raté'}
-                {r.damage != null && <span> · {r.damage} dégâts</span>}
+                <b>{r.letter}</b> {r.targetName}
+                {r.heal ? ' : ' : ` : ${r.total} → `}
+                {r.heal ? (
+                  <span>+{r.damage} PV</span>
+                ) : (
+                  <>
+                    {r.hit ? (r.crit ? 'critique !' : 'touché') : 'raté'}
+                    {r.damage != null && <span> · {r.damage} dégâts</span>}
+                  </>
+                )}
               </li>
             ))}
           </ul>

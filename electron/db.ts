@@ -456,6 +456,11 @@ const MIGRATIONS: string[] = [
   /* 10 — sorts : classes qui les ont (comme sur la fiche : « (Barde, Ensorceleur, Occultiste, Magicien) ») */ `
   ALTER TABLE spells ADD COLUMN classes TEXT NOT NULL DEFAULT '';
   `,
+
+  /* 11 — sorts « jet de dé seulement » (ex. Soins) : le jet soigne ou blesse, + modificateur d'incantation ou non */ `
+  ALTER TABLE spells ADD COLUMN roll_effect TEXT NOT NULL DEFAULT 'degats' CHECK (roll_effect IN ('degats', 'soins'));
+  ALTER TABLE spells ADD COLUMN add_ability_mod INTEGER NOT NULL DEFAULT 0;   -- 0/1
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -912,6 +917,8 @@ export function openDatabase(dataDir: string) {
       soundImpactId: (r.sound_impact_id as string | null) ?? null,
       soundImpactUrl: r.impact_file ? `/uploads/sounds/${String(r.impact_file)}` : null,
       soundImpactName: r.impact_name ? String(r.impact_name) : undefined,
+      rollEffect: r.roll_effect === 'soins' ? 'soins' : 'degats',
+      addAbilityMod: Number(r.add_ability_mod) === 1,
     };
   }
 
@@ -976,7 +983,7 @@ export function openDatabase(dataDir: string) {
       db.prepare(
         `UPDATE spells SET name = ?, name_en = ?, level = ?, school = ?, casting_time = ?, range = ?, components = ?,
            duration = ?, concentration = ?, ritual = ?, description = ?, higher_levels = ?, classes = ?, source = ?,
-           resolution = ?, save_ability = ?, damage = ?, range_m = ?, rays = ?,
+           resolution = ?, save_ability = ?, damage = ?, range_m = ?, rays = ?, roll_effect = ?, add_ability_mod = ?,
            fx = ?, fx_color = ?, sound_id = ?, sound_impact_id = ?, updated_at = datetime('now')
          WHERE id = ?`,
       ).run(
@@ -985,6 +992,7 @@ export function openDatabase(dataDir: string) {
         str(sp.description), str(sp.higherLevels), str(sp.classes, 300), str(sp.source, 200),
         resolutions.includes(sp.resolution) ? sp.resolution : '', abilities.includes(sp.saveAbility) ? sp.saveAbility : '',
         str(sp.damage, 60), rangeM, rays && Object.keys(rays).length ? json(rays) : '',
+        sp.rollEffect === 'soins' ? 'soins' : 'degats', sp.addAbilityMod ? 1 : 0,
         ['halo', 'rayon'].includes(sp.fx) ? sp.fx : '', /^#[0-9a-f]{6}$/i.test(str(sp.fxColor)) ? sp.fxColor : '',
         soundOk(sp.soundId), soundOk(sp.soundImpactId), sid,
       );
@@ -1028,9 +1036,13 @@ export function openDatabase(dataDir: string) {
   /** Ce qu'il faut pour lancer le sort avec un jet de dé (type d'attaque, dégâts, portée, rayons). */
   function setSpellMechanics(id: string, m: SpellMechanics) {
     db.prepare(
-      `UPDATE spells SET resolution = ?, save_ability = ?, damage = ?, range_m = ?, rays = ?, updated_at = datetime('now')
+      `UPDATE spells SET resolution = ?, save_ability = ?, damage = ?, range_m = ?, rays = ?, roll_effect = ?,
+         add_ability_mod = ?, updated_at = datetime('now')
        WHERE id = ?`,
-    ).run(m.resolution, m.saveAbility, m.damage, m.rangeM, m.rays ? json(m.rays) : '', id);
+    ).run(
+      m.resolution, m.saveAbility, m.damage, m.rangeM, m.rays ? json(m.rays) : '',
+      m.rollEffect === 'soins' ? 'soins' : 'degats', m.addAbilityMod ? 1 : 0, id,
+    );
   }
 
   // ------------------------------------------------------------ réglages du MJ
@@ -1313,7 +1325,7 @@ export function openDatabase(dataDir: string) {
         level: Number(s.level),
         prepared: Number(s.prepared) === 1,
         hasDetails: Number(s.has_details) === 1,
-        castable: s.resolution === 'attaque_distance' || s.resolution === 'attaque_cac',
+        castable: s.resolution === 'attaque_distance' || s.resolution === 'attaque_cac' || s.resolution === 'automatique',
       }),
     );
     const spellSlots = (
