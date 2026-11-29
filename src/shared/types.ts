@@ -57,6 +57,7 @@ export interface TokenTemplate {
   size: number;
   imageUrl?: string;
   usage: number; // nombre de pions posés (toutes cartes confondues)
+  creatureId: string | null; // fiche (bestiaire) liée : les pions posés en reçoivent les PV
 }
 
 /** Les champs d'un pion qui viennent de la bibliothèque. */
@@ -250,6 +251,42 @@ export interface Creature {
   legendaryActions: NamedText[];
   notes: string; // Markdown libre
   tokenAssetId: string | null; // image du pion
+  source: string;
+  spellcasting: Spellcasting | null; // null = ne lance pas de sorts
+}
+
+/** Incantation d'une créature : caractéristique, DD, bonus, et ses sorts (reliés à la table des sorts). */
+export interface Spellcasting {
+  ability: Ability; // caractéristique d'incantation
+  saveDc: number; // DD de sauvegarde des sorts
+  attackBonus: number; // bonus pour toucher avec les attaques de sort
+  casterLevel: number | null; // « lanceur de sorts de niveau 1 »
+  spellList: string; // liste de sorts utilisée : « clerc », « magicien »…
+  spells: CreatureSpell[];
+  slots: Record<number, number>; // emplacements par niveau de sort : { 1: 3 }
+}
+
+/** Un sort connu par une créature (lien vers la table des sorts). */
+export interface CreatureSpell {
+  spellId?: string; // absent à la création : retrouvé ou créé par son nom
+  name: string;
+  nameEn?: string;
+  level: number; // 0 = sort mineur
+  uses: string; // « à volonté », « 1/jour »… ; vide = utilise les emplacements
+}
+
+/** Un sort de la base. Pour l'instant seuls le nom et le niveau sont remplis. */
+export interface Spell {
+  id: string;
+  name: string;
+  nameEn: string;
+  level: number;
+  school: string;
+  castingTime: string;
+  range: string;
+  components: string;
+  duration: string;
+  description: string;
   source: string;
 }
 

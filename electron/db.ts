@@ -10,12 +10,13 @@ import {
   type Creature,
   type Scene,
   type SceneSummary,
+  type Spellcasting,
   type LinkedTokenField,
   type TokenTemplate,
   type Token,
 } from '../src/shared/types.js';
 import { imageSize } from './imageSize.js';
-import { SRD_CREATURES } from './seed.js';
+import { SRD_CREATURES, SRD_NPCS } from './seed.js';
 
 /**
  * Migrations du schéma, dans l'ordre. On n'en modifie JAMAIS une déjà publiée :
@@ -148,6 +149,53 @@ const MIGRATIONS: string[] = [
   ALTER TABLE tokens ADD COLUMN template_id TEXT REFERENCES token_templates(id) ON DELETE SET NULL;
   CREATE INDEX tokens_template ON tokens(template_id);
   `,
+
+  /* 4 — incantation des créatures, sorts, lien pion ↔ fiche */ `
+  -- Incantation (NULL = la créature ne lance pas de sorts)
+  ALTER TABLE creatures ADD COLUMN spell_ability TEXT;                    -- 'wis', 'int', 'cha'…
+  ALTER TABLE creatures ADD COLUMN spell_save_dc INTEGER;                 -- DD de sauvegarde des sorts
+  ALTER TABLE creatures ADD COLUMN spell_attack INTEGER;                  -- bonus pour toucher avec un sort
+  ALTER TABLE creatures ADD COLUMN spellcaster_level INTEGER;             -- « lanceur de sorts de niveau 1 »
+  ALTER TABLE creatures ADD COLUMN spell_list TEXT NOT NULL DEFAULT '';   -- liste de sorts : « clerc »…
+
+  -- Les sorts. Pour l'instant seuls name / name_en / level sont remplis ; le reste viendra plus tard.
+  CREATE TABLE spells (
+    id            TEXT PRIMARY KEY,
+    name          TEXT NOT NULL,                     -- nom français
+    name_en       TEXT NOT NULL DEFAULT '',          -- nom anglais (VO)
+    level         INTEGER NOT NULL DEFAULT 0 CHECK (level BETWEEN 0 AND 9),  -- 0 = sort mineur
+    school        TEXT NOT NULL DEFAULT '',          -- école de magie
+    casting_time  TEXT NOT NULL DEFAULT '',          -- temps d'incantation
+    range         TEXT NOT NULL DEFAULT '',          -- portée (en mètres)
+    components    TEXT NOT NULL DEFAULT '',          -- V, S, M (…)
+    duration      TEXT NOT NULL DEFAULT '',
+    description   TEXT NOT NULL DEFAULT '',
+    source        TEXT NOT NULL DEFAULT '',
+    created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX spells_name ON spells(name COLLATE NOCASE);
+
+  -- Quels sorts connaît chaque créature (lien créature ↔ sort)
+  CREATE TABLE creature_spells (
+    creature_id  TEXT NOT NULL REFERENCES creatures(id) ON DELETE CASCADE,
+    spell_id     TEXT NOT NULL REFERENCES spells(id) ON DELETE CASCADE,
+    uses         TEXT NOT NULL DEFAULT '',   -- « à volonté », « 1/jour »… ; vide = utilise les emplacements
+    sort_order   INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (creature_id, spell_id)
+  );
+
+  -- Emplacements de sorts par niveau (ex. niveau 1 : 3 emplacements)
+  CREATE TABLE creature_spell_slots (
+    creature_id  TEXT NOT NULL REFERENCES creatures(id) ON DELETE CASCADE,
+    level        INTEGER NOT NULL CHECK (level BETWEEN 1 AND 9),
+    slots        INTEGER NOT NULL,
+    PRIMARY KEY (creature_id, level)
+  );
+
+  -- Un pion de « Mes pions » peut être relié à une fiche : ses exemplaires posés en reçoivent les PV.
+  ALTER TABLE token_templates ADD COLUMN creature_id TEXT REFERENCES creatures(id) ON DELETE SET NULL;
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -186,6 +234,13 @@ export function openDatabase(dataDir: string) {
 
   // ------------------------------------------------------------ migrations
   const version = Number((db.prepare('PRAGMA user_version').get() as Row).user_version);
+  if (version > 0 && version < MIGRATIONS.length) {
+    // Sécurité : copie de la base telle qu'elle est AVANT de la faire évoluer.
+    const dir = path.join(dataDir, 'backups');
+    fs.mkdirSync(dir, { recursive: true });
+    const target = path.join(dir, `avant-migration-v${version}-${Date.now()}.db`);
+    db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+  }
   for (let v = version; v < MIGRATIONS.length; v++) {
     tx(() => {
       db.exec(MIGRATIONS[v]);
@@ -439,6 +494,7 @@ export function openDatabase(dataDir: string) {
       size: Number(r.size),
       imageUrl: r.image_file ? urlOf(String(r.image_file)) : undefined,
       usage: Number(r.usage ?? 0),
+      creatureId: (r.creature_id as string | null) ?? null,
     };
   }
 
@@ -543,7 +599,65 @@ export function openDatabase(dataDir: string) {
       notes: String(r.notes),
       tokenAssetId: (r.token_asset_id as string | null) ?? null,
       source: String(r.source),
+      spellcasting: loadSpellcasting(r),
     };
+  }
+
+  // ------------------------------------------------------------ sorts
+  /** Retrouve un sort par son nom (sans tenir compte des majuscules), ou le crée vide. */
+  function findOrCreateSpell(name: string, nameEn = '', level = 0): string {
+    const found = db.prepare('SELECT id FROM spells WHERE name = ? COLLATE NOCASE').get(name.trim()) as Row | undefined;
+    if (found) return String(found.id);
+    const id = newId();
+    db.prepare('INSERT INTO spells (id, name, name_en, level) VALUES (?, ?, ?, ?)').run(id, name.trim(), nameEn, level);
+    return id;
+  }
+
+  /** L'incantation d'une créature, reconstruite à partir des colonnes et des tables de liens. */
+  function loadSpellcasting(r: Row): Spellcasting | null {
+    if (r.spell_ability == null) return null;
+    const spells = (
+      db
+        .prepare(
+          `SELECT s.id, s.name, s.name_en, s.level, cs.uses FROM creature_spells cs
+           JOIN spells s ON s.id = cs.spell_id WHERE cs.creature_id = ? ORDER BY s.level, cs.sort_order`,
+        )
+        .all(String(r.id)) as Row[]
+    ).map((s) => ({
+      spellId: String(s.id),
+      name: String(s.name),
+      nameEn: String(s.name_en),
+      level: Number(s.level),
+      uses: String(s.uses),
+    }));
+    const slots: Record<number, number> = {};
+    for (const s of db.prepare('SELECT level, slots FROM creature_spell_slots WHERE creature_id = ?').all(String(r.id)) as Row[]) {
+      slots[Number(s.level)] = Number(s.slots);
+    }
+    return {
+      ability: r.spell_ability as Spellcasting['ability'],
+      saveDc: Number(r.spell_save_dc),
+      attackBonus: Number(r.spell_attack),
+      casterLevel: r.spellcaster_level == null ? null : Number(r.spellcaster_level),
+      spellList: String(r.spell_list),
+      spells,
+      slots,
+    };
+  }
+
+  /** Écrit l'incantation d'une créature (à appeler dans une transaction). */
+  function writeSpellcasting(creatureId: string, sc: Spellcasting | null) {
+    db.prepare(
+      `UPDATE creatures SET spell_ability = ?, spell_save_dc = ?, spell_attack = ?, spellcaster_level = ?, spell_list = ?
+       WHERE id = ?`,
+    ).run(sc?.ability ?? null, sc?.saveDc ?? null, sc?.attackBonus ?? null, sc?.casterLevel ?? null, sc?.spellList ?? '', creatureId);
+    db.prepare('DELETE FROM creature_spells WHERE creature_id = ?').run(creatureId);
+    db.prepare('DELETE FROM creature_spell_slots WHERE creature_id = ?').run(creatureId);
+    if (!sc) return;
+    const link = db.prepare('INSERT OR IGNORE INTO creature_spells (creature_id, spell_id, uses, sort_order) VALUES (?, ?, ?, ?)');
+    sc.spells.forEach((s, i) => link.run(creatureId, s.spellId || findOrCreateSpell(s.name, s.nameEn, s.level), s.uses, i));
+    const slot = db.prepare('INSERT INTO creature_spell_slots (creature_id, level, slots) VALUES (?, ?, ?)');
+    for (const [level, n] of Object.entries(sc.slots)) if (n > 0) slot.run(creatureId, Number(level), n);
   }
 
   function listCreatures(search = ''): Creature[] {
@@ -589,7 +703,43 @@ export function openDatabase(dataDir: string) {
       c.cr, c.xp, c.proficiencyBonus, c.classLevel, json(c.traits), json(c.actions), json(c.bonusActions),
       json(c.reactions), json(c.legendaryActions), c.notes, c.tokenAssetId, c.source,
     );
+    writeSpellcasting(id, c.spellcasting ?? null);
     return getCreature(id)!;
+  }
+
+  /** Une seule fois par PNJ : ajoute les fiches de SRD_NPCS (ex. l'Acolyte). */
+  function seedNpcs() {
+    for (const { key, creature } of SRD_NPCS) {
+      if (getSetting(key, false)) continue;
+      tx(() => {
+        saveCreature(creature);
+        setSetting(key, true);
+      });
+    }
+  }
+
+  /**
+   * Relie à leur fiche les pions de « Mes pions » qui portent le même nom qu'une créature
+   * (ex. ton pion « Acolyte » ↔ la fiche Acolyte). Leurs exemplaires posés reçoivent la fiche et
+   * leurs PV maximum. Ne touche jamais à un pion déjà relié.
+   */
+  function linkProfilesByName() {
+    tx(() => {
+      const pairs = db
+        .prepare(
+          `SELECT tt.id AS tpl_id, c.id AS creature_id, c.hp_max FROM token_templates tt
+           JOIN creatures c ON c.name = tt.name COLLATE NOCASE
+           WHERE tt.creature_id IS NULL`,
+        )
+        .all() as Row[];
+      for (const p of pairs) {
+        db.prepare('UPDATE token_templates SET creature_id = ? WHERE id = ?').run(String(p.creature_id), String(p.tpl_id));
+        db.prepare(
+          `UPDATE tokens SET creature_id = ?, hp_current = COALESCE(hp_current, ?)
+           WHERE template_id = ? AND creature_id IS NULL`,
+        ).run(String(p.creature_id), Number(p.hp_max), String(p.tpl_id));
+      }
+    });
   }
 
   function deleteCreature(id: string) {
@@ -653,6 +803,11 @@ export function openDatabase(dataDir: string) {
 
   firstRunImport();
   linkExistingTokens();
+  seedNpcs();
+  if (!getSetting('profiles_linked_v4', false)) {
+    linkProfilesByName(); // une seule fois : relie ton pion « Acolyte » à sa fiche
+    setSetting('profiles_linked_v4', true);
+  }
 
   return {
     file: dbFile,

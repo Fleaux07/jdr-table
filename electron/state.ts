@@ -112,9 +112,19 @@ export class SceneStore {
       const t = action.token;
       const tpl = (t.templateId && this.db.getTemplate(t.templateId)) || this.db.createTemplate(t);
       this.onTemplatesChanged?.();
+      // Pion relié à une fiche : il en reçoit le lien et ses PV au maximum (chaque exemplaire a les siens).
+      const creature = tpl.creatureId ? this.db.getCreature(tpl.creatureId) : null;
       return {
         ...action,
-        token: { ...t, templateId: tpl.id, name: tpl.name, color: tpl.color, size: tpl.size, imageUrl: tpl.imageUrl },
+        token: {
+          ...t,
+          templateId: tpl.id,
+          name: tpl.name,
+          color: tpl.color,
+          size: tpl.size,
+          imageUrl: tpl.imageUrl,
+          ...(creature && { creatureId: creature.id, hpCurrent: t.hpCurrent ?? creature.hpMax }),
+        },
       };
     }
     if (action.type === 'token/update') {

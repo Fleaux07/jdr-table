@@ -21,6 +21,7 @@ const base = {
   notes: '',
   tokenAssetId: null,
   source: SOURCE,
+  spellcasting: null,
 } satisfies Partial<Creature>;
 
 export const SRD_CREATURES: Omit<Creature, 'id'>[] = [
@@ -125,5 +126,63 @@ export const SRD_CREATURES: Omit<Creature, 'id'>[] = [
         desc: 'Attaque au corps à corps ou à distance avec une arme : +6 pour toucher, allonge 1,50 m ou portée 9/36 m, une cible. Touché : 11 (2d6 + 4) dégâts perforants.',
       },
     ],
+  },
+];
+
+/**
+ * PNJ ajoutés après coup : chacun n'est ajouté qu'une fois (clé enregistrée dans settings).
+ * Traduction du SRD 5.1 ; distances converties en mètres (5 ft = 1,50 m, 30 ft = 9 m).
+ */
+export const SRD_NPCS: { key: string; creature: Omit<Creature, 'id'> }[] = [
+  {
+    key: 'npc:acolyte',
+    creature: {
+      ...base,
+      kind: 'npc',
+      name: 'Acolyte',
+      size: 'medium',
+      creatureType: 'humanoïde (toutes races)',
+      alignment: 'tout alignement',
+      ac: 10,
+      acNote: '',
+      hpMax: 9,
+      hitDice: '2d8',
+      speed: { walk: 9 },
+      abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 14, cha: 11 },
+      skills: { Médecine: 4, Religion: 2 },
+      senses: '',
+      passivePerception: 12,
+      languages: 'une langue au choix (généralement le commun)',
+      cr: '1/4',
+      xp: 50,
+      proficiencyBonus: 2,
+      traits: [],
+      actions: [
+        {
+          name: 'Gourdin',
+          desc: 'Attaque au corps à corps avec une arme : +2 pour toucher, allonge 1,50 m, une cible. Touché : 2 (1d4) dégâts contondants.',
+        },
+      ],
+      notes:
+        "Les acolytes sont des membres subalternes du clergé, qui répondent généralement à un prêtre. Ils remplissent diverses fonctions au temple et reçoivent de leur divinité un modeste pouvoir d'incantation.",
+      source: `${SOURCE}, traduit`,
+      // « The acolyte is a 1st-level spellcaster… has the following cleric spells prepared »
+      spellcasting: {
+        ability: 'wis',
+        saveDc: 12,
+        attackBonus: 4,
+        casterLevel: 1,
+        spellList: 'clerc',
+        slots: { 1: 3 },
+        spells: [
+          { name: 'lumière', nameEn: 'light', level: 0, uses: 'à volonté' },
+          { name: 'flamme sacrée', nameEn: 'sacred flame', level: 0, uses: 'à volonté' },
+          { name: 'thaumaturgie', nameEn: 'thaumaturgy', level: 0, uses: 'à volonté' },
+          { name: 'bénédiction', nameEn: 'bless', level: 1, uses: '' },
+          { name: 'soins', nameEn: 'cure wounds', level: 1, uses: '' },
+          { name: 'sanctuaire', nameEn: 'sanctuary', level: 1, uses: '' },
+        ],
+      },
+    },
   },
 ];
