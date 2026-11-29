@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, Asset, AssetKind, ClientMessage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, TokenTemplate } from '../shared/types';
+import type { Action, Asset, AssetKind, ClientMessage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
+import { FX_DURATION, type ActiveFx } from '../board/FxLayer';
 
 /**
  * L'appli a été mise à jour pendant que cet écran restait ouvert (ex. la télé) :
@@ -25,6 +26,13 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
   const [info, setInfo] = useState<GmInfo | null>(null);
   const [templates, setTemplates] = useState<TokenTemplate[]>([]);
   const [ruler, setRuler] = useState<Ruler | null>(null); // règle reçue du MJ
+  const [effects, setEffects] = useState<ActiveFx[]>([]); // effets en cours d'affichage
+  /** Affiche un effet, puis le retire une fois l'animation terminée. */
+  const showFx = useCallback((fx: FxEvent) => {
+    const active: ActiveFx = { ...fx, startedAt: performance.now() };
+    setEffects((list) => [...list.filter((e) => e.id !== fx.id), active]);
+    setTimeout(() => setEffects((list) => list.filter((e) => e.id !== fx.id)), FX_DURATION + 100);
+  }, []);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Enregistrement : « pending » dès qu'on modifie, « saved » quand le serveur a écrit dans la base.
@@ -55,6 +63,7 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
         else if (msg.type === 'info') setInfo(msg.info);
         else if (msg.type === 'templates') setTemplates(msg.templates);
         else if (msg.type === 'ruler') setRuler(msg.ruler);
+        else if (msg.type === 'fx') showFx(msg.fx);
         else if (msg.type === 'version') reloadIfOutdated(msg.build);
         else if (msg.type === 'saved') setSaveState({ pending: false, at: msg.at });
         else if (msg.type === 'error') setError(msg.message);
@@ -120,7 +129,17 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
     } else if (!out.timer) out.timer = setTimeout(flush, wait);
   }, []);
 
-  return { scene, info, templates, ruler, connected, error, dispatch, saveState, saveNow, sendRuler };
+  /** MJ : lance un effet (affiché ici tout de suite, et envoyé aux autres écrans). */
+  const castFx = useCallback(
+    (fx: FxEvent, shared: boolean) => {
+      showFx(fx);
+      const ws = wsRef.current;
+      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'fx', fx, shared } satisfies ClientMessage));
+    },
+    [showFx],
+  );
+
+  return { scene, info, templates, ruler, effects, connected, error, dispatch, saveState, saveNow, sendRuler, castFx };
 }
 
 /** Taille de la fenêtre, mise à jour au redimensionnement. */
@@ -188,4 +207,26 @@ export const templatesApi = {
       body: JSON.stringify(patch),
     }),
   remove: (id: string) => api<{ ok: true }>(`/api/templates/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+};
+
+// ---------------------------------------------------------------- sons et effets des sorts
+
+export const soundsApi = {
+  list: () => api<Sound[]>('/api/sounds'),
+  upload: (file: File) =>
+    api<Sound>('/api/sounds', {
+      method: 'POST',
+      headers: { 'Content-Type': file.type || 'audio/mpeg', 'X-File-Name': encodeURIComponent(file.name) },
+      body: file,
+    }),
+};
+
+export const spellsApi = {
+  get: (id: string) => api<Spell>(`/api/spells/${encodeURIComponent(id)}`),
+  setFx: (id: string, fx: { fx: Spell['fx']; fxColor: string; soundId: string | null }) =>
+    api<Spell>(`/api/spells/${encodeURIComponent(id)}/fx`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(fx),
+    }),
 };

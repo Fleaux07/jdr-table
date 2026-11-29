@@ -36,6 +36,18 @@ const IMAGE_TYPES: Record<string, string> = {
   'image/gif': '.gif',
 };
 
+const SOUND_TYPES: Record<string, string> = {
+  'audio/mpeg': '.mp3',
+  'audio/mp3': '.mp3',
+  'audio/ogg': '.ogg',
+  'audio/wav': '.wav',
+  'audio/x-wav': '.wav',
+  'audio/wave': '.wav',
+  'audio/webm': '.webm',
+  'audio/mp4': '.m4a',
+  'audio/x-m4a': '.m4a',
+};
+
 /** Le MJ doit être sur le PC lui-même : un joueur sur le Wi-Fi ne peut pas se faire passer pour lui. */
 function isLocal(address: string | undefined): boolean {
   return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
@@ -122,6 +134,31 @@ export async function startServer(opts: ServerOptions) {
     const sp = db.getSpell(String(req.params.id));
     if (sp) res.json(sp);
     else res.status(404).send('Sort introuvable');
+  });
+  // Effet visuel + son d'un sort au lancement
+  app.put('/api/spells/:id/fx', gmOnly, express.json(), (req, res) => {
+    const b = req.body ?? {};
+    const fx = b.fx === 'halo' ? 'halo' : '';
+    const fxColor = typeof b.fxColor === 'string' && /^#[0-9a-f]{6}$/i.test(b.fxColor) ? b.fxColor : '';
+    const soundId = typeof b.soundId === 'string' ? b.soundId : null;
+    const sp = db.setSpellFx(String(req.params.id), { fx, fxColor, soundId });
+    if (sp) res.json(sp);
+    else res.status(404).send('Sort introuvable');
+  });
+
+  // --- Sons (réservé au MJ) ---
+  app.get('/api/sounds', gmOnly, (_req, res) => res.json(db.listSounds()));
+  app.post('/api/sounds', gmOnly, express.raw({ type: 'audio/*', limit: '50mb' }), (req, res) => {
+    const ext = SOUND_TYPES[(req.headers['content-type'] ?? '').split(';')[0]];
+    if (!ext || !Buffer.isBuffer(req.body)) {
+      res.status(400).send('Format de son non supporté (mp3, ogg, wav, m4a, webm)');
+      return;
+    }
+    let name = '';
+    try {
+      name = decodeURIComponent(String(req.headers['x-file-name'] ?? ''));
+    } catch {}
+    res.json(db.registerSound(req.body, ext, name.replace(/.[^.]+$/, '')));
   });
 
   // --- Bibliothèque « Mes pions » (réservé au MJ) ---
@@ -282,6 +319,15 @@ export async function startServer(opts: ServerOptions) {
         ruler = { ruler: msg.ruler, shared: msg.shared };
         // Les autres écrans seulement (le MJ qui mesure a déjà sa règle).
         for (const [other, c] of clients) if (other !== ws) sendRuler(other, c);
+      } else if (msg.type === 'fx' && client?.role === 'gm') {
+        // Effet lancé par le MJ : relayé aux autres écrans. Une cible invisible pour les joueurs
+        // (cachée ou dans le brouillard) n'est jamais montrée à la télé.
+        const target = store.scene.tokens.find((t) => t.id === msg.fx.tokenId);
+        const visible = !!target && toPlayerView(store.scene).tokens.some((t) => t.id === target.id);
+        for (const [other, c] of clients) {
+          if (other === ws) continue;
+          if (c.role === 'gm' || (msg.shared && visible)) send(other, { type: 'fx', fx: msg.fx });
+        }
       }
     });
 

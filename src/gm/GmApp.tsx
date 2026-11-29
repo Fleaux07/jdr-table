@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Board, type FogTool, type Transform } from '../board/Board';
 import { uploadImage, useSync } from '../net/useSync';
-import { DEFAULT_SCENE_NAME, sceneSize, type FogZone, type Ruler, type Scene, type ScreenSize } from '../shared/types';
+import { DEFAULT_SCENE_NAME, sceneSize, type FogZone, type Ruler, type Scene, type ScreenSize, type Spell } from '../shared/types';
 import { FogPanel } from './FogPanel';
 import { GridPanel, MapPanel, PlayerScreenPanel, TokenPanel } from './panels';
 import { SceneBar } from './SceneBar';
@@ -32,7 +32,8 @@ function fitTransform(scene: Scene, w: number, h: number): Transform {
 }
 
 export function GmApp() {
-  const { scene, info, templates, connected, error, dispatch, saveState, saveNow, sendRuler } = useSync('gm');
+  const { scene, info, templates, effects, connected, error, dispatch, saveState, saveNow, sendRuler, castFx } =
+    useSync('gm');
   const [browserOpen, setBrowserOpen] = useState(false);
   const [boardRef, boardSize] = useElementSize<HTMLDivElement>();
   const [transform, setTransform] = useState<Transform | null>(null);
@@ -43,6 +44,27 @@ export function GmApp() {
   const openSheet = (id: string) => {
     setSelectedId(id);
     setSheetTokenId(id);
+  };
+
+  // Lancer un sort : « ✨ Lancer » sur la fiche du sort, puis clic sur le pion ciblé.
+  const [casting, setCasting] = useState<Spell | null>(null);
+  const castOn = (tokenId: string) => {
+    if (!casting) return;
+    castFx(
+      {
+        id: crypto.randomUUID?.() ?? Math.random().toString(36).slice(2),
+        kind: casting.fx,
+        color: casting.fxColor || '#5be37d',
+        tokenId,
+        label: casting.name,
+        soundUrl: casting.soundUrl ?? null,
+      },
+      true,
+    );
+    setCasting(null);
+    // On laisse voir l'effet (fiche fermée) et on sélectionne la cible : ses PV sont dans « Pion sélectionné ».
+    setSheetTokenId(null);
+    setSelectedId(tokenId);
   };
   const [dragOver, setDragOver] = useState(false);
   // Brouillard : outil actif, aimantation, zone sélectionnée (réglages d'écran, non enregistrés)
@@ -158,7 +180,10 @@ export function GmApp() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (!e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'r') setTool(tool === 'ruler' ? 'select' : 'ruler');
       if (!e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'v') setTool('select');
-      if (e.key === 'Escape') setSheetTokenId(null);
+      if (e.key === 'Escape') {
+        if (casting) setCasting(null);
+        else setSheetTokenId(null);
+      }
       if (e.key === 'Delete' && selectedId) {
         dispatch({ type: 'token/remove', id: selectedId });
         setSelectedId(null);
@@ -167,7 +192,7 @@ export function GmApp() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, dispatch, saveNow, tool]);
+  }, [selectedId, dispatch, saveNow, tool, casting]);
 
   /** Centre de la vue MJ, en pixels de la carte (pour placer les nouveaux pions). */
   const viewCenter = () => {
@@ -255,6 +280,7 @@ export function GmApp() {
             height={boardSize.h}
             transform={transform}
             ruler={ruler}
+            effects={effects}
             gm={{
               selectedId,
               onSelect: setSelectedId,
@@ -270,6 +296,8 @@ export function GmApp() {
               rulerActive: tool === 'ruler',
               onRulerChange,
               onOpenSheet: openSheet,
+              targeting: !!casting,
+              onTokenTarget: castOn,
             }}
           />
         )}
@@ -281,7 +309,16 @@ export function GmApp() {
             Recentrer ma vue
           </button>
         )}
-        {sheetToken && <StatSheet token={sheetToken} dispatch={dispatch} onClose={() => setSheetTokenId(null)} />}
+        {/* Pendant le choix de la cible, la fiche s'efface pour libérer le plateau (elle revient après). */}
+        {sheetToken && !casting && (
+          <StatSheet token={sheetToken} dispatch={dispatch} onClose={() => setSheetTokenId(null)} onCast={setCasting} />
+        )}
+        {casting && (
+          <div className="cast-banner">
+            ✨ <b>{casting.name}</b> : clique sur le pion ciblé
+            <button onClick={() => setCasting(null)}>Annuler (Échap)</button>
+          </div>
+        )}
       </main>
       {scene && (
         <Toolbox

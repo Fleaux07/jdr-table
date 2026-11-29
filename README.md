@@ -42,6 +42,15 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
 - Dans la fiche d'une créature, un sort **rempli** est cliquable et ouvre sa fiche ; un sort encore vide reste en pointillés.
 - Les sorts ajoutés à la main sont dans `electron/seed.ts` (`SPELLS`) : si le sort existe déjà (créé vide avec un monstre),
   sa ligne est complétée et les liens avec les créatures sont conservés.
+### Lancer un sort (effets visuels et sons)
+- Dans la fiche d'un sort : **⚙️ Au lancement** → effet (halo), couleur, son (🎵 importer un mp3/ogg/wav, ▶ écouter).
+  Les sons sont copiés dans `uploads/sounds/` (table `sounds`).
+- **✨ Lancer** puis clic sur le pion ciblé (Échap annule) : halo animé sur l'écran MJ et à la télé, **son joué sur la télé**.
+  La cible est ensuite sélectionnée : ses PV sont dans « Pion sélectionné ».
+- Une cible cachée ou dans le brouillard : rien n'est envoyé à la télé (ni halo, ni son).
+- Sur un navigateur de télé, le son peut être bloqué tant que personne n'a touché la page : la télé affiche alors
+  « 🔊 Touchez l'écran pour activer le son ».
+
 ### Outils (section de droite)
 - **📏 Règle** (touche **R**) : cliquer-glisser pour mesurer, comme dans Foundry VTT. La règle s'aimante au centre des cases,
   surligne les cases traversées et affiche la distance **en cases et en mètres** (1 case = 1,5 m, réglable).

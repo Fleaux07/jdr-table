@@ -240,3 +240,16 @@ button.spell-link.active:hover { color: #fff; border-bottom-color: #fff; }
 @container (max-width: 760px) {
   .spell-card { right: 10px; top: 46px; width: min(380px, calc(100% - 20px)); max-height: calc(100% - 56px); }
 }
+
+/* ---------- Lancer un sort ---------- */
+.cast-btn { font-size: 1rem; padding: 8px; }
+.cast-settings { border-top: 1px solid var(--border); padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.cast-settings summary { cursor: pointer; font-size: 0.85rem; color: var(--muted); }
+.cast-settings[open] { gap: 8px; }
+.cast-settings .field { margin-top: 6px; }
+.cast-banner {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 30;
+  background: color-mix(in srgb, var(--ok) 30%, var(--panel)); border: 1px solid var(--ok); border-radius: 10px;
+  padding: 8px 12px; display: flex; gap: 12px; align-items: center; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+}
+.player-banner.sound { top: auto; bottom: 0; background: #2d6a3e; }

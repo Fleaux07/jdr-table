@@ -8,6 +8,7 @@ import {
   type CreatureSpell,
   type NamedText,
   type Speed,
+  type Spell,
   type Token,
 } from '../shared/types';
 import { HpEditor } from './HpEditor';
@@ -129,10 +130,12 @@ export function StatSheet({
   token,
   dispatch,
   onClose,
+  onCast,
 }: {
   token: Token;
   dispatch: (a: Action) => void;
   onClose: () => void;
+  onCast: (spell: Spell) => void;
 }) {
   const [creature, setCreature] = useState<Creature | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -155,7 +158,7 @@ export function StatSheet({
 
   return (
     <>
-    {openSpellId && <SpellCard spellId={openSpellId} onClose={() => setOpenSpellId(null)} />}
+    {openSpellId && <SpellCard spellId={openSpellId} onClose={() => setOpenSpellId(null)} onCast={onCast} />}
     <aside className="stat-sheet">
       <header className="sb-header">
         <div>

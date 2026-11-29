@@ -4,6 +4,7 @@ import type Konva from 'konva';
 import { cellAt, rectToPoints, visibleThroughFog } from '../shared/geometry';
 import { DraftLayer, FogLayer, ZoneOutlines } from './FogLayers';
 import { RulerLayer } from './RulerLayer';
+import { FxLayer, type ActiveFx } from './FxLayer';
 import { sceneSize, type Cell, type FogZone, type Grid, type Ruler, type Scene, type ScreenSize, type Token } from '../shared/types';
 
 /** Outil du brouillard actif sur l'écran MJ. */
@@ -22,6 +23,8 @@ interface BoardProps {
   transform: Transform;
   /** Règle à afficher (celle du MJ, en direct sur les deux écrans). */
   ruler?: Ruler | null;
+  /** Effets visuels en cours (halo d'un sort…). */
+  effects?: ActiveFx[];
   /** Écran MJ uniquement : */
   gm?: {
     selectedId: string | null;
@@ -42,6 +45,9 @@ interface BoardProps {
     onRulerChange: (ruler: Ruler | null, final?: boolean, secret?: boolean) => void;
     // Fiche du pion (double-clic)
     onOpenSheet: (tokenId: string) => void;
+    // Lancer un sort : on attend le clic sur la cible
+    targeting: boolean;
+    onTokenTarget: (tokenId: string) => void;
   };
 }
 
@@ -70,7 +76,7 @@ function useHtmlImage(url: string | undefined) {
   return img;
 }
 
-export function Board({ scene, width, height, transform, ruler, gm }: BoardProps) {
+export function Board({ scene, width, height, transform, ruler, effects = [], gm }: BoardProps) {
   const mapImg = useHtmlImage(scene.map?.url);
   const { width: mapW, height: mapH } = sceneSize(scene);
   const { grid } = scene;
@@ -248,7 +254,7 @@ export function Board({ scene, width, height, transform, ruler, gm }: BoardProps
       onPointerMove={(e) => (drawing ? onDrawMove(e) : rulerMove(e))}
       onPointerUp={(e) => (drawing ? onDrawUp(e) : rulerUp(e))}
       onContextMenu={(e) => gm && e.evt.preventDefault()}
-      style={{ cursor: busy ? 'crosshair' : undefined }}
+      style={{ cursor: busy || gm?.targeting ? 'crosshair' : undefined }}
       onDragEnd={(e) => {
         if (gm && e.target === e.target.getStage()) {
           gm.onTransformChange({ ...transform, x: e.target.x(), y: e.target.y() });
@@ -295,6 +301,7 @@ export function Board({ scene, width, height, transform, ruler, gm }: BoardProps
         />
       )}
       {draft && <DraftLayer kind={draft.kind} points={draft.points} cursor={draft.cursor} scale={transform.scale} />}
+      <FxLayer effects={effects} tokens={scene.tokens} grid={grid} scale={transform.scale} showLabel={!!gm} />
       {ruler && <RulerLayer ruler={ruler} grid={grid} scale={transform.scale} big={!gm} />}
       {gm && !busy && (
         <TvFrame scene={scene} screen={gm.tvScreen} scale={transform.scale} onMove={gm.onViewMove} />
@@ -363,9 +370,10 @@ function TokenView({
       x={x}
       y={y}
       opacity={token.hidden ? 0.45 : 1}
-      draggable={!!gm}
+      draggable={!!gm && !gm.targeting}
       onMouseDown={(e) => {
         e.cancelBubble = true;
+        if (gm?.targeting) return gm.onTokenTarget(token.id);
         gm?.onSelect(token.id);
       }}
       onDblClick={(e) => {

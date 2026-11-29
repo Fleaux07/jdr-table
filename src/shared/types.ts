@@ -139,7 +139,8 @@ export type ClientMessage =
   | { type: 'screen'; screen: ScreenSize }
   | { type: 'action'; action: Action }
   | { type: 'save' } // « Enregistrer maintenant »
-  | { type: 'ruler'; ruler: Ruler | null; shared: boolean }; // règle du MJ (shared = montrée à la télé)
+  | { type: 'ruler'; ruler: Ruler | null; shared: boolean } // règle du MJ (shared = montrée à la télé)
+  | { type: 'fx'; fx: FxEvent; shared: boolean }; // effet lancé par le MJ (shared = montré à la télé)
 
 export type ServerMessage =
   | { type: 'state'; scene: Scene }
@@ -148,6 +149,7 @@ export type ServerMessage =
   | { type: 'templates'; templates: TokenTemplate[] } // bibliothèque « Mes pions » (MJ seulement)
   | { type: 'ruler'; ruler: Ruler | null } // règle affichée en direct (non enregistrée)
   | { type: 'version'; build: string | null } // version du code servi (null en développement)
+  | { type: 'fx'; fx: FxEvent } // effet à afficher (et son à jouer sur la télé)
   | { type: 'error'; message: string };
 
 export const DEFAULT_SCENE_NAME = 'Nouvelle carte';
@@ -294,6 +296,36 @@ export interface Spell {
   description: string;
   higherLevels: string; // « Aux niveaux supérieurs. … »
   source: string;
+  // Au lancement (bouton « ✨ Lancer ») :
+  fx: FxKind | ''; // effet visuel ('' = aucun)
+  fxColor: string; // couleur de l'effet
+  soundId: string | null; // son joué sur la télé
+  soundUrl?: string | null;
+  soundName?: string;
+}
+
+/** Le contenu d'un sort tel qu'on le saisit (sans l'effet ni le son, réglés dans l'appli). */
+export type SpellData = Omit<Spell, 'id' | 'fx' | 'fxColor' | 'soundId' | 'soundUrl' | 'soundName'>;
+
+/** Effets visuels disponibles. */
+export type FxKind = 'halo';
+export const FX_LABELS: Record<FxKind, string> = { halo: 'Halo (soin, bénédiction…)' };
+
+/** Un son enregistré dans la base. */
+export interface Sound {
+  id: string;
+  name: string;
+  url: string;
+}
+
+/** Un effet en cours d'affichage (diffusé en direct, jamais enregistré). */
+export interface FxEvent {
+  id: string;
+  kind: FxKind | ''; // '' = son seul, sans effet visuel
+  color: string;
+  tokenId: string; // pion ciblé
+  label?: string; // ex. « Soins »
+  soundUrl?: string | null; // joué par la télé
 }
 
 /** Modificateur de caractéristique : 14 → +2, 8 → -1. */

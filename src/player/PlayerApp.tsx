@@ -1,17 +1,36 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Board } from '../board/Board';
 import { useSync, useWindowSize } from '../net/useSync';
 
 /** Écran joueurs (la télé) : plein écran, aucune interface, cadrage piloté par le MJ. */
 export function PlayerApp() {
   const size = useWindowSize();
-  const { scene, connected, ruler } = useSync('player', size);
+  const { scene, connected, ruler, effects } = useSync('player', size);
   const [hint, setHint] = useState(true);
+  // Son bloqué par le navigateur (aucun clic sur la page) : on demande de toucher l'écran, puis on rejoue.
+  const [blockedSound, setBlockedSound] = useState<string | null>(null);
+  const played = useRef(new Set<string>());
 
   useEffect(() => {
     const t = setTimeout(() => setHint(false), 8000);
     return () => clearTimeout(t);
   }, []);
+
+  // Chaque nouvel effet avec un son : on le joue (une seule fois).
+  useEffect(() => {
+    for (const fx of effects) {
+      if (played.current.has(fx.id) || !fx.soundUrl) continue;
+      played.current.add(fx.id);
+      const url = fx.soundUrl;
+      new Audio(url).play().catch(() => setBlockedSound(url));
+    }
+  }, [effects]);
+
+  const unlockSound = () => {
+    if (!blockedSound) return;
+    new Audio(blockedSound).play().catch(() => {});
+    setBlockedSound(null);
+  };
 
   const toggleFullscreen = () => {
     if (document.fullscreenElement) document.exitFullscreen?.();
@@ -27,9 +46,17 @@ export function PlayerApp() {
   const transform = { scale: zoom, x: size.w / 2 - cx * zoom, y: size.h / 2 - cy * zoom };
 
   return (
-    <div className="player-root" onDoubleClick={toggleFullscreen} onClick={() => setHint(false)}>
-      <Board scene={scene} width={size.w} height={size.h} transform={transform} ruler={ruler} />
+    <div
+      className="player-root"
+      onDoubleClick={toggleFullscreen}
+      onClick={() => {
+        setHint(false);
+        unlockSound();
+      }}
+    >
+      <Board scene={scene} width={size.w} height={size.h} transform={transform} ruler={ruler} effects={effects} />
       {!connected && <div className="player-banner">Connexion perdue… reconnexion en cours</div>}
+      {blockedSound && <div className="player-banner sound">🔊 Touchez l'écran pour activer le son</div>}
       {hint && (
         <button className="player-hint" onClick={toggleFullscreen}>
           Plein écran (ou double-clic)

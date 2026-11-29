@@ -10,7 +10,9 @@ import {
   type Creature,
   type Scene,
   type SceneSummary,
+  type Sound,
   type Spell,
+  type SpellData,
   type Spellcasting,
   type LinkedTokenField,
   type TokenTemplate,
@@ -207,6 +209,19 @@ const MIGRATIONS: string[] = [
   ALTER TABLE spells ADD COLUMN higher_levels TEXT NOT NULL DEFAULT '';      -- « Aux niveaux supérieurs. … »
   ALTER TABLE spells ADD COLUMN concentration INTEGER NOT NULL DEFAULT 0;    -- 0/1
   ALTER TABLE spells ADD COLUMN ritual INTEGER NOT NULL DEFAULT 0;           -- 0/1 (rituel)
+  `,
+
+  /* 7 — sons, et effet + son des sorts au lancement */ `
+  CREATE TABLE sounds (
+    id          TEXT PRIMARY KEY,
+    file        TEXT NOT NULL UNIQUE,     -- fichier dans uploads/sounds/
+    name        TEXT NOT NULL DEFAULT '',
+    hash        TEXT NOT NULL UNIQUE,     -- empreinte : évite les doublons
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  ALTER TABLE spells ADD COLUMN fx TEXT NOT NULL DEFAULT '';         -- effet visuel au lancement : '' (aucun), 'halo'
+  ALTER TABLE spells ADD COLUMN fx_color TEXT NOT NULL DEFAULT '';   -- couleur de l'effet
+  ALTER TABLE spells ADD COLUMN sound_id TEXT REFERENCES sounds(id) ON DELETE SET NULL;  -- son joué sur la télé
   `,
 ];
 
@@ -639,19 +654,59 @@ export function openDatabase(dataDir: string) {
       description: String(r.description),
       higherLevels: String(r.higher_levels),
       source: String(r.source),
+      fx: (String(r.fx ?? '') as Spell['fx']) || '',
+      fxColor: String(r.fx_color ?? ''),
+      soundId: (r.sound_id as string | null) ?? null,
+      soundUrl: r.sound_file ? `/uploads/sounds/${String(r.sound_file)}` : null,
+      soundName: r.sound_name ? String(r.sound_name) : undefined,
     };
   }
 
   function getSpell(id: string): Spell | null {
-    const r = db.prepare('SELECT * FROM spells WHERE id = ?').get(id) as Row | undefined;
+    const r = db
+      .prepare(
+        `SELECT sp.*, so.file AS sound_file, so.name AS sound_name FROM spells sp
+         LEFT JOIN sounds so ON so.id = sp.sound_id WHERE sp.id = ?`,
+      )
+      .get(id) as Row | undefined;
     return r ? rowToSpell(r) : null;
+  }
+
+  /** Effet visuel et son joués quand on lance le sort. */
+  function setSpellFx(id: string, fx: { fx: Spell['fx']; fxColor: string; soundId: string | null }): Spell | null {
+    const soundOk = fx.soundId && db.prepare('SELECT 1 FROM sounds WHERE id = ?').get(fx.soundId) ? fx.soundId : null;
+    db.prepare(`UPDATE spells SET fx = ?, fx_color = ?, sound_id = ?, updated_at = datetime('now') WHERE id = ?`).run(
+      fx.fx, fx.fxColor, soundOk, id,
+    );
+    return getSpell(id);
+  }
+
+  // ------------------------------------------------------------ sons
+  const soundsDir = path.join(uploadsDir, 'sounds');
+  fs.mkdirSync(soundsDir, { recursive: true });
+  const rowToSound = (r: Row): Sound => ({ id: String(r.id), name: String(r.name), url: `/uploads/sounds/${String(r.file)}` });
+
+  /** Enregistre un son (copié dans uploads/sounds/). Le même fichier n'est jamais enregistré deux fois. */
+  function registerSound(data: Buffer, ext: string, name: string): Sound {
+    const hash = crypto.createHash('sha256').update(data).digest('hex');
+    const existing = db.prepare('SELECT * FROM sounds WHERE hash = ?').get(hash) as Row | undefined;
+    if (existing) return rowToSound(existing);
+    const file = hash.slice(0, 16) + ext;
+    fs.writeFileSync(path.join(soundsDir, file), data);
+    const id = newId();
+    db.prepare('INSERT INTO sounds (id, file, name, hash) VALUES (?, ?, ?, ?)').run(id, file, name, hash);
+    return rowToSound(db.prepare('SELECT * FROM sounds WHERE id = ?').get(id) as Row);
+  }
+
+  function listSounds(): Sound[] {
+    return (db.prepare('SELECT * FROM sounds ORDER BY name COLLATE NOCASE').all() as Row[]).map(rowToSound);
   }
 
   /**
    * Enregistre un sort. S'il existe déjà un sort du même nom (majuscules ignorées), on met à jour
    * CETTE ligne : son id ne change pas, donc les créatures qui le connaissent restent liées.
    */
-  function saveSpellByName(sp: Omit<Spell, 'id'>): Spell {
+  function saveSpellByName(sp: SpellData): Spell {
     const found = db.prepare('SELECT id FROM spells WHERE name = ? COLLATE NOCASE').get(sp.name.trim()) as Row | undefined;
     const id = found ? String(found.id) : newId();
     db.prepare(
@@ -910,6 +965,9 @@ export function openDatabase(dataDir: string) {
     deleteCreature,
     getSpell,
     saveSpellByName,
+    setSpellFx,
+    registerSound,
+    listSounds,
     backup,
     close: () => db.close(),
   };

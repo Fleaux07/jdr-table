@@ -1,4 +1,4 @@
-import type { Creature, Spell } from '../src/shared/types.js';
+import type { Creature, SpellData } from '../src/shared/types.js';
 
 /**
  * Exemples ajoutés à la création de la base.
@@ -192,7 +192,7 @@ export const SRD_NPCS: { key: string; creature: Omit<Creature, 'id'> }[] = [
  * Si le sort existe déjà (ex. créé vide avec une fiche de monstre), on remplit SA ligne :
  * les liens avec les créatures sont conservés.
  */
-export const SPELLS: { key: string; spell: Omit<Spell, 'id'> }[] = [
+export const SPELLS: { key: string; spell: SpellData }[] = [
   {
     key: 'spell:soins',
     spell: {
