@@ -195,6 +195,16 @@ export async function startServer(opts: ServerOptions) {
     res.json({ code });
   });
 
+  // Téléphone d'un joueur : le texte d'un sort de son personnage (le code du QR fait office de clé).
+  app.get('/api/sheet/:code/spells/:spellId', (req, res) => {
+    const character = db.getCharacterByCode(String(req.params.code));
+    const spellId = String(req.params.spellId);
+    if (!character || !character.spells.some((s) => s.spellId === spellId)) return res.status(404).send('Sort introuvable');
+    const sp = db.getSpell(spellId);
+    if (!sp) return res.status(404).send('Sort introuvable');
+    res.json(sp);
+  });
+
   app.get('/api/spells/:id', gmOnly, (req, res) => {
     const sp = db.getSpell(String(req.params.id));
     if (sp) res.json(sp);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { soundsApi, spellsApi } from '../net/useSync';
 import { FX_LABELS, type FxKind, type Sound, type Spell } from '../shared/types';
+import { SpellText, spellLevelLine } from '../character/SpellText';
 
 const DEFAULT_FX_COLOR = '#5be37d'; // vert « soin »
 
@@ -117,11 +118,6 @@ function CastSettings({ spell, onChange }: { spell: Spell; onChange: (s: Spell) 
   );
 }
 
-/** « niveau 1 - évocation », « sort mineur - évocation » (+ rituel) */
-function levelLine(sp: Spell): string {
-  const lvl = sp.level === 0 ? 'sort mineur' : `niveau ${sp.level}`;
-  return [lvl, sp.school].filter(Boolean).join(' - ') + (sp.ritual ? ' (rituel)' : '');
-}
 
 /** Fiche d'un sort, à côté de la fiche de la créature (écran MJ). */
 export function SpellCard({
@@ -150,7 +146,7 @@ export function SpellCard({
       <header className="sb-header">
         <div>
           <h2>{spell?.name ?? '…'}</h2>
-          {spell && <p className="sb-sub">{levelLine(spell)}</p>}
+          {spell && <p className="sb-sub">{spellLevelLine(spell)}</p>}
         </div>
         <button className="ghost" onClick={onClose} aria-label="Fermer le sort">
           ✕
@@ -163,41 +159,7 @@ export function SpellCard({
         </button>
       )}
       {spell && <CastSettings spell={spell} onChange={setSpell} />}
-      {spell && (
-        <div className="statblock">
-          <hr />
-          <p className="sb-line">
-            <b>Temps d'incantation :</b> {spell.castingTime || '—'}
-          </p>
-          <p className="sb-line">
-            <b>Portée :</b> {spell.range || '—'}
-          </p>
-          <p className="sb-line">
-            <b>Composantes :</b> {spell.components || '—'}
-          </p>
-          <p className="sb-line">
-            <b>Durée :</b> {spell.concentration ? 'concentration, ' : ''}
-            {spell.duration || '—'}
-          </p>
-          <hr />
-          <p className="spell-text">{spell.description}</p>
-          {spell.higherLevels && (
-            <p className="spell-text">
-              <b>
-                <i>Aux niveaux supérieurs.</i>
-              </b>{' '}
-              {spell.higherLevels}
-            </p>
-          )}
-          {(spell.nameEn || spell.source) && (
-            <p className="muted small">
-              {spell.nameEn && `VO : ${spell.nameEn}`}
-              {spell.nameEn && spell.source && ' · '}
-              {spell.source && `Source : ${spell.source}`}
-            </p>
-          )}
-        </div>
-      )}
+      {spell && <SpellText spell={spell} />}
     </aside>
   );
 }

@@ -3,6 +3,7 @@ import { ABILITY_LIST, COIN_LABELS, FEATURE_SOURCE_LABELS, abilityShort, meters,
 import { useCharacterSheet } from '../net/useSync';
 import { SKILLS, type Character, type ClientMessage, type SkillKey } from '../shared/types';
 import { CastFlow } from './CastFlow';
+import { PhoneSpellCard } from './PhoneSpellCard';
 
 type Tab = 'combat' | 'sorts' | 'competences' | 'sac' | 'perso';
 const TABS: { id: Tab; icon: string; label: string }[] = [
@@ -46,7 +47,7 @@ export function PhoneApp({ code }: { code: string }) {
       {!connected && <div className="ph-offline">Connexion perdue… reconnexion</div>}
       <main className="ph-content">
         {tab === 'combat' && <CombatTab c={c} />}
-        {tab === 'sorts' && <SpellsTab c={c} send={send} />}
+        {tab === 'sorts' && <SpellsTab c={c} send={send} code={code} />}
         {tab === 'competences' && <SkillsTab c={c} />}
         {tab === 'sac' && <BagTab c={c} />}
         {tab === 'perso' && <PersoTab c={c} />}
@@ -171,7 +172,9 @@ function CombatTab({ c }: { c: Character }) {
   );
 }
 
-function SpellsTab({ c, send }: { c: Character; send: (m: ClientMessage) => void }) {
+function SpellsTab({ c, send, code }: { c: Character; send: (m: ClientMessage) => void; code: string }) {
+  const [openSpell, setOpenSpell] = useState<string | null>(null);
+  const opened = c.spells.find((s) => s.spellId === openSpell);
   const d = c.derived;
   const levels = [...new Set(c.spells.map((s) => s.level))].sort((a, b) => a - b);
   if (!d.spellAbility && c.spells.length === 0) return <p className="ph-note">Pas de sorts.</p>;
@@ -200,10 +203,10 @@ function SpellsTab({ c, send }: { c: Character; send: (m: ClientMessage) => void
                 .filter((s) => s.level === lvl)
                 .map((s) => (
                   <li key={s.spellId || s.name} className="ph-spell">
-                    <span>
-                      ✨ {s.name}
+                    <button className="ph-spell-name" onClick={() => setOpenSpell(s.spellId)} title="Voir le sort">
+                      ✨ <span>{s.name}</span>
                       {s.prepared && <span className="ph-pill">préparé</span>}
-                    </span>
+                    </button>
                     {s.castable && (
                       <button className="ph-cast-btn" onClick={() => send({ type: 'cast/start', spellId: s.spellId })}>
                         Lancer
@@ -223,6 +226,21 @@ function SpellsTab({ c, send }: { c: Character; send: (m: ClientMessage) => void
             {spellLevelLabel(s.level)} : {s.max - s.used}/{s.max} emplacement(s){s.kind === 'pacte' && ' de pacte'}
           </p>
         ))}
+      {opened && (
+        <PhoneSpellCard
+          code={code}
+          spellId={opened.spellId}
+          onClose={() => setOpenSpell(null)}
+          onCast={
+            opened.castable
+              ? () => {
+                  setOpenSpell(null);
+                  send({ type: 'cast/start', spellId: opened.spellId });
+                }
+              : undefined
+          }
+        />
+      )}
     </>
   );
 }
