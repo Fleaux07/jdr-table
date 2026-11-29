@@ -9,6 +9,7 @@ import type {
   FxEvent,
   GmCast,
   PhoneCast,
+  SpriteSheet,
   Token,
 } from '../src/shared/types.js';
 import type { Db } from './db.js';
@@ -32,6 +33,7 @@ interface CastSource {
   startSoundUrl: string | null; // à l'ouverture du cercle de portée
   impactSoundUrl: string | null; // à la validation du d20
   rays: Record<string, number> | null;
+  sprite: SpriteSheet | null; // animation image par image du coup
 }
 
 /** Allonge d'une arme de corps à corps (5e) : 1,50 m, les cases adjacentes. */
@@ -171,6 +173,7 @@ export class CastManager {
             ? s.candidates.filter((c) => !visible || visible.has(c.tokenId)).map((c) => ({ letter: c.letter, tokenId: c.tokenId }))
             : [],
         aimTokenId: aim && (!visible || visible.has(aim)) ? aim : null,
+        preloadUrl: s.spell.sprite?.url ?? null,
         banner:
           s.step === 'target'
             ? s.spell.kind === 'weapon'
@@ -246,6 +249,7 @@ export class CastManager {
       startSoundUrl: spell.soundUrl ?? null,
       impactSoundUrl: spell.soundImpactUrl ?? null,
       rays: spell.rays,
+      sprite: null,
     });
   }
 
@@ -254,7 +258,7 @@ export class CastManager {
     const atk = character.attacks.find((a) => a.id === attackId);
     if (!atk) return this.onNotice?.(character.id, "Cette attaque n'existe plus : rouvre ta fiche.");
     const bonus = Number(String(atk.attackBonus).replace(/\s/g, ''));
-    const soundId = this.db.getGmSettings().meleeSoundId;
+    const { meleeSoundId: soundId, meleeSprite } = this.db.getGmSettings();
     const sound = soundId ? this.db.listSounds().find((x) => x.id === soundId) : undefined;
     this.begin(character, Number.isFinite(bonus) ? bonus : 0, {
       kind: 'weapon',
@@ -267,6 +271,7 @@ export class CastManager {
       startSoundUrl: null,
       impactSoundUrl: sound?.url ?? null,
       rays: null,
+      sprite: meleeSprite,
     });
   }
 
@@ -445,6 +450,7 @@ export class CastManager {
         {
           id: crypto.randomUUID(),
           kind: s.spell.fx,
+          sprite: s.spell.sprite,
           color: s.color,
           tokenId: s.targetTokenId,
           fromTokenId: caster?.id,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { gmSettingsApi, soundsApi } from '../net/useSync';
+import { gmSettingsApi, soundsApi, uploadImage } from '../net/useSync';
 import type { GmSettings, Sound } from '../shared/types';
 
 /** Paramètres du MJ (⚙️), enregistrés dans la base : ils restent après un redémarrage. */
@@ -112,6 +112,61 @@ export function SettingsModal({
               <p className="muted small">
                 Joué sur la télé quand le d20 est validé, que ça touche ou non, avec l'effet de lame. Portée : 1,50 m (au contact).
               </p>
+              <div className="field">
+                <span>Animation</span>
+                {settings.meleeSprite ? (
+                  <img className="sprite-thumb" src={settings.meleeSprite.url} alt="" title="Planche d'images utilisée" />
+                ) : (
+                  <span className="muted small">arc dessiné par l'appli</span>
+                )}
+                <label className="file-btn" title="Importer une planche d'images (sprite sheet, PNG transparent)">
+                  🖼️ Importer…
+                  <input
+                    type="file"
+                    accept="image/png,image/webp,image/gif"
+                    hidden
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!f) return;
+                      try {
+                        const asset = await uploadImage(f, 'handout');
+                        const prev = settings.meleeSprite;
+                        await set({ meleeSprite: { url: asset.url, cols: prev?.cols ?? 2, rows: prev?.rows ?? 5, frames: prev?.frames ?? 10, fps: prev?.fps ?? 20 } });
+                      } catch (err) {
+                        setError((err as Error).message);
+                      }
+                    }}
+                  />
+                </label>
+                {settings.meleeSprite && (
+                  <button onClick={() => set({ meleeSprite: null })} title="Revenir à l'arc dessiné par l'appli">
+                    Retirer
+                  </button>
+                )}
+              </div>
+              {settings.meleeSprite && (
+                <div className="row sprite-grid">
+                  {(
+                    [
+                      ['cols', 'Colonnes'],
+                      ['rows', 'Lignes'],
+                      ['frames', 'Images'],
+                      ['fps', 'Images/s'],
+                    ] as const
+                  ).map(([k, label]) => (
+                    <label key={k}>
+                      {label}
+                      <input
+                        type="number"
+                        min={1}
+                        value={settings.meleeSprite![k]}
+                        onChange={(e) => +e.target.value >= 1 && set({ meleeSprite: { ...settings.meleeSprite!, [k]: +e.target.value } })}
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
             </section>
             {error && <p className="error">{error}</p>}
             <p className="muted small">Ces réglages sont enregistrés dans la base de la campagne.</p>

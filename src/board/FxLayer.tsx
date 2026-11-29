@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Arc, Circle, Group, Layer, Line, Text } from 'react-konva';
+import { Arc, Circle, Group, Image as KImage, Layer, Line, Text } from 'react-konva';
 import type { FxEvent, Grid, Token } from '../shared/types';
 
 /** Durée d'un effet à l'écran (ms). */
@@ -324,6 +324,94 @@ function Epee({ fx, from, to, grid, now, scale, showLabel }: { fx: ActiveFx; fro
   );
 }
 
+/** Images des planches, chargées une fois (partagées entre les effets). */
+const spriteCache = new Map<string, HTMLImageElement>();
+/** Charge une planche à l'avance (dès le début de l'attaque), pour qu'elle soit prête au moment du coup. */
+export function preloadSprite(url: string) {
+  if (spriteCache.has(url)) return;
+  const i = new window.Image();
+  i.src = url;
+  spriteCache.set(url, i);
+}
+function useSpriteImage(url: string | undefined) {
+  const [img, setImg] = useState<HTMLImageElement | null>(() => (url && spriteCache.get(url)?.complete ? spriteCache.get(url)! : null));
+  useEffect(() => {
+    if (!url) return;
+    let i = spriteCache.get(url);
+    if (!i) {
+      i = new window.Image();
+      i.src = url;
+      spriteCache.set(url, i);
+    }
+    if (i.complete && i.naturalWidth) setImg(i);
+    else i.addEventListener('load', () => setImg(i!), { once: true });
+  }, [url]);
+  return img;
+}
+
+/**
+ * Coup d'arme joué depuis une planche d'images (ex. pack « Sword - Animations Pack »).
+ * L'entaille est posée sur la cible, retournée selon le côté d'où vient l'attaque.
+ * Raté : décalée sur le côté et plus pâle, sans éclat.
+ */
+function SpriteSlash({ fx, from, to, grid, now, scale, showLabel }: { fx: ActiveFx; from: Token; to: Token; grid: Grid; now: number; scale: number; showLabel: boolean }) {
+  const sheet = fx.sprite!;
+  const img = useSpriteImage(sheet.url);
+  const p = clamp((now - fx.startedAt) / FX_DURATION);
+  const a = center(from, grid);
+  const b = center(to, grid);
+  const hit = fx.outcome !== 'miss';
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const off = hit ? { x: 0, y: 0 } : { x: (-dy / len) * b.r * 1.1, y: (dx / len) * b.r * 1.1 };
+  const elapsed = (now - fx.startedAt) / 1000;
+  const frame = Math.floor(elapsed * sheet.fps);
+  const playing = frame < sheet.frames;
+  const fw = img ? img.naturalWidth / sheet.cols : 0;
+  const fh = img ? img.naturalHeight / sheet.rows : 0;
+  const size = b.r * 2 * 1.9; // l'entaille déborde du pion
+  const flip = dx < 0 ? -1 : 1; // attaque venue de la droite : on retourne l'image
+  const tilt = (Math.atan2(dy, Math.abs(dx)) * 180) / Math.PI * 0.5 * flip;
+  const flashP = clamp((elapsed * sheet.fps - sheet.frames * 0.35) / (sheet.frames * 0.5));
+
+  return (
+    <Group x={b.x + off.x} y={b.y + off.y} listening={false}>
+      {img && playing && (
+        <KImage
+          image={img}
+          crop={{ x: (frame % sheet.cols) * fw, y: Math.floor(frame / sheet.cols) * fh, width: fw, height: fh }}
+          width={size}
+          height={size}
+          offsetX={size / 2}
+          offsetY={size / 2}
+          scaleX={flip}
+          rotation={tilt}
+          opacity={hit ? 1 : 0.45}
+        />
+      )}
+      {hit && flashP > 0 && flashP < 1 && (
+        <Circle radius={b.r * (0.4 + 0.8 * easeOut(flashP))} fill="#fff3d6" opacity={0.55 * (1 - flashP)} globalCompositeOperation="lighter" />
+      )}
+      {showLabel && fx.label && (
+        <Text
+          text={`${hit ? '⚔️' : '💨'} ${fx.label} : ${hit ? 'touché' : 'raté'}`}
+          x={-off.x - 200 / scale}
+          y={-off.y - b.r * 1.9 - 18 / scale}
+          width={400 / scale}
+          align="center"
+          fontSize={16 / scale}
+          fontStyle="bold"
+          fill="#fff"
+          stroke="#000"
+          strokeWidth={3 / scale}
+          fillAfterStrokeEnabled
+          opacity={Math.sin(Math.PI * p)}
+        />
+      )}
+    </Group>
+  );
+}
+
 /** Dégâts : « −7 » qui monte au-dessus de la cible et s'efface. */
 function Degats({ fx, token, grid, now, scale }: { fx: ActiveFx; token: Token; grid: Grid; now: number; scale: number }) {
   const p = clamp((now - fx.startedAt) / FX_DURATION);
@@ -376,7 +464,7 @@ export function FxLayer({
 
   if (effects.length === 0) return null;
   return (
-    <Layer listening={false}>
+    <Layer listening={false} imageSmoothingEnabled={false}>
       {effects.map((fx) => {
         const token = tokens.find((t) => t.id === fx.tokenId);
         if (!token) return null;
@@ -384,6 +472,7 @@ export function FxLayer({
         if (fx.kind === 'degats') return <Degats key={fx.id} fx={fx} token={token} grid={grid} now={now} scale={scale} />;
         if (fx.kind === 'epee') {
           const from = tokens.find((t) => t.id === fx.fromTokenId) ?? token;
+          if (fx.sprite) return <SpriteSlash key={fx.id} fx={fx} from={from} to={token} grid={grid} now={now} scale={scale} showLabel={showLabel} />;
           return <Epee key={fx.id} fx={fx} from={from} to={token} grid={grid} now={now} scale={scale} showLabel={showLabel} />;
         }
         if (fx.kind === 'rayon') {

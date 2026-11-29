@@ -393,7 +393,8 @@ export interface FxEvent {
   kind: FxKind | '' | 'degats'; // '' = son seul ; 'degats' = nombre qui flotte au-dessus de la cible
   color: string;
   tokenId: string; // pion ciblé
-  fromTokenId?: string; // rayon : pion du lanceur
+  fromTokenId?: string; // rayon, épée : pion du lanceur
+  sprite?: SpriteSheet | null; // animation image par image (planche) jouée sur la cible
   outcome?: 'hit' | 'miss'; // rayon : touché ou raté
   label?: string; // ex. « Soins », ou « −7 » pour des dégâts
   soundUrl?: string | null; // joué par la télé
@@ -406,8 +407,18 @@ export interface GmSettings {
   autoAc: boolean; // true = l'appli compare le jet à la CA toute seule ; false = le MJ valide chaque attaque
   showDamageOnTv: boolean; // afficher « −7 » au-dessus de la cible sur la télé
   meleeSoundId: string | null; // son des attaques au corps à corps (joué quand le d20 est validé)
+  meleeSprite: SpriteSheet | null; // animation du coup (planche d'images) ; null = arc dessiné par l'appli
 }
-export const DEFAULT_GM_SETTINGS: GmSettings = { autoAc: false, showDamageOnTv: false, meleeSoundId: null };
+export const DEFAULT_GM_SETTINGS: GmSettings = { autoAc: false, showDamageOnTv: false, meleeSoundId: null, meleeSprite: null };
+
+/** Une planche d'images (sprite sheet) : images de même taille, rangées en lignes, lues de gauche à droite. */
+export interface SpriteSheet {
+  url: string; // image importée (/uploads/…)
+  cols: number;
+  rows: number;
+  frames: number; // nombre d'images utilisées (la dernière ligne peut être incomplète)
+  fps: number; // vitesse
+}
 
 /**
  * Étapes d'un sort lancé par un joueur :
@@ -465,6 +476,7 @@ export interface CastVisual {
   candidates: { letter: string; tokenId: string }[]; // pastilles A, B, C… (étape « cible »)
   aimTokenId: string | null; // ligne de visée vers la cible choisie
   banner: string | null; // « 🎲 Nalna lance son d20 ! »
+  preloadUrl?: string | null; // planche d'animation à charger avant le coup
 }
 
 /** Ce que le MJ voit du sort en cours (avec la CA et les PV). */

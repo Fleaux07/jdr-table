@@ -76,6 +76,9 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
 - **Armes au corps à corps** : onglet Combat du téléphone → **Attaquer** à côté d'une ligne « Attaques » (Dague…).
   Même déroulé, portée 1,50 m (au contact), bonus et dégâts lus sur la ligne (« +3 », « 1d4+1 perforant » : le +1
   est ajouté tout seul). Effet : coup de lame vers la cible ; son réglé dans ⚙️ Paramètres (« Son du coup »).
+  **Animation** : ⚙️ Paramètres → « Animation » → importer une planche d'images (sprite sheet PNG) + colonnes,
+  lignes, nombre d'images, vitesse. Sans planche : arc dessiné par l'appli. Le fichier est copié dans les données
+  (jamais dans le code : les packs achetés ne doivent pas être redistribués).
 
 ### Effets sur les pions (outils à droite → ✨ Effets, touche E)
 - Clique sur un pion, puis sur **💀 Mort** : voile sombre + tête de mort, sur ton écran et à la télé.

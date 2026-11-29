@@ -31,7 +31,9 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
   const showFx = useCallback((fx: FxEvent) => {
     const active: ActiveFx = { ...fx, startedAt: performance.now() };
     setEffects((list) => [...list.filter((e) => e.id !== fx.id), active]);
-    setTimeout(() => setEffects((list) => list.filter((e) => e.id !== fx.id)), FX_DURATION + 100);
+    // Une animation image par image peut durer plus longtemps que les effets dessinés.
+    const duration = fx.sprite ? Math.max(FX_DURATION, (fx.sprite.frames / fx.sprite.fps) * 1000 + 300) : FX_DURATION;
+    setTimeout(() => setEffects((list) => list.filter((e) => e.id !== fx.id)), duration + 100);
   }, []);
   const [casts, setCasts] = useState<GmCast[]>([]); // MJ : sorts lancés par les joueurs
   const [castVisuals, setCastVisuals] = useState<CastVisual[]>([]); // cercle de portée, lettres, visée

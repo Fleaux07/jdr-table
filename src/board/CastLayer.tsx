@@ -1,5 +1,6 @@
 import { Circle, Group, Layer, Line, Text } from 'react-konva';
 import type { CastVisual, Grid, Token } from '../shared/types';
+import { preloadSprite } from './FxLayer';
 
 function center(t: Token, grid: Grid) {
   const size = grid.size * t.size;
@@ -12,6 +13,7 @@ function center(t: Token, grid: Grid) {
  */
 export function CastLayer({ visuals, tokens, grid, scale }: { visuals: CastVisual[]; tokens: Token[]; grid: Grid; scale: number }) {
   if (visuals.length === 0) return null;
+  for (const v of visuals) if (v.preloadUrl) preloadSprite(v.preloadUrl);
   return (
     <Layer listening={false}>
       {visuals.map((v) => {

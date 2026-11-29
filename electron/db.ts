@@ -949,6 +949,15 @@ export function openDatabase(dataDir: string) {
     const next = { ...getGmSettings() };
     if (typeof patch.autoAc === 'boolean') next.autoAc = patch.autoAc;
     if (typeof patch.showDamageOnTv === 'boolean') next.showDamageOnTv = patch.showDamageOnTv;
+    if (patch.meleeSprite === null) next.meleeSprite = null;
+    else if (patch.meleeSprite && typeof patch.meleeSprite === 'object') {
+      const sp = patch.meleeSprite;
+      const n = (v: unknown, max: number) => Math.min(max, Math.max(1, Math.round(Number(v) || 1)));
+      if (typeof sp.url === 'string' && sp.url.startsWith('/uploads/')) {
+        const cols = n(sp.cols, 32), rows = n(sp.rows, 32);
+        next.meleeSprite = { url: sp.url, cols, rows, frames: Math.min(cols * rows, n(sp.frames, 1024)), fps: n(sp.fps, 60) };
+      }
+    }
     if (patch.meleeSoundId === null || typeof patch.meleeSoundId === 'string') {
       next.meleeSoundId =
         patch.meleeSoundId && db.prepare('SELECT 1 FROM sounds WHERE id = ?').get(patch.meleeSoundId) ? patch.meleeSoundId : null;
