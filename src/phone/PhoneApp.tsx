@@ -46,7 +46,7 @@ export function PhoneApp({ code }: { code: string }) {
       <Header c={c} />
       {!connected && <div className="ph-offline">Connexion perdue… reconnexion</div>}
       <main className="ph-content">
-        {tab === 'combat' && <CombatTab c={c} />}
+        {tab === 'combat' && <CombatTab c={c} send={send} />}
         {tab === 'sorts' && <SpellsTab c={c} send={send} code={code} />}
         {tab === 'competences' && <SkillsTab c={c} />}
         {tab === 'sac' && <BagTab c={c} />}
@@ -113,7 +113,7 @@ function H({ children }: { children: ReactNode }) {
   return <h2 className="ph-h">{children}</h2>;
 }
 
-function CombatTab({ c }: { c: Character }) {
+function CombatTab({ c, send }: { c: Character; send: (m: ClientMessage) => void }) {
   const d = c.derived;
   return (
     <>
@@ -148,8 +148,13 @@ function CombatTab({ c }: { c: Character }) {
           <ul className="ph-list">
             {c.attacks.map((a, i) => (
               <li key={i} className="ph-attack">
-                <div>
-                  <b>{a.name}</b> <span className="ph-pill">{a.attackBonus}</span> <span>{a.damage}</span>
+                <div className="ph-attack-row">
+                  <div>
+                    <b>{a.name}</b> <span className="ph-pill">{a.attackBonus}</span> <span>{a.damage}</span>
+                  </div>
+                  <button className="ph-cast-btn melee" onClick={() => send({ type: 'attack/start', attackId: a.id })}>
+                    Attaquer
+                  </button>
                 </div>
                 {a.notes && <small>{a.notes}</small>}
               </li>

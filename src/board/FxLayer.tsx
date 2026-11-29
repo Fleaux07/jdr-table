@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Circle, Group, Layer, Line, Text } from 'react-konva';
+import { Arc, Circle, Group, Layer, Line, Text } from 'react-konva';
 import type { FxEvent, Grid, Token } from '../shared/types';
 
 /** Durée d'un effet à l'écran (ms). */
@@ -234,6 +234,96 @@ function Rayon({ fx, from, to, grid, now, scale, showLabel }: { fx: ActiveFx; fr
   );
 }
 
+/**
+ * Coup d'épée : une lame en arc de cercle balaie la cible, dans le sens de l'attaque.
+ * Touché : tranchant brillant + éclat + étincelles. Raté : l'arc passe à côté, gris, et s'efface.
+ */
+function Epee({ fx, from, to, grid, now, scale, showLabel }: { fx: ActiveFx; from: Token; to: Token; grid: Grid; now: number; scale: number; showLabel: boolean }) {
+  const p = clamp((now - fx.startedAt) / FX_DURATION);
+  const a = center(from, grid);
+  const b = center(to, grid);
+  const hit = fx.outcome !== 'miss';
+  const dir = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI; // direction de l'attaque (degrés)
+  const sweep = easeOut(clamp(p / 0.22)); // le coup part vite
+  const fade = 1 - clamp((p - 0.3) / 0.35);
+  const R = b.r * 1.35;
+  // L'arc est perpendiculaire à l'attaque : il « tranche » la cible de part en part.
+  const startAngle = dir - 90 - 50;
+  const total = 200;
+  // Raté : décalé sur le côté, la lame passe dans le vide.
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const off = hit ? { x: 0, y: 0 } : { x: (-(b.y - a.y) / len) * b.r * 1.1, y: ((b.x - a.x) / len) * b.r * 1.1 };
+  const blade = hit ? '#ffffff' : '#9a98a6';
+  const glow = hit ? fx.color : '#55535c';
+  const impact = clamp((p - 0.12) / 0.45);
+
+  return (
+    <Group x={b.x + off.x} y={b.y + off.y} listening={false}>
+      {fade > 0 && (
+        <>
+          {/* Traînée large (lueur) */}
+          <Arc
+            innerRadius={R * 0.72}
+            outerRadius={R}
+            angle={total * sweep}
+            rotation={startAngle}
+            fill={glow}
+            opacity={0.45 * fade}
+            shadowColor={glow}
+            shadowBlur={16 / scale}
+          />
+          {/* Fil de la lame */}
+          <Arc
+            innerRadius={R * 0.9}
+            outerRadius={R}
+            angle={total * sweep}
+            rotation={startAngle}
+            fill={blade}
+            opacity={fade}
+          />
+        </>
+      )}
+      {hit && impact > 0 && impact < 1 && (
+        <>
+          <Circle radius={b.r * (0.3 + 0.9 * easeOut(impact))} fill="#ffffff" opacity={0.7 * (1 - impact)} globalCompositeOperation="lighter" />
+          {Array.from({ length: 12 }, (_, i) => {
+            const ang = ((dir + (seeded(fx.id, i) - 0.5) * 140) * Math.PI) / 180; // gerbe dans le sens du coup
+            const d = b.r * (0.3 + 1.6 * easeOut(impact)) * (0.5 + 0.5 * seeded(fx.id, i + 40));
+            return (
+              <Circle
+                key={i}
+                x={Math.cos(ang) * d}
+                y={Math.sin(ang) * d}
+                radius={Math.max(1.2 / scale, b.r * 0.06)}
+                fill="#fff6d0"
+                opacity={1 - impact}
+                shadowColor="#ffcf5a"
+                shadowBlur={8 / scale}
+              />
+            );
+          })}
+        </>
+      )}
+      {showLabel && fx.label && (
+        <Text
+          text={`${hit ? '⚔️' : '💨'} ${fx.label} : ${hit ? 'touché' : 'raté'}`}
+          x={-off.x - 200 / scale}
+          y={-off.y - b.r * 1.9 - 18 / scale}
+          width={400 / scale}
+          align="center"
+          fontSize={16 / scale}
+          fontStyle="bold"
+          fill="#fff"
+          stroke="#000"
+          strokeWidth={3 / scale}
+          fillAfterStrokeEnabled
+          opacity={Math.sin(Math.PI * p)}
+        />
+      )}
+    </Group>
+  );
+}
+
 /** Dégâts : « −7 » qui monte au-dessus de la cible et s'efface. */
 function Degats({ fx, token, grid, now, scale }: { fx: ActiveFx; token: Token; grid: Grid; now: number; scale: number }) {
   const p = clamp((now - fx.startedAt) / FX_DURATION);
@@ -292,6 +382,10 @@ export function FxLayer({
         if (!token) return null;
         if (fx.kind === 'halo') return <Halo key={fx.id} fx={fx} token={token} grid={grid} now={now} scale={scale} showLabel={showLabel} />;
         if (fx.kind === 'degats') return <Degats key={fx.id} fx={fx} token={token} grid={grid} now={now} scale={scale} />;
+        if (fx.kind === 'epee') {
+          const from = tokens.find((t) => t.id === fx.fromTokenId) ?? token;
+          return <Epee key={fx.id} fx={fx} from={from} to={token} grid={grid} now={now} scale={scale} showLabel={showLabel} />;
+        }
         if (fx.kind === 'rayon') {
           const from = tokens.find((t) => t.id === fx.fromTokenId);
           // Sans lanceur sur la carte (ex. lancé depuis une fiche) : simple halo sur la cible.

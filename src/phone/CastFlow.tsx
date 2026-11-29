@@ -41,7 +41,9 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
   return (
     <div className="ph-cast" style={{ ['--spell' as string]: cast.color }}>
       <header className="ph-cast-head">
-        <h2>✨ {cast.spellName}</h2>
+        <h2>
+          {cast.icon} {cast.spellName}
+        </h2>
         <span>
           {[ray.replace(' · ', ''), target && cast.step !== 'target' && cast.step !== 'done' ? `cible ${target}` : '']
             .filter(Boolean)
@@ -51,9 +53,14 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
 
       {cast.step === 'target' && (
         <>
-          <p className="ph-cast-hint">Choisis ta cible : regarde les lettres sur la télé (portée {cast.rangeM} m).</p>
+          <p className="ph-cast-hint">
+            Choisis ta cible : regarde les lettres sur la télé (portée {cast.rangeM.toLocaleString('fr-FR')} m
+            {cast.icon === '⚔️' ? ', au contact' : ''}).
+          </p>
           {cast.candidates.length === 0 ? (
-            <p className="ph-cast-hint">Aucune cible visible à portée.</p>
+            <p className="ph-cast-hint">
+              {cast.icon === '⚔️' ? "Personne au contact : approche-toi d'abord d'une cible." : 'Aucune cible visible à portée.'}
+            </p>
           ) : (
             <div className="ph-targets">
               {cast.candidates.map((c) => (
@@ -109,7 +116,9 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
         <>
           <p className="ph-cast-big ok">{cast.crit ? '💥 Critique !' : '✔ Touché !'}</p>
           <p className="ph-cast-hint">
-            Lance {dice.sides ? `${dice.count}d${dice.sides}` : 'tes dés de dégâts'} et touche le total{dice.type && ` (dégâts de ${dice.type})`}.
+            Lance {dice.sides ? `${dice.count}d${dice.sides}` : 'tes dés de dégâts'} et touche le total des dés
+            {dice.bonus ? ` (le ${signed(dice.bonus)} est ajouté tout seul)` : ''}
+            {dice.type && ` — dégâts ${dice.type}`}.
           </p>
           {dice.sides && dice.count * dice.sides <= 40 ? (
             <NumberGrid min={dice.count} max={dice.count * dice.sides} value={dmg} onPick={setDmg} cols={5} />
@@ -127,7 +136,11 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
             />
           )}
           <button className="ph-validate" disabled={dmg == null} onClick={() => dmg != null && send({ type: 'cast/damage', total: dmg })}>
-            {dmg == null ? 'Choisis le total' : `Valider : ${dmg} dégâts`}
+            {dmg == null
+              ? 'Choisis le total'
+              : dice.bonus
+                ? `Valider : ${dmg} ${signed(dice.bonus)} = ${Math.max(0, dmg + dice.bonus)} dégâts`
+                : `Valider : ${dmg} dégâts`}
           </button>
         </>
       )}

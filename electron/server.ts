@@ -495,12 +495,15 @@ export async function startServer(opts: ServerOptions) {
         }
       } else if (msg.type === 'qr' && client?.role === 'gm') {
         setQr(typeof msg.characterId === 'string' ? msg.characterId : null);
-      } else if (client?.role === 'sheet' && client.characterId && msg.type.startsWith('cast/')) {
+      } else if (client?.role === 'sheet' && client.characterId && (msg.type.startsWith('cast/') || msg.type === 'attack/start')) {
         // Téléphone : seulement SON personnage, et le serveur vérifie chaque valeur.
         const id = client.characterId;
         if (msg.type === 'cast/start') {
           const character = db.getCharacter(id);
           if (character && typeof msg.spellId === 'string') casts.start(character, msg.spellId);
+        } else if (msg.type === 'attack/start') {
+          const character = db.getCharacter(id);
+          if (character && typeof msg.attackId === 'string') casts.startAttack(character, msg.attackId);
         } else if (msg.type === 'cast/target' && typeof msg.letter === 'string') casts.target(id, msg.letter);
         else if (msg.type === 'cast/attack') casts.attack(id, Number(msg.d20), Number(msg.bonus) || 0);
         else if (msg.type === 'cast/damage') casts.damage(id, Number(msg.total));

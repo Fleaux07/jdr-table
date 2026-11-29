@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { gmSettingsApi } from '../net/useSync';
-import type { GmSettings } from '../shared/types';
+import { gmSettingsApi, soundsApi } from '../net/useSync';
+import type { GmSettings, Sound } from '../shared/types';
 
 /** Paramètres du MJ (⚙️), enregistrés dans la base : ils restent après un redémarrage. */
 export function SettingsModal({
@@ -13,6 +13,20 @@ export function SettingsModal({
   onClose: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [sounds, setSounds] = useState<Sound[]>([]);
+  useEffect(() => {
+    soundsApi.list().then(setSounds).catch(() => {});
+  }, []);
+  const importMelee = async (file: File) => {
+    try {
+      const snd = await soundsApi.upload(file);
+      setSounds(await soundsApi.list());
+      await set({ meleeSoundId: snd.id });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  const meleeUrl = sounds.find((x) => x.id === settings?.meleeSoundId)?.url;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -63,6 +77,41 @@ export function SettingsModal({
                   <span className="muted small">« −7 » au-dessus de la cible. Toi, tu le vois toujours.</span>
                 </span>
               </label>
+            </section>
+            <section className="setting">
+              <h3>Attaques au corps à corps (⚔️ depuis le téléphone)</h3>
+              <div className="field">
+                <span>Son du coup</span>
+                <select value={settings.meleeSoundId ?? ''} onChange={(e) => set({ meleeSoundId: e.target.value || null })}>
+                  <option value="">Aucun</option>
+                  {sounds.map((snd) => (
+                    <option key={snd.id} value={snd.id}>
+                      {snd.name || 'Son'}
+                    </option>
+                  ))}
+                </select>
+                {meleeUrl && (
+                  <button onClick={() => new Audio(meleeUrl).play().catch(() => {})} title="Écouter ici, sur le PC">
+                    ▶
+                  </button>
+                )}
+                <label className="file-btn" title="Importer un son">
+                  🎵
+                  <input
+                    type="file"
+                    accept="audio/*"
+                    hidden
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) importMelee(f);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              </div>
+              <p className="muted small">
+                Joué sur la télé quand le d20 est validé, que ça touche ou non, avec l'effet de lame. Portée : 1,50 m (au contact).
+              </p>
             </section>
             {error && <p className="error">{error}</p>}
             <p className="muted small">Ces réglages sont enregistrés dans la base de la campagne.</p>

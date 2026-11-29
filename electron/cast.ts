@@ -9,7 +9,6 @@ import type {
   FxEvent,
   GmCast,
   PhoneCast,
-  Spell,
   Token,
 } from '../src/shared/types.js';
 import type { Db } from './db.js';
@@ -21,11 +20,28 @@ const DONE_KEEP_MS = 3 * 60 * 1000; // une carte « terminé » côté MJ dispar
 
 type Candidate = CastCandidate & { tokenId: string };
 
+/** Ce qui est lancé : un sort, ou une arme de corps à corps (ligne « Attaques » de la fiche). */
+interface CastSource {
+  kind: 'spell' | 'weapon';
+  name: string;
+  icon: string;
+  rangeM: number;
+  damage: string; // « 1d10 force », « 1d4+1 perforant »
+  fx: 'halo' | 'rayon' | 'epee';
+  color: string;
+  startSoundUrl: string | null; // à l'ouverture du cercle de portée
+  impactSoundUrl: string | null; // à la validation du d20
+  rays: Record<string, number> | null;
+}
+
+/** Allonge d'une arme de corps à corps (5e) : 1,50 m, les cases adjacentes. */
+const MELEE_REACH_M = 1.5;
+
 interface Session {
   id: string;
   characterId: string;
   characterName: string;
-  spell: Spell;
+  spell: CastSource;
   color: string;
   casterTokenId: string;
   attackBonus: number;
@@ -42,18 +58,18 @@ interface Session {
   ac: number | null;
   suggestion: boolean | null;
   crit: boolean;
-  dice: { count: number; sides: number; type: string };
+  dice: { count: number; sides: number; bonus: number; type: string };
   results: CastRayResult[];
   undo: { tokenId: string; hpCurrent: number | null | undefined; hpTemp: number | undefined }[];
   phoneClosed: boolean;
   timer: NodeJS.Timeout | null;
 }
 
-/** « 1d10 force » → 1 dé à 10 faces, type « force ». */
-function parseDice(damage: string): { count: number; sides: number; type: string } {
-  const m = /(\d+)\s*d\s*(\d+)\s*(.*)/i.exec(damage);
-  if (!m) return { count: 1, sides: 0, type: damage.trim() }; // sides 0 = valeur libre
-  return { count: Number(m[1]), sides: Number(m[2]), type: m[3].trim() };
+/** « 1d10 force » → 1d10 ; « 1d4+1 perforant » → 1d4, +1 ajouté, type « perforant ». */
+function parseDice(damage: string): { count: number; sides: number; bonus: number; type: string } {
+  const m = /(\d+)\s*d\s*(\d+)\s*([+-]\s*\d+)?\s*(.*)/i.exec(damage);
+  if (!m) return { count: 1, sides: 0, bonus: 0, type: damage.trim() }; // sides 0 = valeur libre
+  return { count: Number(m[1]), sides: Number(m[2]), bonus: m[3] ? Number(m[3].replace(/\s/g, '')) : 0, type: m[4].trim() };
 }
 
 /** Nombre de rayons selon le niveau du personnage ({"1":1,"5":2} → niveau 6 = 2). */
@@ -91,6 +107,7 @@ export class CastManager {
     if (!s) return null;
     return {
       id: s.id,
+      icon: s.spell.icon,
       spellName: s.spell.name,
       color: s.color,
       step: s.step,
@@ -113,6 +130,7 @@ export class CastManager {
       const t = s.targetTokenId ? this.token(s.targetTokenId) : null;
       return {
         id: s.id,
+        icon: s.spell.icon,
         characterName: s.characterName,
         spellName: s.spell.name,
         color: s.color,
@@ -155,7 +173,9 @@ export class CastManager {
         aimTokenId: aim && (!visible || visible.has(aim)) ? aim : null,
         banner:
           s.step === 'target'
-            ? `✨ ${s.characterName} lance ${s.spell.name}${s.rays > 1 ? ` (rayon ${s.rayIndex + 1}/${s.rays})` : ''}`
+            ? s.spell.kind === 'weapon'
+              ? `⚔️ ${s.characterName} attaque avec ${s.spell.name}`
+              : `✨ ${s.characterName} lance ${s.spell.name}${s.rays > 1 ? ` (rayon ${s.rayIndex + 1}/${s.rays})` : ''}`
             : s.step === 'attack'
               ? `🎲 ${s.characterName} lance son d20 !`
               : s.step === 'validate'
@@ -211,13 +231,49 @@ export class CastManager {
 
   // ---------------------------------------------------------------- étapes (téléphone)
   start(character: Character, spellId: string) {
-    const notice = (m: string) => this.onNotice?.(character.id, m);
     const known = character.spells.find((sp) => sp.spellId === spellId);
     const spell = known && this.db.getSpell(spellId);
-    if (!spell || !known?.castable) return notice("Ce sort ne peut pas encore être lancé depuis le téléphone.");
+    if (!spell || !known?.castable) return this.onNotice?.(character.id, "Ce sort ne peut pas encore être lancé depuis le téléphone.");
+    if (!spell.rangeM) return this.onNotice?.(character.id, "La portée de ce sort n'est pas renseignée.");
+    this.begin(character, character.derived.spellAttack ?? 0, {
+      kind: 'spell',
+      name: spell.name,
+      icon: '✨',
+      rangeM: spell.rangeM,
+      damage: spell.damage,
+      fx: spell.fx === 'halo' ? 'halo' : spell.fx === 'epee' ? 'epee' : 'rayon',
+      color: spell.fxColor || '#a259ff',
+      startSoundUrl: spell.soundUrl ?? null,
+      impactSoundUrl: spell.soundImpactUrl ?? null,
+      rays: spell.rays,
+    });
+  }
+
+  /** Attaque au corps à corps avec une ligne « Attaques » de la fiche (bonus et dégâts tels qu'écrits). */
+  startAttack(character: Character, attackId: string) {
+    const atk = character.attacks.find((a) => a.id === attackId);
+    if (!atk) return this.onNotice?.(character.id, "Cette attaque n'existe plus : rouvre ta fiche.");
+    const bonus = Number(String(atk.attackBonus).replace(/\s/g, ''));
+    const soundId = this.db.getGmSettings().meleeSoundId;
+    const sound = soundId ? this.db.listSounds().find((x) => x.id === soundId) : undefined;
+    this.begin(character, Number.isFinite(bonus) ? bonus : 0, {
+      kind: 'weapon',
+      name: atk.name,
+      icon: '⚔️',
+      rangeM: MELEE_REACH_M,
+      damage: atk.damage,
+      fx: 'epee',
+      color: '#e8e8f0',
+      startSoundUrl: null,
+      impactSoundUrl: sound?.url ?? null,
+      rays: null,
+    });
+  }
+
+  private begin(character: Character, attackBonus: number, spell: CastSource) {
+    const notice = (m: string) => this.onNotice?.(character.id, m);
     const caster = this.store.scene.tokens.find((t) => t.characterId === character.id);
     if (!caster) return notice("Ton pion n'est pas sur la carte affichée : demande au MJ de le poser.");
-    if (!spell.rangeM) return notice("La portée de ce sort n'est pas renseignée.");
     // Un seul sort à la fois : l'ancien (s'il en reste un) est remplacé.
     const old = this.session(character.id);
     if (old) this.remove(old);
@@ -227,9 +283,9 @@ export class CastManager {
       characterId: character.id,
       characterName: character.name,
       spell,
-      color: spell.fxColor || '#a259ff',
+      color: spell.color,
       casterTokenId: caster.id,
-      attackBonus: character.derived.spellAttack ?? 0,
+      attackBonus,
       rays: raysForLevel(spell.rays, character.derived.level),
       rayIndex: 0,
       step: 'target',
@@ -252,8 +308,8 @@ export class CastManager {
     s.candidates = this.computeCandidates(s);
     this.sessions.set(s.id, s);
     // Son de lancement : quand le cercle de portée apparaît.
-    if (spell.soundUrl) {
-      this.onFx?.({ id: crypto.randomUUID(), kind: '', color: s.color, tokenId: caster.id, soundUrl: spell.soundUrl }, 'visual');
+    if (spell.startSoundUrl) {
+      this.onFx?.({ id: crypto.randomUUID(), kind: '', color: s.color, tokenId: caster.id, soundUrl: spell.startSoundUrl }, 'visual');
     }
     this.changed();
   }
@@ -291,12 +347,14 @@ export class CastManager {
     else this.changed();
   }
 
-  damage(characterId: string, total: number) {
+  /** `rolled` = total des dés lancés ; le modificateur (« +1 ») est ajouté ici. */
+  damage(characterId: string, rolled: number) {
     const s = this.session(characterId);
     if (!s || s.step !== 'damage') return;
     const min = s.dice.sides ? s.dice.count : 0;
     const max = s.dice.sides ? s.dice.count * s.dice.sides : 999;
-    if (!Number.isInteger(total) || total < min || total > max) return;
+    if (!Number.isInteger(rolled) || rolled < min || rolled > max) return;
+    const total = Math.max(0, rolled + s.dice.bonus);
     const t = s.targetTokenId ? this.token(s.targetTokenId) : undefined;
     if (t && t.hpMax != null) {
       // Comme le bouton « − Dégâts » : les PV temporaires absorbent d'abord.
@@ -386,13 +444,13 @@ export class CastManager {
       this.onFx?.(
         {
           id: crypto.randomUUID(),
-          kind: s.spell.fx === 'halo' ? 'halo' : 'rayon',
+          kind: s.spell.fx,
           color: s.color,
           tokenId: s.targetTokenId,
           fromTokenId: caster?.id,
           outcome: hit ? 'hit' : 'miss',
           label: s.spell.name,
-          soundUrl: firstTime ? (s.spell.soundImpactUrl ?? null) : null,
+          soundUrl: firstTime ? s.spell.impactSoundUrl : null,
         },
         'visual',
       );

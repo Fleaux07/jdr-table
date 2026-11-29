@@ -162,6 +162,7 @@ export type ClientMessage =
   | { type: 'qr'; characterId: string | null } // MJ : afficher (ou retirer) le QR d'un personnage sur la télé
   // Téléphone : lancer un sort
   | { type: 'cast/start'; spellId: string }
+  | { type: 'attack/start'; attackId: string } // attaque au corps à corps (ligne « Attaques » de la fiche)
   | { type: 'cast/target'; letter: string }
   | { type: 'cast/attack'; d20: number; bonus: number }
   | { type: 'cast/damage'; total: number }
@@ -372,10 +373,11 @@ export type SpellData = Omit<
 export type SpellMechanics = Pick<Spell, 'resolution' | 'saveAbility' | 'damage' | 'rangeM' | 'rays'>;
 
 /** Effets visuels disponibles. */
-export type FxKind = 'halo' | 'rayon';
+export type FxKind = 'halo' | 'rayon' | 'epee';
 export const FX_LABELS: Record<FxKind, string> = {
   halo: 'Halo (soin, bénédiction…)',
   rayon: 'Rayon (du lanceur vers la cible)',
+  epee: 'Coup d\'épée (vers la cible)',
 };
 
 /** Un son enregistré dans la base. */
@@ -403,8 +405,9 @@ export interface FxEvent {
 export interface GmSettings {
   autoAc: boolean; // true = l'appli compare le jet à la CA toute seule ; false = le MJ valide chaque attaque
   showDamageOnTv: boolean; // afficher « −7 » au-dessus de la cible sur la télé
+  meleeSoundId: string | null; // son des attaques au corps à corps (joué quand le d20 est validé)
 }
-export const DEFAULT_GM_SETTINGS: GmSettings = { autoAc: false, showDamageOnTv: false };
+export const DEFAULT_GM_SETTINGS: GmSettings = { autoAc: false, showDamageOnTv: false, meleeSoundId: null };
 
 /**
  * Étapes d'un sort lancé par un joueur :
@@ -436,7 +439,8 @@ export interface CastRayResult {
 /** Ce que le téléphone du joueur voit du sort en cours (jamais la CA ni les PV de la cible). */
 export interface PhoneCast {
   id: string;
-  spellName: string;
+  icon: string; // ✨ sort, ⚔️ arme
+  spellName: string; // nom du sort ou de l'arme
   color: string;
   step: CastStep;
   rays: number; // nombre de rayons / d'attaques
@@ -447,7 +451,7 @@ export interface PhoneCast {
   d20: number | null;
   total: number | null;
   crit: boolean;
-  damageDice: { count: number; sides: number; type: string }; // « 1d10 force » (doublé en cas de critique)
+  damageDice: { count: number; sides: number; bonus: number; type: string }; // « 1d4+1 perforant » (dés doublés en critique)
   results: CastRayResult[];
   rangeM: number;
 }
@@ -466,6 +470,7 @@ export interface CastVisual {
 /** Ce que le MJ voit du sort en cours (avec la CA et les PV). */
 export interface GmCast {
   id: string;
+  icon: string;
   characterName: string;
   spellName: string;
   color: string;

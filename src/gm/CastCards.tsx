@@ -28,7 +28,7 @@ export function CastCards({ casts, send, autoAc }: { casts: GmCast[]; send: (m: 
           <div key={c.id} className={`cast-card step-${c.step}`} style={{ borderColor: c.color }}>
             <header>
               <b>
-                ✨ {c.characterName} · {c.spellName}
+                {c.icon} {c.characterName} · {c.spellName}
                 {c.rays > 1 && ` · rayon ${Math.min(c.rayIndex + 1, c.rays)}/${c.rays}`}
               </b>
               <span className="muted small">{STEP_TEXT[c.step]}</span>

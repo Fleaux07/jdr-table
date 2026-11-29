@@ -490,6 +490,15 @@ body.phone { overflow: auto; background: #16151a; }
 .ph-spell-card .statblock { font-size: 0.98rem; }
 .ph-spell-card .spell-text { font-size: 0.98rem; }
 
+/* ---------- Téléphone : attaques au corps à corps ---------- */
+.ph-attack-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.ph-cast-btn.melee { background: color-mix(in srgb, #b8bcc8 30%, var(--panel-2)); border-color: #b8bcc8; flex-shrink: 0; }
+.file-btn {
+  display: inline-flex; align-items: center; cursor: pointer; padding: 5px 9px;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;
+}
+.file-btn:hover { border-color: var(--accent); }
+
 /* ---------- Téléphone : lancer un sort ---------- */
 .ph-spell { justify-content: space-between; }
 .ph-cast-btn {

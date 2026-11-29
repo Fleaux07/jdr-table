@@ -949,6 +949,10 @@ export function openDatabase(dataDir: string) {
     const next = { ...getGmSettings() };
     if (typeof patch.autoAc === 'boolean') next.autoAc = patch.autoAc;
     if (typeof patch.showDamageOnTv === 'boolean') next.showDamageOnTv = patch.showDamageOnTv;
+    if (patch.meleeSoundId === null || typeof patch.meleeSoundId === 'string') {
+      next.meleeSoundId =
+        patch.meleeSoundId && db.prepare('SELECT 1 FROM sounds WHERE id = ?').get(patch.meleeSoundId) ? patch.meleeSoundId : null;
+    }
     setSetting('gm_settings', next);
     return next;
   }

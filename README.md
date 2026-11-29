@@ -73,6 +73,9 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
 - **⚙️ Paramètres** (en haut à gauche) : vérification de la CA **automatique** ou non, dégâts affichés sur la télé ou non.
   Enregistré dans la base (`settings` → `gm_settings`).
 - Sons : fiche du sort → « Au lancement » : **Son (télé)** = au lancement, **Son d'impact** = à la validation du d20.
+- **Armes au corps à corps** : onglet Combat du téléphone → **Attaquer** à côté d'une ligne « Attaques » (Dague…).
+  Même déroulé, portée 1,50 m (au contact), bonus et dégâts lus sur la ligne (« +3 », « 1d4+1 perforant » : le +1
+  est ajouté tout seul). Effet : coup de lame vers la cible ; son réglé dans ⚙️ Paramètres (« Son du coup »).
 
 ### Effets sur les pions (outils à droite → ✨ Effets, touche E)
 - Clique sur un pion, puis sur **💀 Mort** : voile sombre + tête de mort, sur ton écran et à la télé.
