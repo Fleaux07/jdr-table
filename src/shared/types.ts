@@ -147,6 +147,7 @@ export type ServerMessage =
   | { type: 'saved'; at: string } // la carte active vient d'être écrite dans la base
   | { type: 'templates'; templates: TokenTemplate[] } // bibliothèque « Mes pions » (MJ seulement)
   | { type: 'ruler'; ruler: Ruler | null } // règle affichée en direct (non enregistrée)
+  | { type: 'version'; build: string | null } // version du code servi (null en développement)
   | { type: 'error'; message: string };
 
 export const DEFAULT_SCENE_NAME = 'Nouvelle carte';

@@ -2,6 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Action, Asset, AssetKind, ClientMessage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, TokenTemplate } from '../shared/types';
 
 /**
+ * L'appli a été mise à jour pendant que cet écran restait ouvert (ex. la télé) :
+ * on recharge la page pour prendre le nouveau code. Une seule tentative par version.
+ */
+function reloadIfOutdated(serverBuild: string | null) {
+  if (!serverBuild || serverBuild === __BUILD_ID__) return;
+  try {
+    if (sessionStorage.getItem('jdr-reloaded-for') === serverBuild) return;
+    sessionStorage.setItem('jdr-reloaded-for', serverBuild);
+  } catch {}
+  location.reload();
+}
+
+/**
  * Connexion temps réel au serveur.
  * - reçoit la scène (filtrée pour les joueurs)
  * - envoie les actions du MJ
@@ -42,6 +55,7 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
         else if (msg.type === 'info') setInfo(msg.info);
         else if (msg.type === 'templates') setTemplates(msg.templates);
         else if (msg.type === 'ruler') setRuler(msg.ruler);
+        else if (msg.type === 'version') reloadIfOutdated(msg.build);
         else if (msg.type === 'saved') setSaveState({ pending: false, at: msg.at });
         else if (msg.type === 'error') setError(msg.message);
       };

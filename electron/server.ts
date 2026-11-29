@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -153,8 +154,22 @@ export async function startServer(opts: ServerOptions) {
     });
     app.use(vite.middlewares);
   } else {
+    // index.html : toujours redemandé au serveur (les fichiers assets/, eux, changent de nom à chaque version).
+    const noCache: express.RequestHandler = (_req, res, next) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      next();
+    };
+    app.get(['/', '/index.html'], noCache);
     app.use(express.static(opts.webDir));
-    app.get('/{*splat}', (_req, res) => res.sendFile(path.join(opts.webDir, 'index.html')));
+    app.get('/{*splat}', noCache, (_req, res) => res.sendFile(path.join(opts.webDir, 'index.html')));
+  }
+
+  // Version du code servi aux écrans (écrite par vite.config.mts). Absente en développement.
+  let buildId: string | null = null;
+  if (!opts.dev) {
+    try {
+      buildId = fs.readFileSync(path.join(opts.webDir, 'build-id.txt'), 'utf8').trim();
+    } catch {}
   }
 
   // --- Synchronisation temps réel ---
@@ -247,6 +262,7 @@ export async function startServer(opts: ServerOptions) {
         sendState(ws, c);
         if (role === 'gm') send(ws, { type: 'templates', templates: db.listTemplates() });
         if (ruler.ruler) sendRuler(ws, c);
+        send(ws, { type: 'version', build: buildId });
         broadcastInfo();
       } else if (msg.type === 'screen' && client) {
         client.screen = msg.screen;
