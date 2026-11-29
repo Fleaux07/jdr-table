@@ -74,6 +74,11 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
   Enregistré dans la base (`settings` → `gm_settings`).
 - Sons : fiche du sort → « Au lancement » : **Son (télé)** = au lancement, **Son d'impact** = à la validation du d20.
 
+### Effets sur les pions (outils à droite → ✨ Effets, touche E)
+- Clique sur un pion, puis sur **💀 Mort** : voile sombre + tête de mort, sur ton écran et à la télé.
+  Re-clic pour retirer. Rien d'automatique : c'est toi qui décides (un pion à 0 PV ne change pas tout seul).
+- Enregistré avec la carte (`tokens.conditions`). La télé reçoit seulement « mort », jamais les autres états ni les PV.
+
 ### Outils (section de droite)
 - **📏 Règle** (touche **R**) : cliquer-glisser pour mesurer, comme dans Foundry VTT. La règle s'aimante au centre des cases,
   surligne les cases traversées et affiche la distance **en cases et en mètres** (1 case = 1,5 m, réglable).

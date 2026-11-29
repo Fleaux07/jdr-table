@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
-import type { Action, Grid } from '../shared/types';
+import { TOKEN_EFFECTS, type Action, type Grid, type Token } from '../shared/types';
 
-export type GmTool = 'select' | 'ruler';
+export type GmTool = 'select' | 'ruler' | 'effects';
 
 const TOOLS: { id: GmTool; icon: string; label: string; key: string }[] = [
   { id: 'select', icon: '✋', label: 'Sélection', key: 'V' },
   { id: 'ruler', icon: '📏', label: 'Règle', key: 'R' },
+  { id: 'effects', icon: '✨', label: 'Effets', key: 'E' },
 ];
 
 /** Section « Outils », à droite de l'écran MJ. */
@@ -16,6 +17,7 @@ export function Toolbox({
   dispatch,
   rulerShared,
   onRulerShared,
+  selected,
   children,
 }: {
   tool: GmTool;
@@ -24,6 +26,7 @@ export function Toolbox({
   dispatch: (a: Action) => void;
   rulerShared: boolean;
   onRulerShared: (v: boolean) => void;
+  selected: Token | null; // pion sélectionné (onglet Effets)
   children?: ReactNode; // autres sections (ex. Personnages)
 }) {
   const setGrid = (patch: Partial<Grid>) => dispatch({ type: 'grid/update', patch });
@@ -99,6 +102,50 @@ export function Toolbox({
           <p className="muted small">
             Ces réglages sont enregistrés avec la carte. Les pions cachés ou dans le brouillard ne montrent jamais leur
             déplacement à la télé.
+          </p>
+        </section>
+      )}
+      {tool === 'effects' && (
+        <section className="tool-options">
+          <h3>✨ Effets</h3>
+          {!selected ? (
+            <p className="muted small">Clique sur un pion de la carte, puis sur un effet.</p>
+          ) : (
+            <>
+              <p className="small">
+                Pion : <b>{selected.name}</b>
+              </p>
+              <div className="tool-grid">
+                {TOKEN_EFFECTS.map((fx) => {
+                  const on = !!selected.conditions?.includes(fx.key);
+                  return (
+                    <button
+                      key={fx.key}
+                      className={on ? 'tool-btn active' : 'tool-btn'}
+                      onClick={() =>
+                        dispatch({
+                          type: 'token/update',
+                          id: selected.id,
+                          patch: {
+                            conditions: on
+                              ? (selected.conditions ?? []).filter((c) => c !== fx.key)
+                              : [...(selected.conditions ?? []), fx.key],
+                          },
+                        })
+                      }
+                      title={on ? `Retirer « ${fx.label} »` : `Ajouter « ${fx.label} »`}
+                    >
+                      <span className="tool-icon">{fx.icon}</span>
+                      <span>{fx.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+          <p className="muted small">
+            Re-clic sur l'effet pour le retirer. 💀 Mort : voile sombre et tête de mort sur le pion, ici et à la télé.
+            Enregistré avec la carte.
           </p>
         </section>
       )}

@@ -53,7 +53,7 @@ function publicToken(t: Token): Token {
     row: t.row,
     imageUrl: t.imageUrl,
     hidden: false,
-    // Mort : visible de tous (voile + tête de mort), sans révéler les PV.
+    // Marqué « mort » par le MJ : visible de tous (voile + tête de mort), sans envoyer les autres états.
     ...(isDead(t) && { dead: true }),
   };
 }

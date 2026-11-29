@@ -49,13 +49,17 @@ export interface Token {
   dead?: boolean;
 }
 
+/** Effets que le MJ pose lui-même sur un pion (onglet ✨ Effets). Enregistrés dans tokens.conditions. */
+export const TOKEN_EFFECTS = [{ key: 'mort', icon: '💀', label: 'Mort' }] as const;
+export type TokenEffect = (typeof TOKEN_EFFECTS)[number]['key'];
+
 /**
- * Un monstre est mort quand ses PV tombent à 0. Un personnage joueur à 0 PV est « à terre », pas mort.
- * (La télé n'a pas les PV : elle reçoit directement `dead`.)
+ * Pion marqué « mort » par le MJ (voile sombre + tête de mort).
+ * La télé ne reçoit pas les états du pion : elle reçoit directement `dead`.
  */
 export function isDead(t: Token): boolean {
   if (t.dead != null) return t.dead;
-  return !t.characterId && t.hpMax != null && t.hpCurrent != null && t.hpCurrent <= 0;
+  return !!t.conditions?.includes('mort');
 }
 
 /**

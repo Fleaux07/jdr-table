@@ -199,6 +199,7 @@ export function GmApp() {
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (!e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'r') setTool(tool === 'ruler' ? 'select' : 'ruler');
+      if (!e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'e') setTool(tool === 'effects' ? 'select' : 'effects');
       if (!e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'v') setTool('select');
       if (e.key === 'Escape') {
         if (casting) setCasting(null);
@@ -366,6 +367,7 @@ export function GmApp() {
           dispatch={dispatch}
           rulerShared={rulerShared}
           onRulerShared={setRulerShared}
+          selected={scene.tokens.find((t) => t.id === selectedId) ?? null}
         >
           <CharactersPanel
             openId={sheetCharacterId}
