@@ -139,6 +139,21 @@ Fichier : `%APPDATA%\jdr-table\campagne.db`.
 | `fog_zones` | les zones du brouillard de chaque carte : nom, forme (points JSON), révélée ou non |
 | `settings` | les réglages, dont la scène active |
 
+**Personnages joueurs** (fiche dématérialisée) :
+
+| Table | Contenu |
+|---|---|
+| `characters` | la fiche : caractéristiques, cases cochées (sauvegardes, compétences), CA, PV, pièces, personnalité, page 2, `access_code` (futur lien téléphone) |
+| `character_classes` | classe(s) et niveau (plusieurs lignes = multiclassage), sous-classe |
+| `character_spells` / `character_spell_slots` | sorts connus (liés à `spells`) ; emplacements max et utilisés (normal ou pacte) |
+| `character_items` / `character_attacks` | équipement (quantité, équipé) ; lignes « Attaques et incantations » telles qu'écrites |
+| `character_features` | capacités et traits du personnage (liés à `features`) |
+| `classes`, `races`, `backgrounds`, `items`, `features` | catalogues partagés : saisis une fois, réutilisés par tous les personnages |
+
+Seul ce que le joueur écrit est enregistré. Modificateurs, maîtrise, sauvegardes, compétences, Perception passive,
+DD et attaque des sorts sont **calculés** (`getCharacter` dans `electron/db.ts`). Un bonus spécial (expertise,
+objet magique…) va dans `characters.bonuses`, ex. `{"initiative": 1, "skill:stealth": 2}`.
+
 Les champs écrits entre crochets ou accolades (`speed`, `skills`, `actions`…) sont du **JSON**.
 Exemple : `[{"name": "Morsure", "desc": "..."}]`.
 Les vitesses sont en **mètres**. Les modificateurs (+2 pour 14) ne sont pas stockés : ils sont calculés.

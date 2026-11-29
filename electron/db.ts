@@ -3,11 +3,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
+  abilityMod,
+  proficiencyForLevel,
+  SKILLS,
   DEFAULT_SCENE,
   DEFAULT_SCENE_NAME,
+  type Ability,
   type Asset,
   type AssetKind,
+  type Character,
+  type CharacterAttack,
+  type CharacterClass,
+  type CharacterData,
+  type CharacterFeature,
+  type CharacterItem,
+  type CharacterSpell,
+  type CharacterSpellSlot,
   type Creature,
+  type FeatureSource,
+  type SkillKey,
   type Scene,
   type SceneSummary,
   type Sound,
@@ -19,7 +33,7 @@ import {
   type Token,
 } from '../src/shared/types.js';
 import { imageSize } from './imageSize.js';
-import { SPELLS, SRD_CREATURES, SRD_NPCS } from './seed.js';
+import { PLAYER_CHARACTERS, SPELLS, SRD_CREATURES, SRD_NPCS } from './seed.js';
 
 /**
  * Migrations du schéma, dans l'ordre. On n'en modifie JAMAIS une déjà publiée :
@@ -222,6 +236,207 @@ const MIGRATIONS: string[] = [
   ALTER TABLE spells ADD COLUMN fx TEXT NOT NULL DEFAULT '';         -- effet visuel au lancement : '' (aucun), 'halo'
   ALTER TABLE spells ADD COLUMN fx_color TEXT NOT NULL DEFAULT '';   -- couleur de l'effet
   ALTER TABLE spells ADD COLUMN sound_id TEXT REFERENCES sounds(id) ON DELETE SET NULL;  -- son joué sur la télé
+  `,
+
+  /* 8 — fiches des personnages joueurs + catalogues (classes, races, historiques, objets, capacités) */ `
+  -- ---------- Catalogues : saisis une fois, partagés par tous les personnages
+  CREATE TABLE classes (
+    id             TEXT PRIMARY KEY,
+    name           TEXT NOT NULL,                   -- « Occultiste »
+    hit_die        TEXT NOT NULL DEFAULT '',        -- « d8 »
+    spell_ability  TEXT,                            -- caractéristique d'incantation ('cha'…), NULL = pas de sorts
+    save_profs     TEXT NOT NULL DEFAULT '[]',      -- JSON : sauvegardes maîtrisées ["wis","cha"]
+    description    TEXT NOT NULL DEFAULT '',
+    source         TEXT NOT NULL DEFAULT '',
+    created_at     TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at     TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX classes_name ON classes(name COLLATE NOCASE);
+
+  CREATE TABLE races (
+    id           TEXT PRIMARY KEY,
+    name         TEXT NOT NULL,                     -- « Tieffelin »
+    size         TEXT NOT NULL DEFAULT 'medium'
+                 CHECK (size IN ('tiny', 'small', 'medium', 'large', 'huge', 'gargantuan')),
+    speed_m      REAL NOT NULL DEFAULT 9,           -- vitesse en mètres
+    description  TEXT NOT NULL DEFAULT '',
+    source       TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX races_name ON races(name COLLATE NOCASE);
+
+  CREATE TABLE backgrounds (
+    id           TEXT PRIMARY KEY,
+    name         TEXT NOT NULL,                     -- historique : « Hanté »
+    description  TEXT NOT NULL DEFAULT '',
+    source       TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX backgrounds_name ON backgrounds(name COLLATE NOCASE);
+
+  CREATE TABLE items (
+    id           TEXT PRIMARY KEY,
+    name         TEXT NOT NULL,                     -- « Dague »
+    category     TEXT NOT NULL DEFAULT '',          -- arme, armure, équipement, outil…
+    weight_kg    REAL,                              -- poids unitaire (vide = non renseigné)
+    cost         TEXT NOT NULL DEFAULT '',          -- « 2 po »
+    damage       TEXT NOT NULL DEFAULT '',          -- armes : « 1d4 perforant »
+    properties   TEXT NOT NULL DEFAULT '',          -- « finesse, légère, lancer (portée 6 m/18 m) »
+    description  TEXT NOT NULL DEFAULT '',
+    source       TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX items_name ON items(name COLLATE NOCASE);
+
+  -- Capacités et traits (de classe, de race, d'historique, dons…)
+  CREATE TABLE features (
+    id           TEXT PRIMARY KEY,
+    name         TEXT NOT NULL,                     -- « Magie de pacte »
+    description  TEXT NOT NULL DEFAULT '',
+    source_type  TEXT NOT NULL DEFAULT 'autre' CHECK (source_type IN ('classe', 'race', 'historique', 'don', 'autre')),
+    source_id    TEXT,                              -- id de la classe / race / historique d'origine
+    level        INTEGER,                           -- niveau de classe où on l'obtient
+    source       TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX features_name ON features(name COLLATE NOCASE);
+
+  -- ---------- Le personnage
+  CREATE TABLE characters (
+    id               TEXT PRIMARY KEY,
+    name             TEXT NOT NULL,
+    player_name      TEXT NOT NULL DEFAULT '',
+    race_id          TEXT REFERENCES races(id) ON DELETE SET NULL,
+    background_id    TEXT REFERENCES backgrounds(id) ON DELETE SET NULL,
+    alignment        TEXT NOT NULL DEFAULT '',
+    xp               INTEGER NOT NULL DEFAULT 0,
+    -- caractéristiques (les modificateurs sont calculés)
+    str              INTEGER NOT NULL DEFAULT 10,
+    dex              INTEGER NOT NULL DEFAULT 10,
+    con              INTEGER NOT NULL DEFAULT 10,
+    int              INTEGER NOT NULL DEFAULT 10,
+    wis              INTEGER NOT NULL DEFAULT 10,
+    cha              INTEGER NOT NULL DEFAULT 10,
+    -- cases cochées de la fiche
+    save_profs       TEXT NOT NULL DEFAULT '[]',    -- JSON ["wis","cha"]
+    skill_profs      TEXT NOT NULL DEFAULT '{}',    -- JSON {"arcana":1} (1 = maîtrise, 2 = expertise)
+    bonuses          TEXT NOT NULL DEFAULT '{}',    -- JSON bonus divers {"initiative":1}
+    -- combat
+    ac               INTEGER NOT NULL DEFAULT 10,   -- telle qu'écrite (dépend de l'armure portée)
+    speed_m          REAL NOT NULL DEFAULT 9,
+    hp_max           INTEGER NOT NULL DEFAULT 1,
+    hp_current       INTEGER,                       -- vide = PV au maximum
+    hp_temp          INTEGER NOT NULL DEFAULT 0,
+    hit_dice_used    INTEGER NOT NULL DEFAULT 0,
+    death_successes  INTEGER NOT NULL DEFAULT 0 CHECK (death_successes BETWEEN 0 AND 3),
+    death_failures   INTEGER NOT NULL DEFAULT 0 CHECK (death_failures BETWEEN 0 AND 3),
+    inspiration      INTEGER NOT NULL DEFAULT 0,    -- 0/1
+    -- maîtrises et langues
+    prof_weapons     TEXT NOT NULL DEFAULT '',
+    prof_armor       TEXT NOT NULL DEFAULT '',
+    prof_tools       TEXT NOT NULL DEFAULT '',
+    languages        TEXT NOT NULL DEFAULT '',
+    -- pièces : cuivre, argent, électrum, or, platine
+    cp               INTEGER NOT NULL DEFAULT 0,
+    sp               INTEGER NOT NULL DEFAULT 0,
+    ep               INTEGER NOT NULL DEFAULT 0,
+    gp               INTEGER NOT NULL DEFAULT 0,
+    pp               INTEGER NOT NULL DEFAULT 0,
+    -- personnalité
+    personality      TEXT NOT NULL DEFAULT '',
+    ideals           TEXT NOT NULL DEFAULT '',
+    bonds            TEXT NOT NULL DEFAULT '',
+    flaws            TEXT NOT NULL DEFAULT '',
+    -- page 2
+    age              TEXT NOT NULL DEFAULT '',
+    height           TEXT NOT NULL DEFAULT '',
+    weight           TEXT NOT NULL DEFAULT '',
+    eyes             TEXT NOT NULL DEFAULT '',
+    skin             TEXT NOT NULL DEFAULT '',
+    hair             TEXT NOT NULL DEFAULT '',
+    appearance       TEXT NOT NULL DEFAULT '',
+    backstory        TEXT NOT NULL DEFAULT '',
+    allies           TEXT NOT NULL DEFAULT '',
+    extra_features   TEXT NOT NULL DEFAULT '',
+    treasure         TEXT NOT NULL DEFAULT '',
+    -- divers
+    access_code      TEXT NOT NULL UNIQUE,          -- code secret du lien / QR code du joueur (téléphone)
+    token_asset_id   TEXT REFERENCES assets(id) ON DELETE SET NULL,
+    notes            TEXT NOT NULL DEFAULT '',
+    created_at       TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at       TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE character_classes (
+    character_id  TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    class_id      TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+    subclass      TEXT NOT NULL DEFAULT '',         -- « Fiélon »
+    level         INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 20),
+    sort_order    INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (character_id, class_id)
+  );
+
+  CREATE TABLE character_spells (
+    character_id  TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    spell_id      TEXT NOT NULL REFERENCES spells(id) ON DELETE CASCADE,
+    prepared      INTEGER NOT NULL DEFAULT 0,       -- 0/1 (case cochée sur la fiche)
+    sort_order    INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (character_id, spell_id)
+  );
+
+  CREATE TABLE character_spell_slots (
+    character_id  TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    level         INTEGER NOT NULL CHECK (level BETWEEN 1 AND 9),
+    kind          TEXT NOT NULL DEFAULT 'normal' CHECK (kind IN ('normal', 'pacte')),
+    max           INTEGER NOT NULL,
+    used          INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (character_id, level, kind)
+  );
+
+  CREATE TABLE character_items (
+    id            TEXT PRIMARY KEY,
+    character_id  TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    item_id       TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    quantity      INTEGER NOT NULL DEFAULT 1,
+    equipped      INTEGER NOT NULL DEFAULT 0,       -- 0/1
+    notes         TEXT NOT NULL DEFAULT '',
+    sort_order    INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX character_items_character ON character_items(character_id);
+
+  -- Lignes « Attaques et incantations », telles qu'écrites sur la fiche
+  CREATE TABLE character_attacks (
+    id            TEXT PRIMARY KEY,
+    character_id  TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    name          TEXT NOT NULL,
+    attack_bonus  TEXT NOT NULL DEFAULT '',         -- « +3 »
+    damage        TEXT NOT NULL DEFAULT '',         -- « 1d4+1 perforant »
+    notes         TEXT NOT NULL DEFAULT '',
+    item_id       TEXT REFERENCES items(id) ON DELETE SET NULL,
+    sort_order    INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX character_attacks_character ON character_attacks(character_id);
+
+  CREATE TABLE character_features (
+    character_id  TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    feature_id    TEXT NOT NULL REFERENCES features(id) ON DELETE CASCADE,
+    sort_order    INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (character_id, feature_id)
+  );
+
+  -- Un pion de « Mes pions » peut être relié à un personnage joueur
+  ALTER TABLE token_templates ADD COLUMN character_id TEXT REFERENCES characters(id) ON DELETE SET NULL;
+
+  -- ---------- Sorts : ce qu'il faut pour les lancer avec un jet de dé
+  ALTER TABLE spells ADD COLUMN resolution TEXT NOT NULL DEFAULT ''
+    CHECK (resolution IN ('', 'attaque_distance', 'attaque_cac', 'sauvegarde', 'automatique'));
+  ALTER TABLE spells ADD COLUMN save_ability TEXT NOT NULL DEFAULT '';   -- 'dex', 'wis'… (jet de sauvegarde)
+  ALTER TABLE spells ADD COLUMN damage TEXT NOT NULL DEFAULT '';         -- « 1d10 force »
+  ALTER TABLE spells ADD COLUMN range_m REAL;                            -- portée en mètres
   `,
 ];
 
@@ -529,6 +744,7 @@ export function openDatabase(dataDir: string) {
       imageUrl: r.image_file ? urlOf(String(r.image_file)) : undefined,
       usage: Number(r.usage ?? 0),
       creatureId: (r.creature_id as string | null) ?? null,
+      characterId: (r.character_id as string | null) ?? null,
     };
   }
 
@@ -659,6 +875,10 @@ export function openDatabase(dataDir: string) {
       soundId: (r.sound_id as string | null) ?? null,
       soundUrl: r.sound_file ? `/uploads/sounds/${String(r.sound_file)}` : null,
       soundName: r.sound_name ? String(r.sound_name) : undefined,
+      resolution: (String(r.resolution ?? '') as Spell['resolution']) || '',
+      saveAbility: (String(r.save_ability ?? '') as Spell['saveAbility']) || '',
+      damage: String(r.damage ?? ''),
+      rangeM: r.range_m == null ? null : Number(r.range_m),
     };
   }
 
@@ -878,6 +1098,303 @@ export function openDatabase(dataDir: string) {
     db.prepare('DELETE FROM creatures WHERE id = ?').run(id);
   }
 
+  // ------------------------------------------------------------ personnages joueurs
+  /** Retrouve une ligne d'un catalogue par son nom (majuscules ignorées), ou la crée avec `extra`. */
+  function findOrCreate(table: 'classes' | 'races' | 'backgrounds' | 'items' | 'features', name: string, extra: Row = {}): string {
+    const found = db.prepare(`SELECT id FROM ${table} WHERE name = ? COLLATE NOCASE`).get(name.trim()) as Row | undefined;
+    if (found) return String(found.id);
+    const id = newId();
+    const cols = ['id', 'name', ...Object.keys(extra)];
+    db.prepare(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(
+      id, name.trim(), ...(Object.values(extra) as (string | number | null)[]),
+    );
+    return id;
+  }
+
+  const ABILITY_KEYS: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+
+  function getCharacter(id: string): Character | null {
+    const r = db
+      .prepare(
+        `SELECT ch.*, ra.name AS race_name, bg.name AS background_name FROM characters ch
+         LEFT JOIN races ra ON ra.id = ch.race_id LEFT JOIN backgrounds bg ON bg.id = ch.background_id
+         WHERE ch.id = ?`,
+      )
+      .get(id) as Row | undefined;
+    if (!r) return null;
+
+    const classes = (
+      db
+        .prepare(
+          `SELECT cc.*, c.name, c.hit_die, c.spell_ability FROM character_classes cc
+           JOIN classes c ON c.id = cc.class_id WHERE cc.character_id = ? ORDER BY cc.sort_order`,
+        )
+        .all(id) as Row[]
+    ).map(
+      (c): CharacterClass => ({
+        classId: String(c.class_id),
+        name: String(c.name),
+        subclass: String(c.subclass),
+        level: Number(c.level),
+        hitDie: String(c.hit_die),
+        spellAbility: (c.spell_ability as Ability | null) ?? null,
+      }),
+    );
+    const spells = (
+      db
+        .prepare(
+          `SELECT s.id, s.name, s.level, cs.prepared, s.description != '' AS has_details FROM character_spells cs
+           JOIN spells s ON s.id = cs.spell_id WHERE cs.character_id = ? ORDER BY s.level, cs.sort_order`,
+        )
+        .all(id) as Row[]
+    ).map(
+      (s): CharacterSpell => ({
+        spellId: String(s.id),
+        name: String(s.name),
+        level: Number(s.level),
+        prepared: Number(s.prepared) === 1,
+        hasDetails: Number(s.has_details) === 1,
+      }),
+    );
+    const spellSlots = (
+      db.prepare('SELECT * FROM character_spell_slots WHERE character_id = ? ORDER BY level, kind').all(id) as Row[]
+    ).map((s): CharacterSpellSlot => ({ level: Number(s.level), kind: s.kind as 'normal' | 'pacte', max: Number(s.max), used: Number(s.used) }));
+    const items = (
+      db
+        .prepare(
+          `SELECT ci.*, i.name, i.weight_kg FROM character_items ci JOIN items i ON i.id = ci.item_id
+           WHERE ci.character_id = ? ORDER BY ci.sort_order`,
+        )
+        .all(id) as Row[]
+    ).map(
+      (i): CharacterItem => ({
+        id: String(i.id),
+        itemId: String(i.item_id),
+        name: String(i.name),
+        quantity: Number(i.quantity),
+        equipped: Number(i.equipped) === 1,
+        weightKg: i.weight_kg == null ? null : Number(i.weight_kg),
+        notes: String(i.notes),
+      }),
+    );
+    const attacks = (
+      db.prepare('SELECT * FROM character_attacks WHERE character_id = ? ORDER BY sort_order').all(id) as Row[]
+    ).map(
+      (a): CharacterAttack => ({
+        id: String(a.id),
+        name: String(a.name),
+        attackBonus: String(a.attack_bonus),
+        damage: String(a.damage),
+        notes: String(a.notes),
+        itemId: (a.item_id as string | null) ?? null,
+      }),
+    );
+    const features = (
+      db
+        .prepare(
+          `SELECT f.*, COALESCE(c.name, ra.name, bg.name, '') AS source_name FROM character_features cf
+           JOIN features f ON f.id = cf.feature_id
+           LEFT JOIN classes c ON f.source_type = 'classe' AND c.id = f.source_id
+           LEFT JOIN races ra ON f.source_type = 'race' AND ra.id = f.source_id
+           LEFT JOIN backgrounds bg ON f.source_type = 'historique' AND bg.id = f.source_id
+           WHERE cf.character_id = ? ORDER BY cf.sort_order`,
+        )
+        .all(id) as Row[]
+    ).map(
+      (f): CharacterFeature => ({
+        featureId: String(f.id),
+        name: String(f.name),
+        description: String(f.description),
+        sourceType: f.source_type as FeatureSource,
+        sourceName: String(f.source_name),
+      }),
+    );
+
+    const abilities = Object.fromEntries(ABILITY_KEYS.map((k) => [k, Number(r[k])])) as Record<Ability, number>;
+    const saveProfs = parse<Ability[]>(r.save_profs, []);
+    const skillProfs = parse<Character['skillProfs']>(r.skill_profs, {});
+    const bonuses = parse<Record<string, number>>(r.bonuses, {});
+
+    // ---- Ce que la fiche calcule
+    const level = classes.reduce((n, c) => n + c.level, 0) || 1;
+    const pb = proficiencyForLevel(level);
+    const mods = Object.fromEntries(ABILITY_KEYS.map((k) => [k, abilityMod(abilities[k])])) as Record<Ability, number>;
+    const saves = Object.fromEntries(
+      ABILITY_KEYS.map((k) => [k, mods[k] + (saveProfs.includes(k) ? pb : 0) + (bonuses[`save:${k}`] ?? 0)]),
+    ) as Record<Ability, number>;
+    const skills = Object.fromEntries(
+      (Object.keys(SKILLS) as SkillKey[]).map((k) => [
+        k,
+        mods[SKILLS[k].ability] + pb * (skillProfs[k] ?? 0) + (bonuses[`skill:${k}`] ?? 0),
+      ]),
+    ) as Record<SkillKey, number>;
+    const spellAbility = classes.find((c) => c.spellAbility)?.spellAbility ?? null;
+    // Dés de vie : « 1d8 », ou « 3d10 + 2d8 » en multiclasse
+    const dice = new Map<string, number>();
+    for (const c of classes) if (c.hitDie) dice.set(c.hitDie, (dice.get(c.hitDie) ?? 0) + c.level);
+    const hitDice = [...dice].map(([die, n]) => `${n}${die}`).join(' + ');
+
+    return {
+      id: String(r.id),
+      name: String(r.name),
+      playerName: String(r.player_name),
+      raceId: (r.race_id as string | null) ?? null,
+      raceName: String(r.race_name ?? ''),
+      backgroundId: (r.background_id as string | null) ?? null,
+      backgroundName: String(r.background_name ?? ''),
+      alignment: String(r.alignment),
+      xp: Number(r.xp),
+      abilities,
+      saveProfs,
+      skillProfs,
+      bonuses,
+      ac: Number(r.ac),
+      speedM: Number(r.speed_m),
+      hpMax: Number(r.hp_max),
+      hpCurrent: r.hp_current == null ? null : Number(r.hp_current),
+      hpTemp: Number(r.hp_temp),
+      hitDiceUsed: Number(r.hit_dice_used),
+      deathSuccesses: Number(r.death_successes),
+      deathFailures: Number(r.death_failures),
+      inspiration: Number(r.inspiration) === 1,
+      profWeapons: String(r.prof_weapons),
+      profArmor: String(r.prof_armor),
+      profTools: String(r.prof_tools),
+      languages: String(r.languages),
+      coins: { cp: Number(r.cp), sp: Number(r.sp), ep: Number(r.ep), gp: Number(r.gp), pp: Number(r.pp) },
+      personality: String(r.personality),
+      ideals: String(r.ideals),
+      bonds: String(r.bonds),
+      flaws: String(r.flaws),
+      age: String(r.age),
+      height: String(r.height),
+      weight: String(r.weight),
+      eyes: String(r.eyes),
+      skin: String(r.skin),
+      hair: String(r.hair),
+      appearance: String(r.appearance),
+      backstory: String(r.backstory),
+      allies: String(r.allies),
+      extraFeatures: String(r.extra_features),
+      treasure: String(r.treasure),
+      notes: String(r.notes),
+      tokenAssetId: (r.token_asset_id as string | null) ?? null,
+      classes,
+      spells,
+      spellSlots,
+      items,
+      attacks,
+      features,
+      derived: {
+        level,
+        proficiencyBonus: pb,
+        mods,
+        saves,
+        skills,
+        passivePerception: 10 + skills.perception,
+        initiative: mods.dex + (bonuses.initiative ?? 0),
+        hitDice,
+        spellAbility,
+        spellSaveDc: spellAbility ? 8 + pb + mods[spellAbility] : null,
+        spellAttack: spellAbility ? pb + mods[spellAbility] : null,
+      },
+    };
+  }
+
+  function listCharacters(): { id: string; name: string; summary: string }[] {
+    return (db.prepare('SELECT id FROM characters ORDER BY name COLLATE NOCASE').all() as Row[]).map((r) => {
+      const c = getCharacter(String(r.id))!;
+      const cls = c.classes.map((k) => `${k.name}${k.subclass ? ` (${k.subclass})` : ''} ${k.level}`).join(' / ');
+      return { id: c.id, name: c.name, summary: [cls, c.raceName].filter(Boolean).join(' · ') };
+    });
+  }
+
+  /** Crée un personnage et tout ce qui va avec (à appeler dans une transaction). Catalogues : retrouvés par nom, sinon créés. */
+  function createCharacter(c: CharacterData): string {
+    const id = newId();
+    const raceId = c.race ? findOrCreate('races', c.race.name, { size: c.race.size, speed_m: c.race.speedM }) : null;
+    const backgroundId = c.background ? findOrCreate('backgrounds', c.background.name) : null;
+    const a = c.abilities;
+    db.prepare(
+      `INSERT INTO characters (id, name, player_name, race_id, background_id, alignment, xp, str, dex, con, int, wis, cha,
+         save_profs, skill_profs, ac, speed_m, hp_max, prof_weapons, prof_armor, prof_tools, languages,
+         cp, sp, ep, gp, pp, personality, ideals, bonds, flaws, age, height, weight, eyes, skin, hair,
+         appearance, backstory, notes, access_code)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id, c.name, c.playerName, raceId, backgroundId, c.alignment, c.xp, a.str, a.dex, a.con, a.int, a.wis, a.cha,
+      json(c.saveProfs), json(c.skillProfs), c.ac, c.speedM, c.hpMax, c.profWeapons, c.profArmor, c.profTools, c.languages,
+      c.coins.cp, c.coins.sp, c.coins.ep, c.coins.gp, c.coins.pp, c.personality, c.ideals, c.bonds, c.flaws,
+      c.age, c.height, c.weight, c.eyes, c.skin, c.hair, c.appearance, c.backstory, c.notes,
+      crypto.randomBytes(9).toString('base64url'),
+    );
+
+    const classIds = new Map<string, string>();
+    c.classes.forEach((k, i) => {
+      const classId = findOrCreate('classes', k.name, {
+        hit_die: k.hitDie, spell_ability: k.spellAbility, save_profs: json(k.saveProfs),
+      });
+      classIds.set(k.name.toLowerCase(), classId);
+      db.prepare('INSERT INTO character_classes (character_id, class_id, subclass, level, sort_order) VALUES (?, ?, ?, ?, ?)').run(
+        id, classId, k.subclass, k.level, i,
+      );
+    });
+    c.spells.forEach((s, i) =>
+      db.prepare('INSERT OR IGNORE INTO character_spells (character_id, spell_id, sort_order) VALUES (?, ?, ?)').run(
+        id, findOrCreateSpell(s.name, '', s.level), i,
+      ),
+    );
+    for (const s of c.spellSlots) {
+      db.prepare('INSERT INTO character_spell_slots (character_id, level, kind, max) VALUES (?, ?, ?, ?)').run(id, s.level, s.kind, s.max);
+    }
+    c.items.forEach((it, i) => {
+      const extra: Row = {};
+      if (it.category) extra.category = it.category;
+      if (it.properties) extra.properties = it.properties;
+      db.prepare('INSERT INTO character_items (id, character_id, item_id, quantity, sort_order) VALUES (?, ?, ?, ?, ?)').run(
+        newId(), id, findOrCreate('items', it.name, extra), it.quantity, i,
+      );
+    });
+    c.attacks.forEach((at, i) =>
+      db.prepare(
+        'INSERT INTO character_attacks (id, character_id, name, attack_bonus, damage, notes, item_id, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      ).run(newId(), id, at.name, at.attackBonus, at.damage, at.notes, at.item ? findOrCreate('items', at.item) : null, i),
+    );
+    c.features.forEach((f, i) => {
+      const sourceId =
+        f.sourceType === 'classe' ? (classIds.get(f.source.toLowerCase()) ?? findOrCreate('classes', f.source))
+        : f.sourceType === 'race' ? findOrCreate('races', f.source)
+        : f.sourceType === 'historique' ? findOrCreate('backgrounds', f.source)
+        : null;
+      const featureId = findOrCreate('features', f.name, { source_type: f.sourceType, source_id: sourceId, level: f.level ?? null });
+      db.prepare('INSERT OR IGNORE INTO character_features (character_id, feature_id, sort_order) VALUES (?, ?, ?)').run(id, featureId, i);
+    });
+    return id;
+  }
+
+  /** Une seule fois par personnage : importe les fiches de PLAYER_CHARACTERS (ex. Nalna). */
+  function seedCharacters() {
+    for (const c of PLAYER_CHARACTERS) {
+      if (!c.key || getSetting(c.key, false)) continue;
+      tx(() => {
+        createCharacter(c);
+        setSetting(c.key!, true);
+      });
+    }
+  }
+
+  /** Image (portrait) d'un personnage. */
+  function setCharacterPortrait(characterId: string, imageUrl: string) {
+    db.prepare(`UPDATE characters SET token_asset_id = ?, updated_at = datetime('now') WHERE id = ?`).run(
+      assetIdForUrl(imageUrl, 'token'), characterId,
+    );
+  }
+
+  /** Relie un pion de « Mes pions » à un personnage joueur. */
+  function linkTemplateToCharacter(templateId: string, characterId: string | null) {
+    db.prepare(`UPDATE token_templates SET character_id = ?, updated_at = datetime('now') WHERE id = ?`).run(characterId, templateId);
+  }
+
   // ------------------------------------------------------------ premier lancement
   /** Reprend les données d'avant la base (scene.json + images) et ajoute les exemples SRD. */
   function firstRunImport() {
@@ -937,6 +1454,7 @@ export function openDatabase(dataDir: string) {
   linkExistingTokens();
   seedNpcs();
   seedSpells();
+  seedCharacters();
   if (!getSetting('profiles_linked_v4', false)) {
     linkProfilesByName(); // une seule fois : relie ton pion « Acolyte » à sa fiche
     setSetting('profiles_linked_v4', true);
@@ -963,6 +1481,10 @@ export function openDatabase(dataDir: string) {
     getCreature,
     saveCreature,
     deleteCreature,
+    listCharacters,
+    getCharacter,
+    setCharacterPortrait,
+    linkTemplateToCharacter,
     getSpell,
     saveSpellByName,
     setSpellFx,

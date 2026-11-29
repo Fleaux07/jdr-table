@@ -130,6 +130,14 @@ export async function startServer(opts: ServerOptions) {
     else res.status(404).send('Fiche introuvable');
   });
 
+  // Fiches des personnages joueurs (MJ seulement pour l'instant)
+  app.get('/api/characters', gmOnly, (_req, res) => res.json(db.listCharacters()));
+  app.get('/api/characters/:id', gmOnly, (req, res) => {
+    const c = db.getCharacter(String(req.params.id));
+    if (!c) return res.status(404).send('Personnage introuvable');
+    res.json(c);
+  });
+
   app.get('/api/spells/:id', gmOnly, (req, res) => {
     const sp = db.getSpell(String(req.params.id));
     if (sp) res.json(sp);

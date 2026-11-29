@@ -59,6 +59,7 @@ export interface TokenTemplate {
   imageUrl?: string;
   usage: number; // nombre de pions posés (toutes cartes confondues)
   creatureId: string | null; // fiche (bestiaire) liée : les pions posés en reçoivent les PV
+  characterId?: string | null; // personnage joueur lié
 }
 
 /** Les champs d'un pion qui viennent de la bibliothèque. */
@@ -302,10 +303,21 @@ export interface Spell {
   soundId: string | null; // son joué sur la télé
   soundUrl?: string | null;
   soundName?: string;
+  // Pour lancer le sort avec son jet de dé (vides tant que le sort n'est pas renseigné) :
+  resolution: SpellResolution;
+  saveAbility: Ability | ''; // caractéristique du jet de sauvegarde
+  damage: string; // « 1d10 force »
+  rangeM: number | null; // portée en mètres (pour proposer les cibles à portée)
 }
 
+/** Comment se résout un sort : jet d'attaque, jet de sauvegarde de la cible, ou automatiquement. */
+export type SpellResolution = '' | 'attaque_distance' | 'attaque_cac' | 'sauvegarde' | 'automatique';
+
 /** Le contenu d'un sort tel qu'on le saisit (sans l'effet ni le son, réglés dans l'appli). */
-export type SpellData = Omit<Spell, 'id' | 'fx' | 'fxColor' | 'soundId' | 'soundUrl' | 'soundName'>;
+export type SpellData = Omit<
+  Spell,
+  'id' | 'fx' | 'fxColor' | 'soundId' | 'soundUrl' | 'soundName' | 'resolution' | 'saveAbility' | 'damage' | 'rangeM'
+>;
 
 /** Effets visuels disponibles. */
 export type FxKind = 'halo';
@@ -331,6 +343,205 @@ export interface FxEvent {
 /** Modificateur de caractéristique : 14 → +2, 8 → -1. */
 export function abilityMod(score: number): number {
   return Math.floor((score - 10) / 2);
+}
+
+/** Bonus de maîtrise selon le niveau total du personnage (niv. 1-4 : +2, 5-8 : +3…). */
+export function proficiencyForLevel(level: number): number {
+  return 2 + Math.floor((Math.max(1, level) - 1) / 4);
+}
+
+// ------------------------------------------------------------------ Personnages joueurs
+
+/** Les 18 compétences 5e : clé enregistrée en base → nom sur la fiche + caractéristique. */
+export const SKILLS = {
+  acrobatics: { label: 'Acrobaties', ability: 'dex' },
+  arcana: { label: 'Arcanes', ability: 'int' },
+  athletics: { label: 'Athlétisme', ability: 'str' },
+  stealth: { label: 'Discrétion', ability: 'dex' },
+  animalHandling: { label: 'Dressage', ability: 'wis' },
+  sleightOfHand: { label: 'Escamotage', ability: 'dex' },
+  history: { label: 'Histoire', ability: 'int' },
+  intimidation: { label: 'Intimidation', ability: 'cha' },
+  insight: { label: 'Intuition', ability: 'wis' },
+  investigation: { label: 'Investigation', ability: 'int' },
+  medicine: { label: 'Médecine', ability: 'wis' },
+  nature: { label: 'Nature', ability: 'int' },
+  perception: { label: 'Perception', ability: 'wis' },
+  persuasion: { label: 'Persuasion', ability: 'cha' },
+  religion: { label: 'Religion', ability: 'int' },
+  performance: { label: 'Représentation', ability: 'cha' },
+  survival: { label: 'Survie', ability: 'wis' },
+  deception: { label: 'Tromperie', ability: 'cha' },
+} as const satisfies Record<string, { label: string; ability: Ability }>;
+export type SkillKey = keyof typeof SKILLS;
+
+export const ALIGNMENTS = [
+  'Loyal bon', 'Neutre bon', 'Chaotique bon',
+  'Loyal neutre', 'Neutre', 'Chaotique neutre',
+  'Loyal mauvais', 'Neutre mauvais', 'Chaotique mauvais',
+] as const;
+
+export type FeatureSource = 'classe' | 'race' | 'historique' | 'don' | 'autre';
+
+/** Une classe jouée par le personnage (plusieurs en cas de multiclassage). */
+export interface CharacterClass {
+  classId: string;
+  name: string; // « Occultiste »
+  subclass: string; // « Fiélon »
+  level: number;
+  hitDie: string; // « d8 »
+  spellAbility: Ability | null; // caractéristique d'incantation (null = pas de sorts)
+}
+
+export interface CharacterSpell {
+  spellId: string;
+  name: string;
+  level: number; // 0 = sort mineur
+  prepared: boolean;
+  hasDetails: boolean; // fiche du sort remplie
+}
+
+export interface CharacterSpellSlot {
+  level: number;
+  kind: 'normal' | 'pacte'; // emplacements de magie de pacte (occultiste) à part
+  max: number;
+  used: number;
+}
+
+export interface CharacterItem {
+  id: string;
+  itemId: string;
+  name: string;
+  quantity: number;
+  equipped: boolean;
+  weightKg: number | null; // poids unitaire, s'il est renseigné dans le catalogue
+  notes: string;
+}
+
+export interface CharacterAttack {
+  id: string;
+  name: string;
+  attackBonus: string; // « +3 », tel qu'écrit sur la fiche
+  damage: string; // « 1d4+1 perforant »
+  notes: string; // « finesse, légère, lancer (portée 6 m/18 m) »
+  itemId: string | null;
+}
+
+export interface CharacterFeature {
+  featureId: string;
+  name: string;
+  description: string;
+  sourceType: FeatureSource;
+  sourceName: string; // « Occultiste », « Tieffelin », « Hanté »
+}
+
+/** Fiche d'un personnage joueur : ce que le joueur écrit (enregistré) + ce que la fiche calcule. */
+export interface Character {
+  id: string;
+  name: string;
+  playerName: string;
+  raceId: string | null;
+  raceName: string;
+  backgroundId: string | null;
+  backgroundName: string;
+  alignment: string;
+  xp: number;
+  abilities: Record<Ability, number>;
+  saveProfs: Ability[]; // sauvegardes maîtrisées
+  skillProfs: Partial<Record<SkillKey, 1 | 2>>; // 1 = maîtrise, 2 = expertise
+  bonuses: Record<string, number>; // bonus divers : { "initiative": 1, "save:wis": 1, "skill:stealth": 2 }
+  ac: number;
+  speedM: number;
+  hpMax: number;
+  hpCurrent: number | null; // null = PV au maximum
+  hpTemp: number;
+  hitDiceUsed: number;
+  deathSuccesses: number;
+  deathFailures: number;
+  inspiration: boolean;
+  profWeapons: string;
+  profArmor: string;
+  profTools: string;
+  languages: string;
+  coins: { cp: number; sp: number; ep: number; gp: number; pp: number };
+  personality: string;
+  ideals: string;
+  bonds: string;
+  flaws: string;
+  age: string;
+  height: string;
+  weight: string;
+  eyes: string;
+  skin: string;
+  hair: string;
+  appearance: string;
+  backstory: string;
+  allies: string;
+  extraFeatures: string;
+  treasure: string;
+  notes: string;
+  tokenAssetId: string | null;
+  classes: CharacterClass[];
+  spells: CharacterSpell[];
+  spellSlots: CharacterSpellSlot[];
+  items: CharacterItem[];
+  attacks: CharacterAttack[];
+  features: CharacterFeature[];
+  /** Valeurs calculées (jamais enregistrées). */
+  derived: {
+    level: number;
+    proficiencyBonus: number;
+    mods: Record<Ability, number>;
+    saves: Record<Ability, number>;
+    skills: Record<SkillKey, number>;
+    passivePerception: number;
+    initiative: number;
+    hitDice: string; // « 1d8 »
+    spellAbility: Ability | null;
+    spellSaveDc: number | null;
+    spellAttack: number | null;
+  };
+}
+
+/** Le personnage tel qu'on le saisit (sans les valeurs calculées ni les noms joints). */
+export interface CharacterData {
+  key?: string;
+  name: string;
+  playerName: string;
+  race: { name: string; size: CreatureSize; speedM: number } | null;
+  background: { name: string } | null;
+  alignment: string;
+  xp: number;
+  abilities: Record<Ability, number>;
+  saveProfs: Ability[];
+  skillProfs: Partial<Record<SkillKey, 1 | 2>>;
+  ac: number;
+  speedM: number;
+  hpMax: number;
+  profWeapons: string;
+  profArmor: string;
+  profTools: string;
+  languages: string;
+  coins: { cp: number; sp: number; ep: number; gp: number; pp: number };
+  personality: string;
+  ideals: string;
+  bonds: string;
+  flaws: string;
+  age: string;
+  height: string;
+  weight: string;
+  eyes: string;
+  skin: string;
+  hair: string;
+  appearance: string;
+  backstory: string;
+  notes: string;
+  classes: { name: string; subclass: string; level: number; hitDie: string; spellAbility: Ability | null; saveProfs: Ability[] }[];
+  spells: { name: string; level: number }[];
+  spellSlots: { level: number; kind: 'normal' | 'pacte'; max: number }[];
+  items: { name: string; quantity: number; category?: string; properties?: string }[];
+  attacks: { name: string; attackBonus: string; damage: string; notes: string; item?: string }[];
+  features: { name: string; sourceType: FeatureSource; source: string; level?: number }[];
 }
 
 export type AssetKind = 'map' | 'token' | 'handout';

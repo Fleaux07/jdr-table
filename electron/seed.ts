@@ -1,4 +1,4 @@
-import type { Creature, SpellData } from '../src/shared/types.js';
+import type { CharacterData, Creature, SpellData } from '../src/shared/types.js';
 
 /**
  * Exemples ajoutés à la création de la base.
@@ -212,5 +212,92 @@ export const SPELLS: { key: string; spell: SpellData }[] = [
         "Lorsque vous lancez ce sort en utilisant un emplacement de sort de niveau 2 ou supérieur, la quantité de points de vie récupérés est augmentée de 1d8 pour chaque niveau d'emplacement au-delà du niveau 1.",
       source: '',
     },
+  },
+];
+
+/**
+ * Personnages joueurs, recopiés depuis leur fiche papier (seulement ce qui y est écrit).
+ * Chacun n'est importé qu'une fois (clé dans settings).
+ */
+export const PLAYER_CHARACTERS: CharacterData[] = [
+  {
+    key: 'pc:nalna',
+    name: 'Nalna',
+    playerName: '',
+    race: { name: 'Tieffelin', size: 'medium', speedM: 9 },
+    background: { name: 'Hanté' },
+    alignment: 'Loyal neutre',
+    xp: 0,
+    abilities: { str: 12, dex: 12, con: 14, int: 14, wis: 11, cha: 14 },
+    saveProfs: ['wis', 'cha'],
+    skillProfs: { arcana: 1, intimidation: 1, investigation: 1, survival: 1 },
+    ac: 12,
+    speedM: 9,
+    hpMax: 10,
+    profWeapons: 'armes courantes',
+    profArmor: 'armures légères',
+    profTools: '',
+    languages: 'commun, céleste, commun des profondeurs, infernal',
+    coins: { cp: 0, sp: 0, ep: 0, gp: 90, pp: 0 },
+    personality: '...',
+    ideals: '',
+    bonds: '',
+    flaws: 'aucun',
+    age: '20',
+    height: '1,65 m',
+    weight: '60 kg',
+    eyes: 'marron',
+    skin: 'rouge',
+    hair: 'roux',
+    appearance: 'belle',
+    backstory: 'Hanté\n...',
+    notes:
+      'Race sur la fiche : « Tieffelin (f) ». « Liste de sorts étendue » porte un astérisque sur la fiche. ' +
+      "Équipement (total indiqué sur la fiche) : 60,75 kg, coût 177,4 po.",
+    classes: [{ name: 'Occultiste', subclass: 'Fiélon', level: 1, hitDie: 'd8', spellAbility: 'cha', saveProfs: ['wis', 'cha'] }],
+    spells: [
+      { name: 'Décharge occulte', level: 0 },
+      { name: 'Prestidigitation', level: 0 },
+      { name: 'Trait ensorcelé', level: 1 },
+      { name: 'Injonction', level: 1 },
+    ],
+    spellSlots: [{ level: 1, kind: 'pacte', max: 1 }],
+    items: [
+      { name: 'Dague', quantity: 2, category: 'arme', properties: 'finesse, légère, lancer (portée 6 m/18 m)' },
+      { name: 'Hachette', quantity: 1, category: 'arme', properties: 'légère, lancer (portée 6 m/18 m)' },
+      { name: 'Armure de cuir', quantity: 1, category: 'armure' },
+      { name: 'Focaliseur arcanique/sceptre', quantity: 1 },
+      { name: 'Sac à dos', quantity: 1 },
+      { name: 'Pied-de-biche', quantity: 2 },
+      { name: 'Marteau', quantity: 2 },
+      { name: 'Piton', quantity: 10 },
+      { name: 'Torche', quantity: 13 },
+      { name: "Boîte d'allume-feu", quantity: 2 },
+      { name: 'Rations/1 jour', quantity: 10 },
+      { name: 'Gourde', quantity: 1 },
+      { name: 'Corde en chanvre de 15 m', quantity: 1 },
+      { name: 'Coffre', quantity: 1 },
+      { name: 'Symbole sacré/amulette', quantity: 1 },
+      { name: 'Eau bénite/flasque', quantity: 1 },
+      { name: 'Menottes', quantity: 1 },
+      { name: 'Miroir en acier', quantity: 1 },
+      { name: 'Huile/flasque', quantity: 1 },
+      { name: 'Vêtements communs', quantity: 1 },
+      { name: 'Pieu en bois', quantity: 3 },
+      { name: 'Babiole spéciale', quantity: 1 },
+    ],
+    attacks: [
+      { name: 'Dague', attackBonus: '+3', damage: '1d4+1 perforant', notes: 'finesse, légère, lancer (portée 6 m/18 m)', item: 'Dague' },
+      { name: 'Hachette', attackBonus: '+3', damage: '1d6+1 tranchant', notes: 'légère, lancer (portée 6 m/18 m)', item: 'Hachette' },
+    ],
+    features: [
+      { name: 'Liste de sorts étendue', sourceType: 'classe', source: 'Occultiste', level: 1 },
+      { name: 'Bénédiction du ténébreux', sourceType: 'classe', source: 'Occultiste', level: 1 },
+      { name: 'Magie de pacte', sourceType: 'classe', source: 'Occultiste', level: 1 },
+      { name: 'Vision dans le noir (18 m)', sourceType: 'race', source: 'Tieffelin' },
+      { name: 'Résistance infernale (feu)', sourceType: 'race', source: 'Tieffelin' },
+      { name: 'Ascendance infernale (thaumaturgie à volonté)', sourceType: 'race', source: 'Tieffelin' },
+      { name: 'Coeur des ténèbres', sourceType: 'historique', source: 'Hanté' },
+    ],
   },
 ];
