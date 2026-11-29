@@ -25,6 +25,7 @@ import {
   type FeatureSource,
   type GmSettings,
   type SpellMechanics,
+  type SpellSummary,
   type SkillKey,
   type Scene,
   type SceneSummary,
@@ -920,6 +921,25 @@ export function openDatabase(dataDir: string) {
     return r ? rowToSpell(r) : null;
   }
 
+  /** Tous les sorts (Compendium), par niveau puis par nom. */
+  function listSpells(): SpellSummary[] {
+    return (
+      db.prepare(`SELECT id, name, name_en, level, school, description != '' AS filled FROM spells ORDER BY level, name COLLATE NOCASE`).all() as Row[]
+    ).map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      nameEn: String(r.name_en),
+      level: Number(r.level),
+      school: String(r.school),
+      hasDetails: Number(r.filled) === 1,
+    }));
+  }
+
+  /** Nouveau sort (vide, à remplir plus tard). Un sort du même nom existe déjà : on le renvoie. */
+  function createSpell(name: string, level: number): Spell {
+    return getSpell(findOrCreateSpell(name, '', Math.min(9, Math.max(0, Math.round(level) || 0))))!;
+  }
+
   /** Effet visuel et son joués quand on lance le sort. */
   function setSpellFx(
     id: string,
@@ -1482,7 +1502,14 @@ export function openDatabase(dataDir: string) {
       named<CharacterSpell>(c.spells).forEach((sp, i) =>
         db.prepare(
           'INSERT OR IGNORE INTO character_spells (character_id, spell_id, prepared, sort_order) VALUES (?, ?, ?, ?)',
-        ).run(id, findOrCreateSpell(str(sp.name), '', Math.min(9, int(sp.level))), sp.prepared ? 1 : 0, i),
+        ).run(
+          id,
+          sp.spellId && db.prepare('SELECT 1 FROM spells WHERE id = ?').get(sp.spellId)
+            ? sp.spellId
+            : findOrCreateSpell(str(sp.name), '', Math.min(9, int(sp.level))),
+          sp.prepared ? 1 : 0,
+          i,
+        ),
       );
 
       db.prepare('DELETE FROM character_spell_slots WHERE character_id = ?').run(id);
@@ -1716,6 +1743,8 @@ export function openDatabase(dataDir: string) {
     setCharacterPortrait,
     linkTemplateToCharacter,
     getSpell,
+    listSpells,
+    createSpell,
     saveSpellByName,
     setSpellMechanics,
     getGmSettings,

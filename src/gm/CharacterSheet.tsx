@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ABILITY_LIST, COIN_LABELS, COIN_NAMES, FEATURE_SOURCE_LABELS, abilityShort, signed, spellLevelLabel } from '../character/common';
 import { charactersApi, uploadImage } from '../net/useSync';
+import { SpellCompendium } from './SpellCompendium';
 import {
   ALIGNMENTS,
   SKILLS,
@@ -10,7 +11,6 @@ import {
   type CharacterClass,
   type CharacterFeature,
   type CharacterItem,
-  type CharacterSpell,
   type CharacterSpellSlot,
   type FeatureSource,
   type SkillKey,
@@ -19,6 +19,46 @@ import {
 // ------------------------------------------------------------------ petits champs
 
 const toNum = (v: string, def = 0) => (v.trim() === '' || !Number.isFinite(Number(v)) ? def : Number(v));
+
+/**
+ * Champ dont la valeur n'est transmise qu'à la fin de la saisie (on quitte le champ ou Entrée).
+ * Pour les noms qui créent une entrée de catalogue (race, objet…) : pas de « Da », « Dag »… en base.
+ */
+function LazyInput({ value, onCommit, ...rest }: { value: string; onCommit: (v: string) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => draft !== value && onCommit(draft);
+  return (
+    <input
+      {...rest}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+    />
+  );
+}
+
+function LazyTxt({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="cs-field">
+      <span>{label}</span>
+      <LazyInput value={value} onCommit={onChange} />
+    </label>
+  );
+}
+
+/** Listes de la fiche : une ligne qu'on vient d'ajouter (encore sans nom) ne doit pas disparaître au rechargement. */
+const LIST_KEYS = ['classes', 'items', 'attacks', 'features'] as const;
+function keepBlankRows(server: Character, local: Character | null): Character {
+  if (!local || local.id !== server.id) return server;
+  const out = { ...server };
+  for (const k of LIST_KEYS) {
+    const blanks = (local[k] as { name: string }[]).filter((x) => !x.name.trim());
+    if (blanks.length) (out[k] as unknown[]) = [...server[k], ...blanks];
+  }
+  return out;
+}
 
 function Txt({ label, value, onChange, list, wide }: { label: string; value: string; onChange: (v: string) => void; list?: string; wide?: boolean }) {
   return (
@@ -117,6 +157,7 @@ export function CharacterSheet({
   const inFlight = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [compendiumOpen, setCompendiumOpen] = useState(false);
 
   // Chargement (et rechargement quand la fiche change ailleurs, ex. PV modifiés sur le pion).
   useEffect(() => {
@@ -126,8 +167,8 @@ export function CharacterSheet({
       .get(id)
       .then((ch) => {
         if (dirty.current) return;
-        latest.current = ch;
-        setC(ch);
+        latest.current = keepBlankRows(ch, latest.current);
+        setC(latest.current);
         setError(null);
       })
       .catch((e: Error) => setError(e.message));
@@ -152,7 +193,7 @@ export function CharacterSheet({
     try {
       const saved = await charactersApi.update(current);
       // Valeurs recalculées par le serveur (modificateurs, DD…). Si on a retapé entre-temps, on garde la saisie.
-      const next = dirty.current ? { ...latest.current!, derived: saved.derived } : saved;
+      const next = dirty.current ? { ...latest.current!, derived: saved.derived } : keepBlankRows(saved, latest.current);
       latest.current = next;
       setC(next);
       setSaveState(dirty.current ? 'pending' : 'saved');
@@ -268,8 +309,8 @@ export function CharacterSheet({
       <Section title="Identité">
         <div className="cs-grid">
           <Txt label="Joueur" value={c.playerName} onChange={(v) => update({ playerName: v })} />
-          <Txt label="Race" value={c.raceName} onChange={(v) => update({ raceName: v })} />
-          <Txt label="Historique" value={c.backgroundName} onChange={(v) => update({ backgroundName: v })} />
+          <LazyTxt label="Race" value={c.raceName} onChange={(v) => update({ raceName: v })} />
+          <LazyTxt label="Historique" value={c.backgroundName} onChange={(v) => update({ backgroundName: v })} />
           <Txt label="Alignement" value={c.alignment} list="cs-alignments" onChange={(v) => update({ alignment: v })} />
           <Num label="Points d'expérience" value={c.xp} onChange={(v) => update({ xp: v })} />
         </div>
@@ -286,7 +327,7 @@ export function CharacterSheet({
           addLabel="classe (multiclassage)"
           render={(k, set) => (
             <>
-              <input className="grow" placeholder="Classe" value={k.name} onChange={(e) => set({ name: e.target.value })} />
+              <LazyInput className="grow" placeholder="Classe" value={k.name} onCommit={(v) => set({ name: v })} />
               <input className="grow" placeholder="Sous-classe" value={k.subclass} onChange={(e) => set({ subclass: e.target.value })} />
               <label className="inline" title="Niveau">
                 niv.
@@ -411,34 +452,46 @@ export function CharacterSheet({
           )}
         />
         <h4>Sorts connus</h4>
-        <Rows<CharacterSpell>
-          items={spellsByLevel}
-          onChange={(spells) => update({ spells })}
-          blank={() => ({ spellId: '', name: '', level: 0, prepared: false, hasDetails: false, castable: false })}
-          addLabel="sort"
-          render={(s, set) => (
-            <>
-              <select value={s.level} onChange={(e) => set({ level: Number(e.target.value) })} title="Niveau du sort" disabled={!!s.spellId}>
-                {Array.from({ length: 10 }, (_, l) => (
-                  <option key={l} value={l}>
-                    {l === 0 ? 'mineur' : `niv. ${l}`}
-                  </option>
-                ))}
-              </select>
-              <input
-                className="grow"
-                placeholder="Nom du sort"
-                value={s.name}
-                onChange={(e) => set({ name: e.target.value, spellId: '' })}
-                title={s.hasDetails ? 'Fiche du sort remplie' : 'Fiche du sort à remplir'}
-              />
+        <div className="cs-rows">
+          {spellsByLevel.map((s, i) => (
+            <div className="cs-row" key={s.spellId || i}>
+              <span className="cs-spell-level">{s.level === 0 ? 'mineur' : `niv. ${s.level}`}</span>
+              <span className="grow cs-spell-name" title={s.hasDetails ? 'Fiche du sort remplie' : 'Fiche du sort à remplir (Compendium)'}>
+                {s.name}
+                {!s.hasDetails && <small className="muted"> · à remplir</small>}
+                {s.castable && <small className="muted"> · ✨ lançable du téléphone</small>}
+              </span>
               <label className="inline" title="Préparé (case cochée sur la fiche)">
-                <input type="checkbox" checked={s.prepared} onChange={(e) => set({ prepared: e.target.checked })} />
+                <input
+                  type="checkbox"
+                  checked={s.prepared}
+                  onChange={(e) => update({ spells: spellsByLevel.map((x, j) => (j === i ? { ...x, prepared: e.target.checked } : x)) })}
+                />
                 préparé
               </label>
-            </>
-          )}
-        />
+              <button className="ghost cs-remove" onClick={() => update({ spells: spellsByLevel.filter((_, j) => j !== i) })} title="Retirer ce sort du personnage">
+                ✕
+              </button>
+            </div>
+          ))}
+          <button className="cs-add" onClick={() => setCompendiumOpen(true)}>
+            ＋ Ajouter des sorts (Compendium)
+          </button>
+        </div>
+        {compendiumOpen && (
+          <SpellCompendium
+            known={spellsByLevel.map((s) => s.spellId)}
+            onClose={() => setCompendiumOpen(false)}
+            onAdd={(added) =>
+              update({
+                spells: [
+                  ...spellsByLevel,
+                  ...added.map((a) => ({ spellId: a.id, name: a.name, level: a.level, prepared: false, hasDetails: a.hasDetails, castable: false })),
+                ].sort((x, y) => x.level - y.level),
+              })
+            }
+          />
+        )}
         <p className="muted small">
           {spellsByLevel.length > 0 &&
             [...new Set(spellsByLevel.map((s) => s.level))].map((l) => `${spellLevelLabel(l)} : ${spellsByLevel.filter((s) => s.level === l).length}`).join(' · ')}
@@ -479,7 +532,7 @@ export function CharacterSheet({
           render={(it, set) => (
             <>
               <input type="number" className="tiny" min={0} value={it.quantity} onChange={(e) => set({ quantity: toNum(e.target.value) })} title="Quantité" />
-              <input className="grow" placeholder="Objet" value={it.name} onChange={(e) => set({ name: e.target.value })} />
+              <LazyInput className="grow" placeholder="Objet" value={it.name} onCommit={(v) => set({ name: v })} />
               <label className="inline" title="Équipé / porté">
                 <input type="checkbox" checked={it.equipped} onChange={(e) => set({ equipped: e.target.checked })} />
                 équipé
@@ -497,7 +550,7 @@ export function CharacterSheet({
           addLabel="capacité"
           render={(f, set) => (
             <>
-              <input className="grow" placeholder="Nom" value={f.name} onChange={(e) => set({ name: e.target.value })} />
+              <LazyInput className="grow" placeholder="Nom" value={f.name} onCommit={(v) => set({ name: v })} />
               <select value={f.sourceType} onChange={(e) => set({ sourceType: e.target.value as FeatureSource })} title="Origine">
                 {(Object.keys(FEATURE_SOURCE_LABELS) as FeatureSource[]).map((k) => (
                   <option key={k} value={k}>
@@ -505,7 +558,7 @@ export function CharacterSheet({
                   </option>
                 ))}
               </select>
-              <input className="tiny wide-tiny" placeholder="ex. Occultiste" value={f.sourceName} onChange={(e) => set({ sourceName: e.target.value })} title="Nom de la classe / race / historique" />
+              <LazyInput className="tiny wide-tiny" placeholder="ex. Occultiste" value={f.sourceName} onCommit={(v) => set({ sourceName: v })} title="Nom de la classe / race / historique" />
               <textarea className="full" rows={2} placeholder="Description (partagée avec les autres personnages qui ont cette capacité)" value={f.description} onChange={(e) => set({ description: e.target.value })} />
             </>
           )}

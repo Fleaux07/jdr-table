@@ -205,6 +205,14 @@ export async function startServer(opts: ServerOptions) {
     res.json(sp);
   });
 
+  // Compendium : tous les sorts, et création d'un sort vide
+  app.get('/api/spells', gmOnly, (_req, res) => res.json(db.listSpells()));
+  app.post('/api/spells', gmOnly, express.json(), (req, res) => {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 120) : '';
+    if (!name) return res.status(400).send('Nom du sort manquant');
+    res.json(db.createSpell(name, Number(req.body?.level) || 0));
+  });
+
   app.get('/api/spells/:id', gmOnly, (req, res) => {
     const sp = db.getSpell(String(req.params.id));
     if (sp) res.json(sp);

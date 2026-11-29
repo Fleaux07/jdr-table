@@ -362,6 +362,16 @@ export interface Spell {
 /** Comment se résout un sort : jet d'attaque, jet de sauvegarde de la cible, ou automatiquement. */
 export type SpellResolution = '' | 'attaque_distance' | 'attaque_cac' | 'sauvegarde' | 'automatique';
 
+/** Un sort dans la liste du Compendium. */
+export interface SpellSummary {
+  id: string;
+  name: string;
+  nameEn: string;
+  level: number;
+  school: string;
+  hasDetails: boolean; // fiche remplie
+}
+
 /** Le contenu d'un sort tel qu'on le saisit (sans l'effet ni le son, réglés dans l'appli). */
 export type SpellData = Omit<
   Spell,

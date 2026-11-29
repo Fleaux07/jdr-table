@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, Asset, AssetKind, CastVisual, Character, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
+import type { Action, Asset, AssetKind, CastVisual, Character, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, SpellSummary, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
 import { FX_DURATION, type ActiveFx } from '../board/FxLayer';
 
 /**
@@ -250,6 +250,13 @@ export const soundsApi = {
 };
 
 export const spellsApi = {
+  list: () => api<SpellSummary[]>('/api/spells'),
+  create: (name: string, level: number) =>
+    api<Spell>('/api/spells', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, level }),
+    }),
   get: (id: string) => api<Spell>(`/api/spells/${encodeURIComponent(id)}`),
   setFx: (id: string, fx: { fx: Spell['fx']; fxColor: string; soundId: string | null; soundImpactId?: string | null }) =>
     api<Spell>(`/api/spells/${encodeURIComponent(id)}/fx`, {
