@@ -221,3 +221,22 @@ button.heal { background: color-mix(in srgb, var(--ok) 70%, #000); border-color:
 .sb-spells { margin: 0 0 8px; padding-left: 18px; }
 .spell-link { font-style: italic; color: #9fc4ff; border-bottom: 1px dotted #9fc4ff80; cursor: help; }
 .sb-notes { margin: 0 0 8px; font-style: italic; color: var(--muted); }
+
+/* ---------- Fiche de sort ---------- */
+button.spell-link.active {
+  background: none; border: none; padding: 0; font: inherit; font-style: italic; cursor: pointer;
+  color: #9fc4ff; border-bottom: 1px solid #9fc4ff; border-radius: 0;
+}
+button.spell-link.active:hover { color: #fff; border-bottom-color: #fff; }
+.spell-card {
+  position: absolute; top: 10px; right: calc(min(380px, 60%) + 20px); width: min(340px, 45%); max-height: calc(100% - 20px);
+  z-index: 21; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+}
+.spell-card .sb-sub { font-style: italic; }
+.spell-text { margin: 0 0 8px; white-space: pre-wrap; font-size: 0.9rem; line-height: 1.45; }
+/* Plateau étroit : pas la place côte à côte → la fiche du sort se pose par-dessus celle de la créature. */
+.board { container-type: inline-size; }
+@container (max-width: 760px) {
+  .spell-card { right: 10px; top: 46px; width: min(380px, calc(100% - 20px)); max-height: calc(100% - 56px); }
+}

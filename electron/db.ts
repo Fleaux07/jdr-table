@@ -10,13 +10,14 @@ import {
   type Creature,
   type Scene,
   type SceneSummary,
+  type Spell,
   type Spellcasting,
   type LinkedTokenField,
   type TokenTemplate,
   type Token,
 } from '../src/shared/types.js';
 import { imageSize } from './imageSize.js';
-import { SRD_CREATURES, SRD_NPCS } from './seed.js';
+import { SPELLS, SRD_CREATURES, SRD_NPCS } from './seed.js';
 
 /**
  * Migrations du schéma, dans l'ordre. On n'en modifie JAMAIS une déjà publiée :
@@ -200,6 +201,12 @@ const MIGRATIONS: string[] = [
   /* 5 — PV max propres à un pion */ `
   -- Vide = les PV max de la fiche liée. Rempli = PV max propres à ce pion (ex. un PJ sans fiche).
   ALTER TABLE tokens ADD COLUMN hp_max INTEGER;
+  `,
+
+  /* 6 — sorts : comme sur une fiche de sort */ `
+  ALTER TABLE spells ADD COLUMN higher_levels TEXT NOT NULL DEFAULT '';      -- « Aux niveaux supérieurs. … »
+  ALTER TABLE spells ADD COLUMN concentration INTEGER NOT NULL DEFAULT 0;    -- 0/1
+  ALTER TABLE spells ADD COLUMN ritual INTEGER NOT NULL DEFAULT 0;           -- 0/1 (rituel)
   `,
 ];
 
@@ -616,6 +623,63 @@ export function openDatabase(dataDir: string) {
   }
 
   // ------------------------------------------------------------ sorts
+  function rowToSpell(r: Row): Spell {
+    return {
+      id: String(r.id),
+      name: String(r.name),
+      nameEn: String(r.name_en),
+      level: Number(r.level),
+      school: String(r.school),
+      castingTime: String(r.casting_time),
+      range: String(r.range),
+      components: String(r.components),
+      duration: String(r.duration),
+      concentration: Number(r.concentration) === 1,
+      ritual: Number(r.ritual) === 1,
+      description: String(r.description),
+      higherLevels: String(r.higher_levels),
+      source: String(r.source),
+    };
+  }
+
+  function getSpell(id: string): Spell | null {
+    const r = db.prepare('SELECT * FROM spells WHERE id = ?').get(id) as Row | undefined;
+    return r ? rowToSpell(r) : null;
+  }
+
+  /**
+   * Enregistre un sort. S'il existe déjà un sort du même nom (majuscules ignorées), on met à jour
+   * CETTE ligne : son id ne change pas, donc les créatures qui le connaissent restent liées.
+   */
+  function saveSpellByName(sp: Omit<Spell, 'id'>): Spell {
+    const found = db.prepare('SELECT id FROM spells WHERE name = ? COLLATE NOCASE').get(sp.name.trim()) as Row | undefined;
+    const id = found ? String(found.id) : newId();
+    db.prepare(
+      `INSERT INTO spells (id, name, name_en, level, school, casting_time, range, components, duration,
+         concentration, ritual, description, higher_levels, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name = excluded.name, name_en = excluded.name_en, level = excluded.level,
+         school = excluded.school, casting_time = excluded.casting_time, range = excluded.range,
+         components = excluded.components, duration = excluded.duration, concentration = excluded.concentration,
+         ritual = excluded.ritual, description = excluded.description, higher_levels = excluded.higher_levels,
+         source = excluded.source, updated_at = datetime('now')`,
+    ).run(
+      id, sp.name.trim(), sp.nameEn, sp.level, sp.school, sp.castingTime, sp.range, sp.components, sp.duration,
+      sp.concentration ? 1 : 0, sp.ritual ? 1 : 0, sp.description, sp.higherLevels, sp.source,
+    );
+    return getSpell(id)!;
+  }
+
+  /** Une seule fois par sort : applique les sorts de SPELLS (ex. Soins). */
+  function seedSpells() {
+    for (const { key, spell } of SPELLS) {
+      if (getSetting(key, false)) continue;
+      tx(() => {
+        saveSpellByName(spell);
+        setSetting(key, true);
+      });
+    }
+  }
   /** Retrouve un sort par son nom (sans tenir compte des majuscules), ou le crée vide. */
   function findOrCreateSpell(name: string, nameEn = '', level = 0): string {
     const found = db.prepare('SELECT id FROM spells WHERE name = ? COLLATE NOCASE').get(name.trim()) as Row | undefined;
@@ -631,7 +695,7 @@ export function openDatabase(dataDir: string) {
     const spells = (
       db
         .prepare(
-          `SELECT s.id, s.name, s.name_en, s.level, cs.uses FROM creature_spells cs
+          `SELECT s.id, s.name, s.name_en, s.level, cs.uses, s.description != '' AS has_details FROM creature_spells cs
            JOIN spells s ON s.id = cs.spell_id WHERE cs.creature_id = ? ORDER BY s.level, cs.sort_order`,
         )
         .all(String(r.id)) as Row[]
@@ -641,6 +705,7 @@ export function openDatabase(dataDir: string) {
       nameEn: String(s.name_en),
       level: Number(s.level),
       uses: String(s.uses),
+      hasDetails: Number(s.has_details) === 1,
     }));
     const slots: Record<number, number> = {};
     for (const s of db.prepare('SELECT level, slots FROM creature_spell_slots WHERE creature_id = ?').all(String(r.id)) as Row[]) {
@@ -816,6 +881,7 @@ export function openDatabase(dataDir: string) {
   firstRunImport();
   linkExistingTokens();
   seedNpcs();
+  seedSpells();
   if (!getSetting('profiles_linked_v4', false)) {
     linkProfilesByName(); // une seule fois : relie ton pion « Acolyte » à sa fiche
     setSetting('profiles_linked_v4', true);
@@ -842,6 +908,8 @@ export function openDatabase(dataDir: string) {
     getCreature,
     saveCreature,
     deleteCreature,
+    getSpell,
+    saveSpellByName,
     backup,
     close: () => db.close(),
   };

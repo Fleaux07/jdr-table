@@ -275,6 +275,7 @@ export interface CreatureSpell {
   nameEn?: string;
   level: number; // 0 = sort mineur
   uses: string; // « à volonté », « 1/jour »… ; vide = utilise les emplacements
+  hasDetails?: boolean; // la fiche du sort est remplie (le nom devient cliquable)
 }
 
 /** Un sort de la base. Pour l'instant seuls le nom et le niveau sont remplis. */
@@ -288,7 +289,10 @@ export interface Spell {
   range: string;
   components: string;
   duration: string;
+  concentration: boolean; // « Durée : concentration, jusqu'à 1 minute »
+  ritual: boolean; // peut être lancé comme un rituel
   description: string;
+  higherLevels: string; // « Aux niveaux supérieurs. … »
   source: string;
 }
 

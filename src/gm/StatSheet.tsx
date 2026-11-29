@@ -11,6 +11,7 @@ import {
   type Token,
 } from '../shared/types';
 import { HpEditor } from './HpEditor';
+import { SpellCard } from './SpellCard';
 
 const ABILITIES: { key: Ability; label: string; name: string }[] = [
   { key: 'str', label: 'FOR', name: 'Force' },
@@ -37,16 +38,27 @@ function speedText(s: Speed): string {
   return parts.join(', ') || '—';
 }
 
-/** Un nom de sort : déjà présenté comme un lien, il ouvrira la fiche du sort quand elle sera remplie. */
-function SpellName({ spell }: { spell: CreatureSpell }) {
+/** Au milieu d'une phrase : « Soins » → « soins » (seule la 1re lettre). */
+const inSentence = (name: string) => name.charAt(0).toLowerCase() + name.slice(1);
+
+/** Un nom de sort : cliquable si sa fiche est remplie, sinon en pointillés (« détails à venir »). */
+function SpellName({ spell, onOpen }: { spell: CreatureSpell; onOpen: (id: string) => void }) {
+  if (spell.hasDetails && spell.spellId) {
+    const id = spell.spellId;
+    return (
+      <button className="spell-link active" onClick={() => onOpen(id)} title="Voir le sort">
+        {inSentence(spell.name)}
+      </button>
+    );
+  }
   return (
     <span className="spell-link" title={`${spell.nameEn ? `VO : ${spell.nameEn} — ` : ''}détails du sort à venir`}>
-      {spell.name}
+      {inSentence(spell.name)}
     </span>
   );
 }
 
-function SpellcastingBlock({ c }: { c: Creature }) {
+function SpellcastingBlock({ c, onOpenSpell }: { c: Creature; onOpenSpell: (id: string) => void }) {
   const sc = c.spellcasting!;
   const byLevel = new Map<number, CreatureSpell[]>();
   for (const s of sc.spells) byLevel.set(s.level, [...(byLevel.get(s.level) ?? []), s]);
@@ -75,7 +87,7 @@ function SpellcastingBlock({ c }: { c: Creature }) {
               {spells.map((s, i) => (
                 <span key={s.name}>
                   {i > 0 && ', '}
-                  <SpellName spell={s} />
+                  <SpellName spell={s} onOpen={onOpenSpell} />
                   {lvl > 0 && s.uses && ` (${s.uses})`}
                 </span>
               ))}
@@ -124,8 +136,10 @@ export function StatSheet({
 }) {
   const [creature, setCreature] = useState<Creature | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [openSpellId, setOpenSpellId] = useState<string | null>(null);
 
   useEffect(() => {
+    setOpenSpellId(null);
     setCreature(null);
     setError(null);
     if (!token.creatureId) return;
@@ -140,6 +154,8 @@ export function StatSheet({
   const saves = c ? (Object.entries(c.saves) as [Ability, number][]) : [];
 
   return (
+    <>
+    {openSpellId && <SpellCard spellId={openSpellId} onClose={() => setOpenSpellId(null)} />}
     <aside className="stat-sheet">
       <header className="sb-header">
         <div>
@@ -203,7 +219,7 @@ export function StatSheet({
           </Line>
           <hr />
           <Traits items={c.traits} />
-          {c.spellcasting && <SpellcastingBlock c={c} />}
+          {c.spellcasting && <SpellcastingBlock c={c} onOpenSpell={setOpenSpellId} />}
           <Traits title="Actions" items={c.actions} />
           <Traits title="Actions bonus" items={c.bonusActions} />
           <Traits title="Réactions" items={c.reactions} />
@@ -218,5 +234,6 @@ export function StatSheet({
         </div>
       )}
     </aside>
+    </>
   );
 }

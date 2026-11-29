@@ -36,6 +36,12 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
 - **Barre de vie** au-dessus de chaque pion qui a des PV : verte, orange puis rouge. La télé ne reçoit jamais les PV.
 - Les PV max d'un pion relié à une fiche suivent la fiche ; chaque exemplaire posé a ses propres PV actuels.
 
+### Sorts
+- Table `spells` : nom, nom VO, niveau, école, temps d'incantation, portée, composantes, durée, concentration, rituel,
+  description et « Aux niveaux supérieurs » (comme une fiche de sort).
+- Dans la fiche d'une créature, un sort **rempli** est cliquable et ouvre sa fiche ; un sort encore vide reste en pointillés.
+- Les sorts ajoutés à la main sont dans `electron/seed.ts` (`SPELLS`) : si le sort existe déjà (créé vide avec un monstre),
+  sa ligne est complétée et les liens avec les créatures sont conservés.
 ### Outils (section de droite)
 - **📏 Règle** (touche **R**) : cliquer-glisser pour mesurer, comme dans Foundry VTT. La règle s'aimante au centre des cases,
   surligne les cases traversées et affiche la distance **en cases et en mètres** (1 case = 1,5 m, réglable).

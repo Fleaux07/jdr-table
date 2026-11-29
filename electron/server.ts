@@ -118,6 +118,12 @@ export async function startServer(opts: ServerOptions) {
     else res.status(404).send('Fiche introuvable');
   });
 
+  app.get('/api/spells/:id', gmOnly, (req, res) => {
+    const sp = db.getSpell(String(req.params.id));
+    if (sp) res.json(sp);
+    else res.status(404).send('Sort introuvable');
+  });
+
   // --- Bibliothèque « Mes pions » (réservé au MJ) ---
   app.get('/api/templates', gmOnly, (_req, res) => res.json(db.listTemplates()));
   app.put('/api/templates/:id', gmOnly, express.json(), (req, res) => {

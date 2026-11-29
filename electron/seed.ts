@@ -1,4 +1,4 @@
-import type { Creature } from '../src/shared/types.js';
+import type { Creature, Spell } from '../src/shared/types.js';
 
 /**
  * Exemples ajoutés à la création de la base.
@@ -183,6 +183,34 @@ export const SRD_NPCS: { key: string; creature: Omit<Creature, 'id'> }[] = [
           { name: 'sanctuaire', nameEn: 'sanctuary', level: 1, uses: '' },
         ],
       },
+    },
+  },
+];
+
+/**
+ * Sorts remplis à la main par le MJ : chacun n'est appliqué qu'une fois (clé dans settings).
+ * Si le sort existe déjà (ex. créé vide avec une fiche de monstre), on remplit SA ligne :
+ * les liens avec les créatures sont conservés.
+ */
+export const SPELLS: { key: string; spell: Omit<Spell, 'id'> }[] = [
+  {
+    key: 'spell:soins',
+    spell: {
+      name: 'Soins',
+      nameEn: 'cure wounds',
+      level: 1,
+      school: 'évocation',
+      castingTime: '1 action',
+      range: 'contact',
+      components: 'V, S',
+      duration: 'instantanée',
+      concentration: false,
+      ritual: false,
+      description:
+        "Une créature que vous touchez récupère un nombre de points de vie égal à 1d8 + le modificateur de votre caractéristique d'incantation. Ce sort n'a pas d'effet sur les morts-vivants et les artificiels.",
+      higherLevels:
+        "Lorsque vous lancez ce sort en utilisant un emplacement de sort de niveau 2 ou supérieur, la quantité de points de vie récupérés est augmentée de 1d8 pour chaque niveau d'emplacement au-delà du niveau 1.",
+      source: '',
     },
   },
 ];
