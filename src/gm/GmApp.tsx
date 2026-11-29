@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Board, type Transform } from '../board/Board';
+import { Board, type FogTool, type Transform } from '../board/Board';
 import { uploadImage, useSync } from '../net/useSync';
-import { DEFAULT_SCENE_NAME, sceneSize, type Scene, type ScreenSize } from '../shared/types';
+import { DEFAULT_SCENE_NAME, sceneSize, type FogZone, type Scene, type ScreenSize } from '../shared/types';
+import { FogPanel } from './FogPanel';
 import { GridPanel, MapPanel, PlayerScreenPanel, TokenPanel } from './panels';
 import { SceneBar } from './SceneBar';
 import { SceneBrowser } from './SceneBrowser';
@@ -34,6 +35,30 @@ export function GmApp() {
   const [transform, setTransform] = useState<Transform | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  // Brouillard : outil actif, aimantation, zone sélectionnée (réglages d'écran, non enregistrés)
+  const [fogTool, setFogTool] = useState<FogTool>('none');
+  const [fogSnap, setFogSnap] = useState(true);
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
+
+  const addZone = (kind: FogZone['kind'], points: number[]) => {
+    if (!scene) return;
+    const zone: FogZone = {
+      id: crypto.randomUUID?.() ?? Math.random().toString(36).slice(2),
+      name: `Zone ${scene.fog.zones.length + 1}`,
+      kind,
+      points,
+      revealed: false,
+    };
+    dispatch({ type: 'fog/zone-add', zone });
+    setSelectedZoneId(zone.id);
+  };
+
+  const toggleZone = (id: string) => {
+    const z = scene?.fog.zones.find((zone) => zone.id === id);
+    if (!z) return;
+    dispatch({ type: 'fog/zone-update', id, patch: { revealed: !z.revealed } });
+    setSelectedZoneId(id);
+  };
 
   const tvScreen = info?.playerScreens[0] ?? DEFAULT_TV;
 
@@ -46,7 +71,11 @@ export function GmApp() {
   }, [mapUrl, sceneId, boardSize.w > 0, !!scene]);
 
   // Une autre carte est chargée : le pion sélectionné n'existe plus.
-  useEffect(() => setSelectedId(null), [sceneId]);
+  useEffect(() => {
+    setSelectedId(null);
+    setSelectedZoneId(null);
+    setFogTool('none');
+  }, [sceneId]);
 
   const fitTvToMap = useCallback(() => {
     if (!scene) return;
@@ -133,6 +162,16 @@ export function GmApp() {
             />
             <MapPanel scene={scene} dispatch={dispatch} onImport={importMap} />
             <GridPanel grid={scene.grid} dispatch={dispatch} />
+            <FogPanel
+              fog={scene.fog}
+              dispatch={dispatch}
+              tool={fogTool}
+              onTool={setFogTool}
+              snap={fogSnap}
+              onSnap={setFogSnap}
+              selectedZoneId={selectedZoneId}
+              onSelectZone={setSelectedZoneId}
+            />
             <TokenPanel
               scene={scene}
               dispatch={dispatch}
@@ -172,6 +211,11 @@ export function GmApp() {
               onTransformChange: setTransform,
               tvScreen,
               onViewMove: (cx, cy) => dispatch({ type: 'view/update', patch: { cx, cy } }),
+              fogTool,
+              fogSnap,
+              selectedZoneId,
+              onZoneDrawn: addZone,
+              onZoneClick: toggleZone,
             }}
           />
         )}

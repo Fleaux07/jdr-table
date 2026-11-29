@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Circle, Group, Image as KImage, Layer, Rect, Shape, Stage, Text } from 'react-konva';
 import type Konva from 'konva';
-import { sceneSize, type Grid, type Scene, type ScreenSize, type Token } from '../shared/types';
+import { rectToPoints } from '../shared/geometry';
+import { DraftLayer, FogLayer, ZoneOutlines } from './FogLayers';
+import { sceneSize, type FogZone, type Grid, type Scene, type ScreenSize, type Token } from '../shared/types';
+
+/** Outil du brouillard actif sur l'écran MJ. */
+export type FogTool = 'none' | 'rect' | 'polygon' | 'toggle';
 
 export interface Transform {
   x: number;
@@ -22,7 +27,20 @@ interface BoardProps {
     onTransformChange: (t: Transform) => void;
     tvScreen: ScreenSize; // taille de la télé, pour dessiner son cadre
     onViewMove: (cx: number, cy: number) => void;
+    // Brouillard de guerre
+    fogTool: FogTool;
+    fogSnap: boolean; // aligner les zones sur la grille
+    selectedZoneId: string | null;
+    onZoneDrawn: (kind: FogZone['kind'], points: number[]) => void;
+    onZoneClick: (id: string) => void;
   };
+}
+
+/** Tracé en cours d'une zone de brouillard. */
+interface Draft {
+  kind: FogZone['kind'];
+  points: number[]; // rect : [x0, y0] ; polygone : sommets déjà posés
+  cursor: { x: number; y: number };
 }
 
 /** Charge une image HTML pour Konva. */
@@ -47,6 +65,84 @@ export function Board({ scene, width, height, transform, gm }: BoardProps) {
   const mapImg = useHtmlImage(scene.map?.url);
   const { width: mapW, height: mapH } = sceneSize(scene);
   const { grid } = scene;
+  const tool: FogTool = gm?.fogTool ?? 'none';
+  const drawing = tool === 'rect' || tool === 'polygon';
+  const [draft, setDraft] = useState<Draft | null>(null);
+
+  // Changer d'outil abandonne le tracé en cours.
+  useEffect(() => setDraft(null), [tool]);
+
+  /** Position de la souris en pixels de la carte (aimantée à la grille si demandé). */
+  const mapPointer = (stage: Konva.Stage) => {
+    const p = stage.getRelativePointerPosition() ?? { x: 0, y: 0 };
+    if (!gm?.fogSnap) return p;
+    const s = grid.size;
+    return {
+      x: grid.offsetX + Math.round((p.x - grid.offsetX) / s) * s,
+      y: grid.offsetY + Math.round((p.y - grid.offsetY) / s) * s,
+    };
+  };
+
+  const finishPolygon = (pts: number[]) => {
+    if (pts.length >= 6) gm?.onZoneDrawn('polygon', pts);
+    setDraft(null);
+  };
+
+  // Clavier pendant un tracé : Échap annule, Entrée termine le polygone, Retour arrière enlève un point.
+  useEffect(() => {
+    if (!draft) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDraft(null);
+      else if (e.key === 'Enter' && draft.kind === 'polygon') finishPolygon(draft.points);
+      else if (e.key === 'Backspace' && draft.kind === 'polygon') {
+        e.preventDefault();
+        setDraft(draft.points.length <= 2 ? null : { ...draft, points: draft.points.slice(0, -2) });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
+
+  // Dernier clic du polygone (pour reconnaître un vrai double-clic : rapide ET au même endroit).
+  const lastClick = useRef({ t: 0, x: 0, y: 0 });
+
+  const onDrawDown = (e: Konva.KonvaEventObject<PointerEvent>) => {
+    if (e.evt.button !== 0) return;
+    const p = mapPointer(e.target.getStage()!);
+    if (tool === 'rect') {
+      setDraft({ kind: 'rect', points: [p.x, p.y], cursor: p });
+      return;
+    }
+    const near = (ax: number, ay: number, px: number) => Math.hypot(p.x - ax, p.y - ay) < px / transform.scale;
+    const now = performance.now();
+    const dbl = now - lastClick.current.t < 400 && near(lastClick.current.x, lastClick.current.y, 8);
+    lastClick.current = { t: now, x: p.x, y: p.y };
+
+    const pts = draft ? draft.points : [];
+    // Fermer la zone : double-clic, ou clic sur le 1er point.
+    if (pts.length >= 6 && (dbl || near(pts[0], pts[1], 12))) {
+      finishPolygon(pts);
+      return;
+    }
+    if (dbl) return; // 2e clic d'un double-clic trop tôt (moins de 3 coins) : on l'ignore
+    const same = pts.length >= 2 && pts[pts.length - 2] === p.x && pts[pts.length - 1] === p.y;
+    setDraft({ kind: 'polygon', points: same ? pts : [...pts, p.x, p.y], cursor: p });
+  };
+
+  const onDrawMove = (e: Konva.KonvaEventObject<PointerEvent>) => {
+    if (draft) setDraft({ ...draft, cursor: mapPointer(e.target.getStage()!) });
+  };
+
+  const onDrawUp = (e: Konva.KonvaEventObject<PointerEvent>) => {
+    if (!draft || draft.kind !== 'rect') return;
+    const [x0, y0] = draft.points;
+    const end = mapPointer(e.target.getStage()!); // position au relâchement (même sans mouvement intermédiaire)
+    const w = end.x - x0;
+    const h = end.y - y0;
+    if (Math.abs(w) > 4 && Math.abs(h) > 4) gm?.onZoneDrawn('rect', rectToPoints(x0, y0, w, h));
+    setDraft(null);
+  };
 
   // Zoom à la molette, centré sur la souris (MJ).
   const onWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
@@ -69,14 +165,20 @@ export function Board({ scene, width, height, transform, gm }: BoardProps) {
       y={transform.y}
       scaleX={transform.scale}
       scaleY={transform.scale}
-      draggable={!!gm}
+      draggable={!!gm && !drawing}
       onWheel={onWheel}
+      // Tracé des zones : événements « pointeur » (souris, stylet et tactile).
+      onPointerDown={(e) => drawing && onDrawDown(e)}
+      onPointerMove={onDrawMove}
+      onPointerUp={onDrawUp}
+      style={{ cursor: drawing ? 'crosshair' : undefined }}
       onDragEnd={(e) => {
         if (gm && e.target === e.target.getStage()) {
           gm.onTransformChange({ ...transform, x: e.target.x(), y: e.target.y() });
         }
       }}
       onMouseDown={(e) => {
+        if (drawing) return;
         if (gm && (e.target === e.target.getStage() || e.target.name() === 'map')) gm.onSelect(null);
       }}
     >
@@ -88,7 +190,7 @@ export function Board({ scene, width, height, transform, gm }: BoardProps) {
         )}
         {grid.visible && <GridLines grid={grid} width={mapW} height={mapH} thick={!gm} />}
       </Layer>
-      <Layer>
+      <Layer listening={!drawing}>
         {scene.tokens.map((t) => (
           <TokenView
             key={t.id}
@@ -99,7 +201,22 @@ export function Board({ scene, width, height, transform, gm }: BoardProps) {
           />
         ))}
       </Layer>
-      {gm && <TvFrame scene={scene} screen={gm.tvScreen} scale={transform.scale} onMove={gm.onViewMove} />}
+      {scene.fog.enabled && (
+        <FogLayer fog={scene.fog} width={mapW} height={mapH} opacity={gm ? scene.fog.gmOpacity : 1} />
+      )}
+      {gm && (scene.fog.enabled || tool !== 'none') && (
+        <ZoneOutlines
+          zones={scene.fog.zones}
+          scale={transform.scale}
+          selectedId={gm.selectedZoneId}
+          clickable={tool === 'toggle'}
+          onClick={gm.onZoneClick}
+        />
+      )}
+      {draft && <DraftLayer kind={draft.kind} points={draft.points} cursor={draft.cursor} scale={transform.scale} />}
+      {gm && !drawing && (
+        <TvFrame scene={scene} screen={gm.tvScreen} scale={transform.scale} onMove={gm.onViewMove} />
+      )}
     </Stage>
   );
 }

@@ -28,6 +28,14 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
   La télé passe aussitôt à la nouvelle carte. Le même écran sert à créer une **nouvelle carte** ou à en supprimer une 🗑️.
 - La télé ne reçoit jamais le nom de la carte (il pourrait dévoiler la suite).
 
+### Brouillard de guerre (panneau 🌫️)
+- **Activer le brouillard** : la télé devient noire, sauf les zones révélées. Le MJ voit la carte assombrie (réglage « Opacité MJ »).
+- Tracer des zones : **▭ Rectangle** (cliquer-glisser) ou **⬠ Polygone** (un clic par coin, puis double-clic, Entrée
+  ou clic sur le 1er point ; Retour arrière enlève un point, Échap annule). « Aligner sur la grille » cale les coins sur les cases.
+- Révéler/cacher : 👁/🙈 dans la liste, **👆 Révéler au clic** directement sur la carte, ou « Tout révéler / Tout cacher ».
+- Chaque zone se renomme dans la liste. Tout est enregistré avec la carte (table `fog_zones`).
+- La télé ne reçoit **que les zones révélées** et **que les pions qui s'y trouvent** : un monstre dans le noir n'est jamais envoyé.
+
 Commandes de l'écran MJ : molette = zoom · glisser le fond = se déplacer · glisser un pion = le déplacer
 (il s'aimante à la grille) · **Suppr** = supprimer le pion sélectionné.
 
@@ -88,6 +96,7 @@ Fichier : `%APPDATA%\jdr-table\campagne.db`.
 | `tokens` | les pions de chaque scène, avec les infos MJ : PV actuels, états, initiative, statblock lié |
 | `creatures` | les statblocks D&D 5e (monstres, PNJ, PJ) |
 | `assets` | la fiche de chaque image du dossier `uploads/` (nom, type, taille) |
+| `fog_zones` | les zones du brouillard de chaque carte : nom, forme (points JSON), révélée ou non |
 | `settings` | les réglages, dont la scène active |
 
 Les champs écrits entre crochets ou accolades (`speed`, `skills`, `actions`…) sont du **JSON**.

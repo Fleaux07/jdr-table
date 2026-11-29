@@ -1,4 +1,5 @@
-import type { Action, Scene, Token } from '../src/shared/types.js';
+import { visibleThroughFog } from '../src/shared/geometry.js';
+import type { Action, Fog, Scene, Token } from '../src/shared/types.js';
 import type { Db } from './db.js';
 
 /** Applique une action du MJ à la scène et renvoie la nouvelle scène. */
@@ -21,10 +22,25 @@ export function reduce(scene: Scene, action: Action): Scene {
       return { ...scene, view: { ...scene.view, ...action.patch } };
     case 'scene/rename':
       return { ...scene, name: action.name.slice(0, 120) };
+    case 'fog/update':
+      return withFog(scene, { ...scene.fog, ...action.patch });
+    case 'fog/zone-add':
+      return withFog(scene, { ...scene.fog, zones: [...scene.fog.zones, action.zone] });
+    case 'fog/zone-update':
+      return withFog(scene, {
+        ...scene.fog,
+        zones: scene.fog.zones.map((z) => (z.id === action.id ? { ...z, ...action.patch } : z)),
+      });
+    case 'fog/zone-remove':
+      return withFog(scene, { ...scene.fog, zones: scene.fog.zones.filter((z) => z.id !== action.id) });
+    case 'fog/reveal-all':
+      return withFog(scene, { ...scene.fog, zones: scene.fog.zones.map((z) => ({ ...z, revealed: action.revealed })) });
     default:
       return scene;
   }
 }
+
+const withFog = (scene: Scene, fog: Fog): Scene => ({ ...scene, fog });
 
 /** Ce qu'un pion montre aux joueurs : pas de PV, d'états, de lien vers le statblock… */
 function publicToken(t: Token): Token {
@@ -46,7 +62,21 @@ function publicToken(t: Token): Token {
  */
 export function toPlayerView(scene: Scene): Scene {
   // Le nom de la carte peut trahir la suite (« Repaire du dragon ») : la télé ne le reçoit pas.
-  return { ...scene, name: '', tokens: scene.tokens.filter((t) => !t.hidden).map(publicToken) };
+  // Brouillard : la télé ne reçoit que les zones RÉVÉLÉES (sans leur nom), et seulement les pions
+  // dont le centre est dans une zone révélée. Un pion dans le noir n'est donc jamais envoyé.
+  const fog: Fog = {
+    enabled: scene.fog.enabled,
+    gmOpacity: 1,
+    zones: scene.fog.enabled
+      ? scene.fog.zones.filter((z) => z.revealed).map((z) => ({ ...z, name: '' }))
+      : [],
+  };
+  return {
+    ...scene,
+    name: '',
+    fog,
+    tokens: scene.tokens.filter((t) => !t.hidden && visibleThroughFog(scene, t)).map(publicToken),
+  };
 }
 
 /** Garde la carte active en mémoire et l'enregistre dans la base. */

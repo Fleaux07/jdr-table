@@ -39,6 +39,21 @@ export interface PlayerView {
   zoom: number;
 }
 
+/** Une zone du brouillard de guerre : un polygone sur la carte, révélé ou non. */
+export interface FogZone {
+  id: string;
+  name: string;
+  kind: 'rect' | 'polygon';
+  points: number[]; // [x1, y1, x2, y2, …] en pixels de la carte
+  revealed: boolean;
+}
+
+export interface Fog {
+  enabled: boolean;
+  gmOpacity: number; // opacité du brouillard sur l'écran MJ (la télé est toujours à 100 %)
+  zones: FogZone[];
+}
+
 export interface Scene {
   id: string;
   name: string;
@@ -46,6 +61,7 @@ export interface Scene {
   grid: Grid;
   tokens: Token[];
   view: PlayerView;
+  fog: Fog;
 }
 
 export type Action =
@@ -55,7 +71,12 @@ export type Action =
   | { type: 'token/update'; id: string; patch: Partial<Omit<Token, 'id'>> }
   | { type: 'token/remove'; id: string }
   | { type: 'view/update'; patch: Partial<PlayerView> }
-  | { type: 'scene/rename'; name: string };
+  | { type: 'scene/rename'; name: string }
+  | { type: 'fog/update'; patch: Partial<Omit<Fog, 'zones'>> }
+  | { type: 'fog/zone-add'; zone: FogZone }
+  | { type: 'fog/zone-update'; id: string; patch: Partial<Omit<FogZone, 'id'>> }
+  | { type: 'fog/zone-remove'; id: string }
+  | { type: 'fog/reveal-all'; revealed: boolean };
 
 /** Une carte enregistrée, telle qu'affichée dans la recherche. */
 export interface SceneSummary {
@@ -101,6 +122,7 @@ export const DEFAULT_SCENE: Scene = {
   grid: { visible: true, size: 70, offsetX: 0, offsetY: 0, color: '#000000', opacity: 0.35 },
   tokens: [],
   view: { cx: 1050, cy: 700, zoom: 1 },
+  fog: { enabled: false, gmOpacity: 0.5, zones: [] },
 };
 
 /** Taille de la zone de jeu (carte, ou zone par défaut si pas de carte). */

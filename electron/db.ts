@@ -115,6 +115,22 @@ const MIGRATIONS: string[] = [
     value  TEXT NOT NULL   -- JSON
   );
   `,
+
+  /* 2 — brouillard de guerre */ `
+  ALTER TABLE scenes ADD COLUMN fog_enabled INTEGER NOT NULL DEFAULT 0;      -- 0/1
+  ALTER TABLE scenes ADD COLUMN fog_gm_opacity REAL NOT NULL DEFAULT 0.5;    -- opacité côté MJ
+
+  CREATE TABLE fog_zones (
+    id          TEXT PRIMARY KEY,
+    scene_id    TEXT NOT NULL REFERENCES scenes(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL DEFAULT '',
+    kind        TEXT NOT NULL DEFAULT 'polygon' CHECK (kind IN ('rect', 'polygon')),
+    points      TEXT NOT NULL,                  -- JSON [x1, y1, x2, y2, …] en pixels de la carte
+    revealed    INTEGER NOT NULL DEFAULT 0,     -- 0 = cachée aux joueurs, 1 = révélée
+    sort_order  INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX fog_zones_scene ON fog_zones(scene_id);
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -277,6 +293,19 @@ export function openDatabase(dataDir: string) {
       grid: { ...DEFAULT_SCENE.grid, ...parse(s.grid, {}) },
       view: { ...DEFAULT_SCENE.view, ...parse(s.view, {}) },
       tokens,
+      fog: {
+        enabled: Number(s.fog_enabled) === 1,
+        gmOpacity: Number(s.fog_gm_opacity ?? 0.5),
+        zones: (
+          db.prepare('SELECT * FROM fog_zones WHERE scene_id = ? ORDER BY sort_order').all(id) as Row[]
+        ).map((z) => ({
+          id: String(z.id),
+          name: String(z.name),
+          kind: z.kind as 'rect' | 'polygon',
+          points: parse<number[]>(z.points, []),
+          revealed: Number(z.revealed) === 1,
+        })),
+      },
     };
   }
 
@@ -285,10 +314,22 @@ export function openDatabase(dataDir: string) {
     tx(() => {
       const mapAssetId = scene.map ? assetIdForUrl(scene.map.url, 'map') : null;
       db.prepare(
-        `INSERT INTO scenes (id, name, map_asset_id, grid, view) VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO scenes (id, name, map_asset_id, grid, view, fog_enabled, fog_gm_opacity) VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET name = excluded.name, map_asset_id = excluded.map_asset_id,
-           grid = excluded.grid, view = excluded.view, updated_at = datetime('now')`,
-      ).run(scene.id, scene.name.trim() || "Sans nom", mapAssetId, json(scene.grid), json(scene.view));
+           grid = excluded.grid, view = excluded.view, fog_enabled = excluded.fog_enabled,
+           fog_gm_opacity = excluded.fog_gm_opacity, updated_at = datetime('now')`,
+      ).run(
+        scene.id, scene.name.trim() || 'Sans nom', mapAssetId, json(scene.grid), json(scene.view),
+        scene.fog.enabled ? 1 : 0, scene.fog.gmOpacity,
+      );
+
+      db.prepare('DELETE FROM fog_zones WHERE scene_id = ?').run(scene.id);
+      const insertZone = db.prepare(
+        'INSERT INTO fog_zones (id, scene_id, name, kind, points, revealed, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      );
+      scene.fog.zones.forEach((z, i) =>
+        insertZone.run(z.id, scene.id, z.name, z.kind, json(z.points.map((n) => Math.round(n * 10) / 10)), z.revealed ? 1 : 0, i),
+      );
 
       db.prepare('DELETE FROM tokens WHERE scene_id = ?').run(scene.id);
       const insert = db.prepare(
@@ -468,6 +509,7 @@ export function openDatabase(dataDir: string) {
         grid: { ...DEFAULT_SCENE.grid, ...old.grid },
         view: { ...DEFAULT_SCENE.view, ...old.view },
         tokens: old.tokens ?? [],
+        fog: DEFAULT_SCENE.fog,
       };
       saveScene(scene);
       setSetting('active_scene_id', scene.id);

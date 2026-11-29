@@ -150,3 +150,9 @@ button.danger { background: var(--danger); border-color: var(--danger); }
   margin-left: 8px; font-size: 0.7rem; font-weight: 600; padding: 1px 7px; border-radius: 10px;
   background: color-mix(in srgb, var(--ok) 25%, transparent); color: var(--ok); vertical-align: middle;
 }
+
+/* ---------- Brouillard de guerre ---------- */
+.tool-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tool.active { background: color-mix(in srgb, var(--accent) 22%, var(--panel-2)); border-color: var(--accent); }
+.zone-name { flex: 1; min-width: 0; background: transparent; border-color: transparent; padding: 2px 4px; }
+.zone-name:focus { border-color: var(--border); background: var(--panel); outline: none; }
