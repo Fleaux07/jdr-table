@@ -1,11 +1,38 @@
 import { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import { Board } from '../board/Board';
 import { useSync, useWindowSize } from '../net/useSync';
+import type { QrInfo } from '../shared/types';
+
+/**
+ * QR code d'une fiche, affiché par le MJ. Le lien utilise l'adresse par laquelle la télé joint le PC :
+ * c'est forcément une adresse que les téléphones du même Wi-Fi peuvent joindre aussi.
+ */
+function QrOverlay({ qr }: { qr: QrInfo }) {
+  // Télé branchée en HDMI (page ouverte en « localhost ») : on prend l'adresse Wi-Fi du PC.
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const base = local && qr.lanBase ? qr.lanBase : location.origin;
+  const url = `${base}/perso/${qr.code}`;
+  const [img, setImg] = useState<string | null>(null);
+  useEffect(() => {
+    QRCode.toDataURL(url, { margin: 2, width: 720, errorCorrectionLevel: 'M' }).then(setImg);
+  }, [url]);
+  return (
+    <div className="qr-overlay">
+      <div className="qr-card">
+        <h2>📱 {qr.name}</h2>
+        {img && <img src={img} alt="" />}
+        <p>Scanne ce code avec ton téléphone pour ouvrir ta fiche</p>
+        <small>Le téléphone doit être sur le même Wi-Fi que l'ordinateur.</small>
+      </div>
+    </div>
+  );
+}
 
 /** Écran joueurs (la télé) : plein écran, aucune interface, cadrage piloté par le MJ. */
 export function PlayerApp() {
   const size = useWindowSize();
-  const { scene, connected, ruler, effects } = useSync('player', size);
+  const { scene, connected, ruler, effects, qr } = useSync('player', size);
   const [hint, setHint] = useState(true);
   // Son bloqué par le navigateur (aucun clic sur la page) : on demande de toucher l'écran, puis on rejoue.
   const [blockedSound, setBlockedSound] = useState<string | null>(null);
@@ -57,6 +84,7 @@ export function PlayerApp() {
       <Board scene={scene} width={size.w} height={size.h} transform={transform} ruler={ruler} effects={effects} />
       {!connected && <div className="player-banner">Connexion perdue… reconnexion en cours</div>}
       {blockedSound && <div className="player-banner sound">🔊 Touchez l'écran pour activer le son</div>}
+      {qr && <QrOverlay qr={qr} />}
       {hint && (
         <button className="player-hint" onClick={toggleFullscreen}>
           Plein écran (ou double-clic)

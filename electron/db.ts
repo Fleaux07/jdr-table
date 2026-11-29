@@ -19,6 +19,7 @@ import {
   type CharacterItem,
   type CharacterSpell,
   type CharacterSpellSlot,
+  type CharacterSummary,
   type Creature,
   type FeatureSource,
   type SkillKey,
@@ -581,17 +582,19 @@ export function openDatabase(dataDir: string) {
           // Un pion lié prend nom, couleur, taille et image dans la bibliothèque (tt).
           `SELECT t.*, a.file AS image_file,
              tt.id AS tpl_id, tt.name AS tpl_name, tt.color AS tpl_color, tt.size AS tpl_size, ta.file AS tpl_image,
-             c.hp_max AS creature_hp_max
+             c.hp_max AS creature_hp_max,
+             ch.id AS character_id, ch.hp_max AS ch_hp_max, ch.hp_current AS ch_hp_current, ch.hp_temp AS ch_hp_temp
            FROM tokens t
            LEFT JOIN creatures c ON c.id = t.creature_id
            LEFT JOIN assets a ON a.id = t.image_asset_id
            LEFT JOIN token_templates tt ON tt.id = t.template_id
+           LEFT JOIN characters ch ON ch.id = tt.character_id
            LEFT JOIN assets ta ON ta.id = tt.image_asset_id
            WHERE t.scene_id = ? ORDER BY t.sort_order`,
         )
         .all(id) as Row[]
-    ).map(
-      (t): Token => ({
+    ).map((t): Token => {
+      const token: Token = {
         id: String(t.id),
         templateId: t.tpl_id ? String(t.tpl_id) : null,
         name: String(t.tpl_id ? t.tpl_name : t.name),
@@ -609,8 +612,16 @@ export function openDatabase(dataDir: string) {
         hpTemp: Number(t.hp_temp),
         conditions: parse(t.conditions, []),
         initiative: t.initiative == null ? null : Number(t.initiative),
-      }),
-    );
+      };
+      // Pion d'un personnage joueur : ses PV sont ceux de la fiche du personnage (une seule source).
+      if (t.character_id) {
+        token.characterId = String(t.character_id);
+        token.hpMax = Number(t.ch_hp_max);
+        token.hpCurrent = t.ch_hp_current == null ? Number(t.ch_hp_max) : Number(t.ch_hp_current);
+        token.hpTemp = Number(t.ch_hp_temp);
+      }
+      return token;
+    });
     return {
       id: String(s.id),
       name: String(s.name),
@@ -1116,8 +1127,9 @@ export function openDatabase(dataDir: string) {
   function getCharacter(id: string): Character | null {
     const r = db
       .prepare(
-        `SELECT ch.*, ra.name AS race_name, bg.name AS background_name FROM characters ch
+        `SELECT ch.*, ra.name AS race_name, bg.name AS background_name, a.file AS portrait_file FROM characters ch
          LEFT JOIN races ra ON ra.id = ch.race_id LEFT JOIN backgrounds bg ON bg.id = ch.background_id
+         LEFT JOIN assets a ON a.id = ch.token_asset_id
          WHERE ch.id = ?`,
       )
       .get(id) as Row | undefined;
@@ -1279,6 +1291,8 @@ export function openDatabase(dataDir: string) {
       treasure: String(r.treasure),
       notes: String(r.notes),
       tokenAssetId: (r.token_asset_id as string | null) ?? null,
+      portraitUrl: r.portrait_file ? urlOf(String(r.portrait_file)) : undefined,
+      accessCode: String(r.access_code),
       classes,
       spells,
       spellSlots,
@@ -1301,12 +1315,166 @@ export function openDatabase(dataDir: string) {
     };
   }
 
-  function listCharacters(): { id: string; name: string; summary: string }[] {
+  function listCharacters(): CharacterSummary[] {
     return (db.prepare('SELECT id FROM characters ORDER BY name COLLATE NOCASE').all() as Row[]).map((r) => {
       const c = getCharacter(String(r.id))!;
       const cls = c.classes.map((k) => `${k.name}${k.subclass ? ` (${k.subclass})` : ''} ${k.level}`).join(' / ');
-      return { id: c.id, name: c.name, summary: [cls, c.raceName].filter(Boolean).join(' · ') };
+      return {
+        id: c.id,
+        name: c.name,
+        summary: [cls, c.raceName].filter(Boolean).join(' · '),
+        portraitUrl: c.portraitUrl,
+        accessCode: c.accessCode,
+      };
     });
+  }
+
+  const newAccessCode = () => crypto.randomBytes(9).toString('base64url');
+
+  function getCharacterByCode(code: string): Character | null {
+    const r = db.prepare('SELECT id FROM characters WHERE access_code = ?').get(code) as Row | undefined;
+    return r ? getCharacter(String(r.id)) : null;
+  }
+
+  /** Nouvelle fiche vierge. */
+  function createBlankCharacter(name: string): string {
+    const id = newId();
+    db.prepare('INSERT INTO characters (id, name, access_code) VALUES (?, ?, ?)').run(
+      id, name.trim() || 'Nouveau personnage', newAccessCode(),
+    );
+    return id;
+  }
+
+  function deleteCharacter(id: string) {
+    db.prepare('DELETE FROM characters WHERE id = ?').run(id);
+  }
+
+  /** Nouveau code d'accès : l'ancien lien / QR code ne fonctionne plus. */
+  function regenerateAccessCode(id: string): string {
+    const code = newAccessCode();
+    db.prepare(`UPDATE characters SET access_code = ?, updated_at = datetime('now') WHERE id = ?`).run(code, id);
+    return code;
+  }
+
+  /** PV du personnage (modifiés depuis un de ses pions sur la carte). */
+  function setCharacterHp(id: string, hp: { hpCurrent: number | null; hpMax: number; hpTemp: number }) {
+    db.prepare(
+      `UPDATE characters SET hp_current = ?, hp_max = ?, hp_temp = ?, updated_at = datetime('now') WHERE id = ?`,
+    ).run(hp.hpCurrent, Math.max(1, hp.hpMax), Math.max(0, hp.hpTemp), id);
+  }
+
+  /**
+   * Enregistre la fiche modifiée par le MJ. Les listes (classes, sorts, objets…) sont réécrites ;
+   * les catalogues (classes, races, objets, capacités…) sont retrouvés par leur nom, ou créés.
+   */
+  function updateCharacter(id: string, c: Character): Character | null {
+    if (!getCharacter(id)) return null;
+    const int = (v: unknown, min = 0, def = 0) =>
+      v !== '' && v != null && Number.isFinite(Number(v)) ? Math.max(min, Math.round(Number(v))) : def;
+    const str = (v: unknown) => (typeof v === 'string' ? v : '');
+    const named = <T extends { name: string }>(list: unknown): T[] =>
+      Array.isArray(list) ? (list as T[]).filter((x) => x && str(x.name).trim()) : [];
+    tx(() => {
+      const raceId = str(c.raceName).trim() ? findOrCreate('races', str(c.raceName)) : null;
+      const backgroundId = str(c.backgroundName).trim() ? findOrCreate('backgrounds', str(c.backgroundName)) : null;
+      const a = c.abilities ?? ({} as Character['abilities']);
+      const coins = c.coins ?? ({} as Character['coins']);
+      const saveProfs = (Array.isArray(c.saveProfs) ? c.saveProfs : []).filter((k) => ABILITY_KEYS.includes(k));
+      const skillProfs = Object.fromEntries(
+        Object.entries(c.skillProfs ?? {}).filter(([k, v]) => k in SKILLS && (v === 1 || v === 2)),
+      );
+      const bonuses = Object.fromEntries(
+        Object.entries(c.bonuses ?? {}).filter(([, v]) => typeof v === 'number' && Number.isFinite(v)),
+      );
+      db.prepare(
+        `UPDATE characters SET name = ?, player_name = ?, race_id = ?, background_id = ?, alignment = ?, xp = ?,
+           str = ?, dex = ?, con = ?, int = ?, wis = ?, cha = ?, save_profs = ?, skill_profs = ?, bonuses = ?,
+           ac = ?, speed_m = ?, hp_max = ?, hp_current = ?, hp_temp = ?, hit_dice_used = ?, death_successes = ?,
+           death_failures = ?, inspiration = ?, prof_weapons = ?, prof_armor = ?, prof_tools = ?, languages = ?,
+           cp = ?, sp = ?, ep = ?, gp = ?, pp = ?, personality = ?, ideals = ?, bonds = ?, flaws = ?,
+           age = ?, height = ?, weight = ?, eyes = ?, skin = ?, hair = ?, appearance = ?, backstory = ?, allies = ?,
+           extra_features = ?, treasure = ?, notes = ?, token_asset_id = ?, updated_at = datetime('now')
+         WHERE id = ?`,
+      ).run(
+        str(c.name).trim() || 'Sans nom', str(c.playerName), raceId, backgroundId, str(c.alignment), int(c.xp),
+        int(a.str, 1, 10), int(a.dex, 1, 10), int(a.con, 1, 10), int(a.int, 1, 10), int(a.wis, 1, 10), int(a.cha, 1, 10),
+        json(saveProfs), json(skillProfs), json(bonuses),
+        int(c.ac, 0, 10), Math.max(0, Number(c.speedM) || 0), int(c.hpMax, 1, 1),
+        c.hpCurrent == null ? null : int(c.hpCurrent), int(c.hpTemp),
+        int(c.hitDiceUsed), Math.min(3, int(c.deathSuccesses)), Math.min(3, int(c.deathFailures)), c.inspiration ? 1 : 0,
+        str(c.profWeapons), str(c.profArmor), str(c.profTools), str(c.languages),
+        int(coins.cp), int(coins.sp), int(coins.ep), int(coins.gp), int(coins.pp),
+        str(c.personality), str(c.ideals), str(c.bonds), str(c.flaws),
+        str(c.age), str(c.height), str(c.weight), str(c.eyes), str(c.skin), str(c.hair), str(c.appearance),
+        str(c.backstory), str(c.allies), str(c.extraFeatures), str(c.treasure), str(c.notes),
+        c.portraitUrl ? assetIdForUrl(c.portraitUrl, 'token') : null, id,
+      );
+
+      db.prepare('DELETE FROM character_classes WHERE character_id = ?').run(id);
+      named<CharacterClass>(c.classes).forEach((k, i) => {
+        const ability = ABILITY_KEYS.includes(k.spellAbility as Ability) ? k.spellAbility : null;
+        const classId = findOrCreate('classes', str(k.name));
+        db.prepare(`UPDATE classes SET hit_die = ?, spell_ability = ?, updated_at = datetime('now') WHERE id = ?`).run(
+          str(k.hitDie), ability, classId,
+        );
+        db.prepare(
+          'INSERT OR IGNORE INTO character_classes (character_id, class_id, subclass, level, sort_order) VALUES (?, ?, ?, ?, ?)',
+        ).run(id, classId, str(k.subclass), Math.min(20, int(k.level, 1, 1)), i);
+      });
+
+      db.prepare('DELETE FROM character_spells WHERE character_id = ?').run(id);
+      named<CharacterSpell>(c.spells).forEach((sp, i) =>
+        db.prepare(
+          'INSERT OR IGNORE INTO character_spells (character_id, spell_id, prepared, sort_order) VALUES (?, ?, ?, ?)',
+        ).run(id, findOrCreateSpell(str(sp.name), '', Math.min(9, int(sp.level))), sp.prepared ? 1 : 0, i),
+      );
+
+      db.prepare('DELETE FROM character_spell_slots WHERE character_id = ?').run(id);
+      for (const sl of Array.isArray(c.spellSlots) ? c.spellSlots : []) {
+        const level = int(sl.level);
+        const max = int(sl.max);
+        if (level < 1 || level > 9 || max < 1) continue;
+        db.prepare(
+          'INSERT OR REPLACE INTO character_spell_slots (character_id, level, kind, max, used) VALUES (?, ?, ?, ?, ?)',
+        ).run(id, level, sl.kind === 'pacte' ? 'pacte' : 'normal', max, Math.min(max, int(sl.used)));
+      }
+
+      db.prepare('DELETE FROM character_items WHERE character_id = ?').run(id);
+      named<CharacterItem>(c.items).forEach((it, i) =>
+        db.prepare(
+          'INSERT INTO character_items (id, character_id, item_id, quantity, equipped, notes, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        ).run(newId(), id, findOrCreate('items', str(it.name)), int(it.quantity, 0, 1), it.equipped ? 1 : 0, str(it.notes), i),
+      );
+
+      db.prepare('DELETE FROM character_attacks WHERE character_id = ?').run(id);
+      named<CharacterAttack>(c.attacks).forEach((at, i) => {
+        const itemOk = at.itemId && db.prepare('SELECT 1 FROM items WHERE id = ?').get(at.itemId) ? at.itemId : null;
+        db.prepare(
+          'INSERT INTO character_attacks (id, character_id, name, attack_bonus, damage, notes, item_id, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        ).run(newId(), id, str(at.name), str(at.attackBonus), str(at.damage), str(at.notes), itemOk, i);
+      });
+
+      db.prepare('DELETE FROM character_features WHERE character_id = ?').run(id);
+      named<CharacterFeature>(c.features).forEach((f, i) => {
+        const types: FeatureSource[] = ['classe', 'race', 'historique', 'don', 'autre'];
+        const type: FeatureSource = types.includes(f.sourceType) ? f.sourceType : 'autre';
+        const table = type === 'classe' ? 'classes' : type === 'race' ? 'races' : type === 'historique' ? 'backgrounds' : null;
+        const src =
+          table && str(f.sourceName).trim()
+            ? (db.prepare(`SELECT id FROM ${table} WHERE name = ? COLLATE NOCASE`).get(str(f.sourceName).trim()) as Row | undefined)
+            : undefined;
+        const sourceId = src ? String(src.id) : null;
+        const featureId = findOrCreate('features', str(f.name), { source_type: type, source_id: sourceId });
+        // Catalogue partagé : description et origine modifiées ici valent pour tous les personnages.
+        db.prepare(
+          `UPDATE features SET description = ?, source_type = ?, source_id = ?, updated_at = datetime('now') WHERE id = ?`,
+        ).run(str(f.description), type, sourceId, featureId);
+        db.prepare('INSERT OR IGNORE INTO character_features (character_id, feature_id, sort_order) VALUES (?, ?, ?)').run(
+          id, featureId, i,
+        );
+      });
+    });
+    return getCharacter(id);
   }
 
   /** Crée un personnage et tout ce qui va avec (à appeler dans une transaction). Catalogues : retrouvés par nom, sinon créés. */
@@ -1326,7 +1494,7 @@ export function openDatabase(dataDir: string) {
       json(c.saveProfs), json(c.skillProfs), c.ac, c.speedM, c.hpMax, c.profWeapons, c.profArmor, c.profTools, c.languages,
       c.coins.cp, c.coins.sp, c.coins.ep, c.coins.gp, c.coins.pp, c.personality, c.ideals, c.bonds, c.flaws,
       c.age, c.height, c.weight, c.eyes, c.skin, c.hair, c.appearance, c.backstory, c.notes,
-      crypto.randomBytes(9).toString('base64url'),
+      newAccessCode(),
     );
 
     const classIds = new Map<string, string>();
@@ -1483,6 +1651,12 @@ export function openDatabase(dataDir: string) {
     deleteCreature,
     listCharacters,
     getCharacter,
+    getCharacterByCode,
+    createBlankCharacter,
+    updateCharacter,
+    deleteCharacter,
+    regenerateAccessCode,
+    setCharacterHp,
     setCharacterPortrait,
     linkTemplateToCharacter,
     getSpell,

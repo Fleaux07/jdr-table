@@ -310,7 +310,7 @@ export function TokenPanel({
           <div className="row token-edit-head">
             <h3>Pion sélectionné</h3>
             <button onClick={() => onOpenSheet(selected.id)} title="Ouvrir la fiche (ou double-clic sur le pion)">
-              📖 {selected.creatureId ? 'Fiche' : 'PV'}
+              📖 {selected.creatureId || selected.characterId ? 'Fiche' : 'PV'}
             </button>
           </div>
           <HpEditor token={selected} dispatch={dispatch} />

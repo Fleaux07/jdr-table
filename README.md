@@ -51,6 +51,17 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
 - Sur un navigateur de télé, le son peut être bloqué tant que personne n'a touché la page : la télé affiche alors
   « 🔊 Touchez l'écran pour activer le son ».
 
+### Personnages joueurs (section de droite → 🧙 Personnages)
+- **Ouvrir une fiche** : clic sur le personnage, ou double-clic sur son pion. Tout est modifiable et **enregistré
+  automatiquement** (« ✓ Enregistré »). Modificateurs, sauvegardes, compétences, DD des sorts… sont calculés.
+- **＋ Nouveau personnage** : fiche vierge + son pion dans « Mes pions ». **🗑️** supprime la fiche (le pion reste, sans fiche).
+- **Portrait** : clic sur le rond en haut de la fiche ; il devient aussi l'image de son pion.
+- **PV** : un pion de personnage a les PV de sa fiche. Dégâts sur le pion = fiche à jour (et inversement).
+- **📱 QR code** : affiche sur la télé le QR code de la fiche. Le joueur le scanne (même Wi-Fi) et retrouve sa fiche
+  sur son téléphone, **en lecture seule**, mise à jour en direct. Re-clic sur 📱 pour retirer le QR de la télé.
+  « 🔑 Nouveau lien » (en bas de la fiche) invalide l'ancien QR code.
+- Le téléphone ne reçoit que **sa** fiche : jamais la carte, ni les autres fiches, ni les routes du MJ.
+
 ### Outils (section de droite)
 - **📏 Règle** (touche **R**) : cliquer-glisser pour mesurer, comme dans Foundry VTT. La règle s'aimante au centre des cases,
   surligne les cases traversées et affiche la distance **en cases et en mètres** (1 case = 1,5 m, réglable).

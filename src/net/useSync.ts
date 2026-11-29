@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, Asset, AssetKind, ClientMessage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
+import type { Action, Asset, AssetKind, Character, CharacterSummary, ClientMessage, QrInfo, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
 import { FX_DURATION, type ActiveFx } from '../board/FxLayer';
 
 /**
@@ -33,6 +33,9 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
     setEffects((list) => [...list.filter((e) => e.id !== fx.id), active]);
     setTimeout(() => setEffects((list) => list.filter((e) => e.id !== fx.id)), FX_DURATION + 100);
   }, []);
+  const [qr, setQr] = useState<QrInfo | null>(null); // QR code d'une fiche affiché sur la télé
+  // MJ : une fiche de personnage a changé (n augmente à chaque fois, pour recharger).
+  const [characterEvent, setCharacterEvent] = useState<{ id: string; n: number } | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Enregistrement : « pending » dès qu'on modifie, « saved » quand le serveur a écrit dans la base.
@@ -65,6 +68,8 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
         else if (msg.type === 'ruler') setRuler(msg.ruler);
         else if (msg.type === 'fx') showFx(msg.fx);
         else if (msg.type === 'version') reloadIfOutdated(msg.build);
+        else if (msg.type === 'qr') setQr(msg.qr);
+        else if (msg.type === 'character-changed') setCharacterEvent((ev) => ({ id: msg.id, n: (ev?.n ?? 0) + 1 }));
         else if (msg.type === 'saved') setSaveState({ pending: false, at: msg.at });
         else if (msg.type === 'error') setError(msg.message);
       };
@@ -139,7 +144,16 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
     [showFx],
   );
 
-  return { scene, info, templates, ruler, effects, connected, error, dispatch, saveState, saveNow, sendRuler, castFx };
+  /** MJ : affiche le QR code d'un personnage sur la télé (null = le retirer). */
+  const showQr = useCallback((characterId: string | null) => {
+    const ws = wsRef.current;
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'qr', characterId } satisfies ClientMessage));
+  }, []);
+
+  return {
+    scene, info, templates, ruler, effects, qr, characterEvent, connected, error,
+    dispatch, saveState, saveNow, sendRuler, castFx, showQr,
+  };
 }
 
 /** Taille de la fenêtre, mise à jour au redimensionnement. */
@@ -230,3 +244,72 @@ export const spellsApi = {
       body: JSON.stringify(fx),
     }),
 };
+
+// ---------------------------------------------------------------- personnages joueurs
+
+const charUrl = (id: string) => `/api/characters/${encodeURIComponent(id)}`;
+
+export const charactersApi = {
+  list: () => api<CharacterSummary[]>('/api/characters'),
+  get: (id: string) => api<Character>(charUrl(id)),
+  create: (name: string) =>
+    api<{ id: string }>('/api/characters', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    }),
+  update: (c: Character) =>
+    api<Character>(charUrl(c.id), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(c),
+    }),
+  remove: (id: string) => api<{ ok: true }>(charUrl(id), { method: 'DELETE' }),
+  newCode: (id: string) => api<{ code: string }>(`${charUrl(id)}/new-code`, { method: 'POST' }),
+};
+
+/** Téléphone d'un joueur : sa fiche, reçue et mise à jour en direct (lecture seule). */
+export function useCharacterSheet(code: string) {
+  const [character, setCharacter] = useState<Character | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [connected, setConnected] = useState(false);
+  useEffect(() => {
+    let stopped = false;
+    let retry: ReturnType<typeof setTimeout>;
+    let delay = 500;
+    let ws: WebSocket | null = null;
+    const connect = () => {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      const sock = new WebSocket(`${proto}://${location.host}/ws`);
+      ws = sock;
+      sock.onopen = () => {
+        delay = 500;
+        setConnected(true);
+        sock.send(JSON.stringify({ type: 'hello', role: 'sheet', code } satisfies ClientMessage));
+      };
+      sock.onmessage = (e) => {
+        const msg = JSON.parse(e.data) as ServerMessage;
+        if (msg.type === 'character') {
+          setCharacter(msg.character);
+          setError(null);
+        } else if (msg.type === 'error') {
+          setError(msg.message);
+          stopped = true; // lien plus valide : inutile de réessayer
+        } else if (msg.type === 'version') reloadIfOutdated(msg.build);
+      };
+      sock.onclose = () => {
+        setConnected(false);
+        if (stopped) return;
+        retry = setTimeout(connect, delay);
+        delay = Math.min(delay * 2, 5000);
+      };
+    };
+    connect();
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+      ws?.close();
+    };
+  }, [code]);
+  return { character, error, connected };
+}

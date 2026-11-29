@@ -39,6 +39,7 @@ export interface Token {
   // --- Infos MJ (jamais envoyées à la télé) ---
   templateId?: string | null; // pion de la bibliothèque « Mes pions » dont il est issu
   creatureId?: string | null; // statblock lié (bestiaire)
+  characterId?: string | null; // personnage joueur lié (ses PV sont ceux de la fiche du personnage)
   hpCurrent?: number | null;
   hpMax?: number | null; // PV max : ceux de la fiche liée, ou propres au pion (ex. un PJ)
   hpTemp?: number; // PV temporaires (absorbent les dégâts en premier)
@@ -137,11 +138,13 @@ export interface GmInfo {
 
 export type ClientMessage =
   | { type: 'hello'; role: 'gm' | 'player'; screen?: ScreenSize }
+  | { type: 'hello'; role: 'sheet'; code: string } // téléphone d'un joueur : sa fiche, via le code du QR
   | { type: 'screen'; screen: ScreenSize }
   | { type: 'action'; action: Action }
   | { type: 'save' } // « Enregistrer maintenant »
   | { type: 'ruler'; ruler: Ruler | null; shared: boolean } // règle du MJ (shared = montrée à la télé)
-  | { type: 'fx'; fx: FxEvent; shared: boolean }; // effet lancé par le MJ (shared = montré à la télé)
+  | { type: 'fx'; fx: FxEvent; shared: boolean } // effet lancé par le MJ (shared = montré à la télé)
+  | { type: 'qr'; characterId: string | null }; // MJ : afficher (ou retirer) le QR d'un personnage sur la télé
 
 export type ServerMessage =
   | { type: 'state'; scene: Scene }
@@ -151,7 +154,18 @@ export type ServerMessage =
   | { type: 'ruler'; ruler: Ruler | null } // règle affichée en direct (non enregistrée)
   | { type: 'version'; build: string | null } // version du code servi (null en développement)
   | { type: 'fx'; fx: FxEvent } // effet à afficher (et son à jouer sur la télé)
+  | { type: 'qr'; qr: QrInfo | null } // QR code affiché sur la télé
+  | { type: 'character'; character: Character } // téléphone : sa fiche (à jour)
+  | { type: 'character-changed'; id: string } // MJ : une fiche a changé (à recharger)
   | { type: 'error'; message: string };
+
+/** QR code d'accès à une fiche, affiché sur la télé. */
+export interface QrInfo {
+  characterId: string;
+  name: string;
+  code: string; // la télé construit le lien : <son adresse>/perso/<code>
+  lanBase: string | null; // adresse du PC sur le Wi-Fi (si la télé est branchée au PC en « localhost »)
+}
 
 export const DEFAULT_SCENE_NAME = 'Nouvelle carte';
 
@@ -435,6 +449,15 @@ export interface CharacterFeature {
   sourceName: string; // « Occultiste », « Tieffelin », « Hanté »
 }
 
+/** Résumé d'un personnage (liste des personnages). */
+export interface CharacterSummary {
+  id: string;
+  name: string;
+  summary: string; // « Occultiste (Fiélon) 1 · Tieffelin »
+  portraitUrl?: string;
+  accessCode: string;
+}
+
 /** Fiche d'un personnage joueur : ce que le joueur écrit (enregistré) + ce que la fiche calcule. */
 export interface Character {
   id: string;
@@ -481,6 +504,8 @@ export interface Character {
   treasure: string;
   notes: string;
   tokenAssetId: string | null;
+  portraitUrl?: string; // image du personnage
+  accessCode: string; // code du lien / QR code du téléphone
   classes: CharacterClass[];
   spells: CharacterSpell[];
   spellSlots: CharacterSpellSlot[];

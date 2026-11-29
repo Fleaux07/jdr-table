@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Board, type FogTool, type Transform } from '../board/Board';
 import { uploadImage, useSync } from '../net/useSync';
 import { DEFAULT_SCENE_NAME, sceneSize, type FogZone, type Ruler, type Scene, type ScreenSize, type Spell } from '../shared/types';
+import { CharacterSheet } from './CharacterSheet';
+import { CharactersPanel } from './CharactersPanel';
 import { FogPanel } from './FogPanel';
 import { GridPanel, MapPanel, PlayerScreenPanel, TokenPanel } from './panels';
 import { SceneBar } from './SceneBar';
@@ -32,8 +34,10 @@ function fitTransform(scene: Scene, w: number, h: number): Transform {
 }
 
 export function GmApp() {
-  const { scene, info, templates, effects, connected, error, dispatch, saveState, saveNow, sendRuler, castFx } =
-    useSync('gm');
+  const {
+    scene, info, templates, effects, qr, characterEvent, connected, error,
+    dispatch, saveState, saveNow, sendRuler, castFx, showQr,
+  } = useSync('gm');
   const [browserOpen, setBrowserOpen] = useState(false);
   const [boardRef, boardSize] = useElementSize<HTMLDivElement>();
   const [transform, setTransform] = useState<Transform | null>(null);
@@ -41,9 +45,22 @@ export function GmApp() {
   // Fiche ouverte (volet à droite du plateau) : celle d'un pion de la carte affichée.
   const [sheetTokenId, setSheetTokenId] = useState<string | null>(null);
   const sheetToken = scene?.tokens.find((t) => t.id === sheetTokenId) ?? null;
+  // Fiche d'un personnage joueur ouverte (depuis « Personnages » ou en double-cliquant sur son pion).
+  const [sheetCharacterId, setSheetCharacterId] = useState<string | null>(null);
   const openSheet = (id: string) => {
     setSelectedId(id);
-    setSheetTokenId(id);
+    const token = scene?.tokens.find((t) => t.id === id);
+    if (token?.characterId) {
+      setSheetTokenId(null);
+      setSheetCharacterId(token.characterId);
+    } else {
+      setSheetCharacterId(null);
+      setSheetTokenId(id);
+    }
+  };
+  const openCharacter = (id: string | null) => {
+    setSheetTokenId(null);
+    setSheetCharacterId(id);
   };
 
   // Lancer un sort : « ✨ Lancer » sur la fiche du sort, puis clic sur le pion ciblé.
@@ -182,7 +199,10 @@ export function GmApp() {
       if (!e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'v') setTool('select');
       if (e.key === 'Escape') {
         if (casting) setCasting(null);
-        else setSheetTokenId(null);
+        else {
+          setSheetTokenId(null);
+          setSheetCharacterId(null);
+        }
       }
       if (e.key === 'Delete' && selectedId) {
         dispatch({ type: 'token/remove', id: selectedId });
@@ -310,7 +330,17 @@ export function GmApp() {
           </button>
         )}
         {/* Pendant le choix de la cible, la fiche s'efface pour libérer le plateau (elle revient après). */}
-        {sheetToken && !casting && (
+        {sheetCharacterId && !casting && (
+          <CharacterSheet
+            key={sheetCharacterId}
+            id={sheetCharacterId}
+            characterEvent={characterEvent}
+            onClose={() => setSheetCharacterId(null)}
+            qrShown={qr?.characterId === sheetCharacterId}
+            onShowQr={showQr}
+          />
+        )}
+        {sheetToken && !sheetCharacterId && !casting && (
           <StatSheet token={sheetToken} dispatch={dispatch} onClose={() => setSheetTokenId(null)} onCast={setCasting} />
         )}
         {casting && (
@@ -328,7 +358,16 @@ export function GmApp() {
           dispatch={dispatch}
           rulerShared={rulerShared}
           onRulerShared={setRulerShared}
-        />
+        >
+          <CharactersPanel
+            openId={sheetCharacterId}
+            onOpen={openCharacter}
+            qr={qr}
+            onShowQr={showQr}
+            characterEvent={characterEvent}
+            info={info}
+          />
+        </Toolbox>
       )}
       {browserOpen && <SceneBrowser onClose={() => setBrowserOpen(false)} />}
     </div>

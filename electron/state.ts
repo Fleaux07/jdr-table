@@ -1,5 +1,5 @@
 import { visibleThroughFog } from '../src/shared/geometry.js';
-import { LINKED_TOKEN_FIELDS, type Action, type Fog, type LinkedTokenField, type Scene, type Token, type TokenTemplate } from '../src/shared/types.js';
+import { LINKED_TOKEN_FIELDS, type Action, type Character, type Fog, type LinkedTokenField, type Scene, type Token, type TokenTemplate } from '../src/shared/types.js';
 import type { Db } from './db.js';
 
 /** Applique une action du MJ à la scène et renvoie la nouvelle scène. */
@@ -93,11 +93,52 @@ export class SceneStore {
     this.scene = db.getActiveScene();
   }
 
+  /** Appelé quand la fiche d'un personnage change depuis la carte (ex. PV de son pion). */
+  onCharacterChanged: ((id: string) => void) | null = null;
+
   apply(action: Action): Scene {
     this.scene = reduce(this.scene, this.linkTemplates(action));
+    this.syncCharacterHp(action);
     this.dirty = true;
     this.scheduleSave();
     return this.scene;
+  }
+
+  /** PV modifiés sur le pion d'un personnage : on les écrit dans sa fiche, et ses autres pions suivent. */
+  private syncCharacterHp(action: Action) {
+    if (action.type !== 'token/update') return;
+    if (!('hpCurrent' in action.patch || 'hpMax' in action.patch || 'hpTemp' in action.patch)) return;
+    const token = this.scene.tokens.find((t) => t.id === action.id);
+    if (!token?.characterId) return;
+    const hp = { hpCurrent: token.hpCurrent ?? null, hpMax: token.hpMax ?? 1, hpTemp: token.hpTemp ?? 0 };
+    this.db.setCharacterHp(token.characterId, hp);
+    this.setCharacterTokensHp(token.characterId, hp);
+    this.onCharacterChanged?.(token.characterId);
+  }
+
+  private setCharacterTokensHp(characterId: string, hp: { hpCurrent: number | null; hpMax: number; hpTemp: number }) {
+    this.scene = {
+      ...this.scene,
+      tokens: this.scene.tokens.map((t) =>
+        t.characterId === characterId
+          ? { ...t, hpMax: hp.hpMax, hpCurrent: hp.hpCurrent ?? hp.hpMax, hpTemp: hp.hpTemp }
+          : t,
+      ),
+    };
+  }
+
+  /** La fiche d'un personnage a changé (écran MJ) : ses pions sur la carte affichée reprennent ses PV. */
+  applyCharacter(c: Character | null, id: string) {
+    if (c) this.setCharacterTokensHp(c.id, { hpCurrent: c.hpCurrent, hpMax: c.hpMax, hpTemp: c.hpTemp });
+    else {
+      // Personnage supprimé : ses pions restent, sans lien.
+      this.scene = {
+        ...this.scene,
+        tokens: this.scene.tokens.map((t) => (t.characterId === id ? { ...t, characterId: null } : t)),
+      };
+    }
+    this.dirty = true;
+    this.scheduleSave();
   }
 
   /**
@@ -114,6 +155,8 @@ export class SceneStore {
       this.onTemplatesChanged?.();
       // Pion relié à une fiche : il en reçoit le lien et ses PV au maximum (chaque exemplaire a les siens).
       const creature = tpl.creatureId ? this.db.getCreature(tpl.creatureId) : null;
+      // Pion d'un personnage joueur : ses PV sont ceux de la fiche du personnage.
+      const character = tpl.characterId ? this.db.getCharacter(tpl.characterId) : null;
       return {
         ...action,
         token: {
@@ -124,6 +167,12 @@ export class SceneStore {
           size: tpl.size,
           imageUrl: tpl.imageUrl,
           ...(creature && { creatureId: creature.id, hpMax: creature.hpMax, hpCurrent: t.hpCurrent ?? creature.hpMax }),
+          ...(character && {
+            characterId: character.id,
+            hpMax: character.hpMax,
+            hpCurrent: character.hpCurrent ?? character.hpMax,
+            hpTemp: character.hpTemp,
+          }),
         },
       };
     }

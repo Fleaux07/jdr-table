@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Action, Grid } from '../shared/types';
 
 export type GmTool = 'select' | 'ruler';
@@ -15,6 +16,7 @@ export function Toolbox({
   dispatch,
   rulerShared,
   onRulerShared,
+  children,
 }: {
   tool: GmTool;
   onTool: (t: GmTool) => void;
@@ -22,6 +24,7 @@ export function Toolbox({
   dispatch: (a: Action) => void;
   rulerShared: boolean;
   onRulerShared: (v: boolean) => void;
+  children?: ReactNode; // autres sections (ex. Personnages)
 }) {
   const setGrid = (patch: Partial<Grid>) => dispatch({ type: 'grid/update', patch });
 
@@ -99,6 +102,7 @@ export function Toolbox({
           </p>
         </section>
       )}
+      {children}
     </aside>
   );
 }

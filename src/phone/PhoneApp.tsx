@@ -1,0 +1,323 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { ABILITY_LIST, COIN_LABELS, FEATURE_SOURCE_LABELS, abilityShort, meters, signed, spellLevelLabel } from '../character/common';
+import { useCharacterSheet } from '../net/useSync';
+import { SKILLS, type Character, type SkillKey } from '../shared/types';
+
+type Tab = 'combat' | 'sorts' | 'competences' | 'sac' | 'perso';
+const TABS: { id: Tab; icon: string; label: string }[] = [
+  { id: 'combat', icon: '⚔️', label: 'Combat' },
+  { id: 'sorts', icon: '✨', label: 'Sorts' },
+  { id: 'competences', icon: '🎯', label: 'Compét.' },
+  { id: 'sac', icon: '🎒', label: 'Sac' },
+  { id: 'perso', icon: '📜', label: 'Perso' },
+];
+
+/** Téléphone d'un joueur : sa fiche (ouverte par le QR code), en lecture seule, mise à jour en direct par le MJ. */
+export function PhoneApp({ code }: { code: string }) {
+  const { character: c, error, connected } = useCharacterSheet(code);
+  const [tab, setTab] = useState<Tab>(() => {
+    try {
+      return (localStorage.getItem('jdr-phone-tab') as Tab) || 'combat';
+    } catch {
+      return 'combat';
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('jdr-phone-tab', tab);
+    } catch {}
+  }, [tab]);
+  useEffect(() => {
+    if (c) document.title = `${c.name} — fiche`;
+  }, [c?.name]);
+
+  if (error) return <div className="ph-message">⚠️ {error}</div>;
+  if (!c) return <div className="ph-message">Ouverture de ta fiche…</div>;
+
+  return (
+    <div className="ph-root">
+      <Header c={c} />
+      {!connected && <div className="ph-offline">Connexion perdue… reconnexion</div>}
+      <main className="ph-content">
+        {tab === 'combat' && <CombatTab c={c} />}
+        {tab === 'sorts' && <SpellsTab c={c} />}
+        {tab === 'competences' && <SkillsTab c={c} />}
+        {tab === 'sac' && <BagTab c={c} />}
+        {tab === 'perso' && <PersoTab c={c} />}
+      </main>
+      <nav className="ph-tabs">
+        {TABS.map((t) => (
+          <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>
+            <span>{t.icon}</span>
+            {t.label}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+function Header({ c }: { c: Character }) {
+  const max = c.hpMax;
+  const cur = c.hpCurrent ?? max;
+  const ratio = max > 0 ? Math.max(0, Math.min(1, cur / max)) : 0;
+  const color = ratio > 0.5 ? '#4caf6a' : ratio > 0.25 ? '#e0a43c' : '#d9534f';
+  return (
+    <header className="ph-header">
+      {c.portraitUrl ? <img className="ph-portrait" src={c.portraitUrl} alt="" /> : <div className="ph-portrait">{c.name.charAt(0)}</div>}
+      <div className="ph-id">
+        <h1>{c.name}</h1>
+        <p>
+          {[c.classes.map((k) => `${k.name}${k.subclass ? ` (${k.subclass})` : ''} ${k.level}`).join(' / '), c.raceName]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+        <div className="ph-hp">
+          <div className="ph-hp-bar">
+            <div style={{ width: `${ratio * 100}%`, background: color }} />
+          </div>
+          <span>
+            ❤️ {cur}/{max}
+            {c.hpTemp > 0 && <em> +{c.hpTemp}</em>}
+          </span>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function Box({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="ph-box">
+      <span className="ph-box-label">{label}</span>
+      <b>{value}</b>
+      {sub != null && <span className="ph-box-sub">{sub}</span>}
+    </div>
+  );
+}
+
+function H({ children }: { children: ReactNode }) {
+  return <h2 className="ph-h">{children}</h2>;
+}
+
+function CombatTab({ c }: { c: Character }) {
+  const d = c.derived;
+  return (
+    <>
+      <div className="ph-boxes">
+        <Box label="CA" value={c.ac} />
+        <Box label="Initiative" value={signed(d.initiative)} />
+        <Box label="Vitesse" value={meters(c.speedM)} />
+        <Box label="Maîtrise" value={signed(d.proficiencyBonus)} />
+      </div>
+      <H>Caractéristiques</H>
+      <div className="ph-abilities">
+        {ABILITY_LIST.map((a) => (
+          <div key={a.key} className="ph-ability">
+            <span>{a.short}</span>
+            <b>{signed(d.mods[a.key])}</b>
+            <small>{c.abilities[a.key]}</small>
+          </div>
+        ))}
+      </div>
+      <H>Jets de sauvegarde</H>
+      <ul className="ph-list ph-cols">
+        {ABILITY_LIST.map((a) => (
+          <li key={a.key}>
+            <span className={c.saveProfs.includes(a.key) ? 'ph-prof on' : 'ph-prof'}>●</span>
+            <b>{signed(d.saves[a.key])}</b> {a.name}
+          </li>
+        ))}
+      </ul>
+      {c.attacks.length > 0 && (
+        <>
+          <H>Attaques</H>
+          <ul className="ph-list">
+            {c.attacks.map((a, i) => (
+              <li key={i} className="ph-attack">
+                <div>
+                  <b>{a.name}</b> <span className="ph-pill">{a.attackBonus}</span> <span>{a.damage}</span>
+                </div>
+                {a.notes && <small>{a.notes}</small>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <H>Points de vie</H>
+      <div className="ph-boxes">
+        <Box label="Dés de vie" value={d.hitDice || '—'} sub={c.hitDiceUsed ? `${c.hitDiceUsed} utilisé(s)` : undefined} />
+        <Box label="Perception passive" value={d.passivePerception} />
+        <Box label="Inspiration" value={c.inspiration ? '✨' : '—'} />
+      </div>
+      {(c.deathSuccesses > 0 || c.deathFailures > 0) && (
+        <p className="ph-note">
+          Jets contre la mort : {c.deathSuccesses} succès, {c.deathFailures} échec(s)
+        </p>
+      )}
+    </>
+  );
+}
+
+function SpellsTab({ c }: { c: Character }) {
+  const d = c.derived;
+  const levels = [...new Set(c.spells.map((s) => s.level))].sort((a, b) => a - b);
+  if (!d.spellAbility && c.spells.length === 0) return <p className="ph-note">Pas de sorts.</p>;
+  return (
+    <>
+      <div className="ph-boxes">
+        <Box label="Caractéristique" value={abilityShort(d.spellAbility) || '—'} />
+        <Box label="DD des sorts" value={d.spellSaveDc ?? '—'} />
+        <Box label="Attaque de sort" value={d.spellAttack == null ? '—' : signed(d.spellAttack)} />
+      </div>
+      {levels.map((lvl) => {
+        const slots = c.spellSlots.filter((s) => s.level === lvl);
+        return (
+          <section key={lvl}>
+            <H>
+              {spellLevelLabel(lvl)}
+              {slots.map((s) => (
+                <span key={s.kind} className="ph-slots" title={s.kind === 'pacte' ? 'Emplacements de pacte' : 'Emplacements'}>
+                  {Array.from({ length: s.max }, (_, i) => (i < s.max - s.used ? '◆' : '◇')).join('')}
+                  {s.kind === 'pacte' && ' pacte'}
+                </span>
+              ))}
+            </H>
+            <ul className="ph-list">
+              {c.spells
+                .filter((s) => s.level === lvl)
+                .map((s) => (
+                  <li key={s.spellId || s.name}>
+                    ✨ {s.name}
+                    {s.prepared && <span className="ph-pill">préparé</span>}
+                  </li>
+                ))}
+            </ul>
+          </section>
+        );
+      })}
+      {/* Emplacements d'un niveau où le personnage n'a pas encore de sort */}
+      {c.spellSlots
+        .filter((s) => !levels.includes(s.level))
+        .map((s) => (
+          <p key={`${s.level}-${s.kind}`} className="ph-note">
+            {spellLevelLabel(s.level)} : {s.max - s.used}/{s.max} emplacement(s){s.kind === 'pacte' && ' de pacte'}
+          </p>
+        ))}
+    </>
+  );
+}
+
+function SkillsTab({ c }: { c: Character }) {
+  const d = c.derived;
+  return (
+    <>
+      <ul className="ph-list ph-skills">
+        {(Object.keys(SKILLS) as SkillKey[]).map((k) => {
+          const p = c.skillProfs[k] ?? 0;
+          return (
+            <li key={k} className={p ? 'on' : ''}>
+              <span className={p ? 'ph-prof on' : 'ph-prof'}>{p === 2 ? '◆' : '●'}</span>
+              <b>{signed(d.skills[k])}</b>
+              <span>
+                {SKILLS[k].label} <small>({abilityShort(SKILLS[k].ability)})</small>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="ph-note">Perception passive : {d.passivePerception}</p>
+      <H>Maîtrises et langues</H>
+      <dl className="ph-dl">
+        {c.profWeapons && <><dt>Armes</dt><dd>{c.profWeapons}</dd></>}
+        {c.profArmor && <><dt>Armures</dt><dd>{c.profArmor}</dd></>}
+        {c.profTools && <><dt>Outils</dt><dd>{c.profTools}</dd></>}
+        {c.languages && <><dt>Langues</dt><dd>{c.languages}</dd></>}
+      </dl>
+    </>
+  );
+}
+
+function BagTab({ c }: { c: Character }) {
+  return (
+    <>
+      <div className="ph-coins">
+        {(Object.keys(COIN_LABELS) as (keyof typeof COIN_LABELS)[]).map((k) => (
+          <div key={k} className={`ph-coin ${k}`}>
+            <b>{c.coins[k]}</b>
+            <span>{COIN_LABELS[k]}</span>
+          </div>
+        ))}
+      </div>
+      <H>Équipement</H>
+      <ul className="ph-list">
+        {c.items.map((it, i) => (
+          <li key={i}>
+            {it.quantity !== 1 && <b>{it.quantity}× </b>}
+            {it.name}
+            {it.equipped && <span className="ph-pill">équipé</span>}
+          </li>
+        ))}
+      </ul>
+      {c.treasure && (
+        <>
+          <H>Trésor</H>
+          <p className="ph-text">{c.treasure}</p>
+        </>
+      )}
+    </>
+  );
+}
+
+function PersoTab({ c }: { c: Character }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const text = (label: string, v: string) =>
+    v ? (
+      <>
+        <dt>{label}</dt>
+        <dd className="ph-text">{v}</dd>
+      </>
+    ) : null;
+  return (
+    <>
+      <H>Capacités et traits</H>
+      <ul className="ph-list">
+        {c.features.map((f) => (
+          <li key={f.featureId} className="ph-feature" onClick={() => setOpen(open === f.featureId ? null : f.featureId)}>
+            <div>
+              <b>{f.name}</b>{' '}
+              <small>
+                {FEATURE_SOURCE_LABELS[f.sourceType]}
+                {f.sourceName && ` · ${f.sourceName}`}
+              </small>
+            </div>
+            {open === f.featureId && <p className="ph-text">{f.description || 'Description à venir.'}</p>}
+          </li>
+        ))}
+      </ul>
+      <H>Identité</H>
+      <dl className="ph-dl">
+        {text('Historique', c.backgroundName)}
+        {text('Alignement', c.alignment)}
+        {text('Points d\'expérience', c.xp ? String(c.xp) : '')}
+        {text('Âge', c.age)}
+        {text('Taille', c.height)}
+        {text('Poids', c.weight)}
+        {text('Yeux', c.eyes)}
+        {text('Peau', c.skin)}
+        {text('Cheveux', c.hair)}
+      </dl>
+      <H>Personnalité</H>
+      <dl className="ph-dl">
+        {text('Traits', c.personality)}
+        {text('Idéaux', c.ideals)}
+        {text('Liens', c.bonds)}
+        {text('Défauts', c.flaws)}
+        {text('Apparence', c.appearance)}
+        {text('Histoire', c.backstory)}
+        {text('Alliés et organisations', c.allies)}
+        {text('Capacités supplémentaires', c.extraFeatures)}
+      </dl>
+    </>
+  );
+}

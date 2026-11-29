@@ -6,7 +6,9 @@ import express from 'express';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type {
   AssetKind,
+  Character,
   ClientMessage,
+  QrInfo,
   LinkedTokenField,
   ScreenSize,
   Ruler,
@@ -25,8 +27,9 @@ export interface ServerOptions {
 }
 
 interface Client {
-  role: 'gm' | 'player';
+  role: 'gm' | 'player' | 'sheet'; // sheet = téléphone d'un joueur (sa fiche seulement)
   screen?: ScreenSize;
+  characterId?: string; // téléphone : le personnage dont il affiche la fiche
 }
 
 const IMAGE_TYPES: Record<string, string> = {
@@ -130,12 +133,65 @@ export async function startServer(opts: ServerOptions) {
     else res.status(404).send('Fiche introuvable');
   });
 
-  // Fiches des personnages joueurs (MJ seulement pour l'instant)
+  // --- Personnages joueurs (gestion réservée au MJ ; le téléphone reçoit sa fiche par la connexion temps réel) ---
   app.get('/api/characters', gmOnly, (_req, res) => res.json(db.listCharacters()));
   app.get('/api/characters/:id', gmOnly, (req, res) => {
     const c = db.getCharacter(String(req.params.id));
     if (!c) return res.status(404).send('Personnage introuvable');
     res.json(c);
+  });
+  // Nouveau personnage : fiche vierge + son pion dans « Mes pions »
+  app.post('/api/characters', gmOnly, express.json(), (req, res) => {
+    const name = typeof req.body?.name === 'string' ? req.body.name.slice(0, 80) : '';
+    const id = db.createBlankCharacter(name);
+    const c = db.getCharacter(id)!;
+    const tpl = db.createTemplate({ name: c.name, color: '#8e44ad', size: 1 });
+    db.linkTemplateToCharacter(tpl.id, id);
+    broadcastTemplates();
+    characterChanged(id);
+    res.json({ id });
+  });
+  app.put('/api/characters/:id', gmOnly, express.json({ limit: '2mb' }), (req, res) => {
+    const id = String(req.params.id);
+    const before = db.getCharacter(id);
+    const c = before && db.updateCharacter(id, req.body as Character);
+    if (!before || !c) return res.status(404).send('Personnage introuvable');
+    // Nouveau portrait : les pions du personnage le prennent aussi.
+    if (c.portraitUrl && c.portraitUrl !== before.portraitUrl) {
+      for (const tpl of db.listTemplates().filter((t) => t.characterId === id)) {
+        const updated = db.updateTemplate(tpl.id, { imageUrl: c.portraitUrl });
+        if (updated) store.applyTemplate(updated);
+      }
+    }
+    store.applyCharacter(c, id);
+    broadcastState();
+    characterChanged(id);
+    res.json(c);
+  });
+  app.delete('/api/characters/:id', gmOnly, (req, res) => {
+    const id = String(req.params.id);
+    db.deleteCharacter(id);
+    store.applyCharacter(null, id);
+    if (qr?.characterId === id) setQr(null);
+    broadcastState();
+    broadcastTemplates();
+    characterChanged(id);
+    res.json({ ok: true });
+  });
+  // Nouveau code : l'ancien QR code / lien ne fonctionne plus (téléphones déconnectés).
+  app.post('/api/characters/:id/new-code', gmOnly, (req, res) => {
+    const id = String(req.params.id);
+    if (!db.getCharacter(id)) return res.status(404).send('Personnage introuvable');
+    const code = db.regenerateAccessCode(id);
+    for (const [ws, c] of clients) {
+      if (c.role === 'sheet' && c.characterId === id) {
+        send(ws, { type: 'error', message: "Ce lien n'est plus valide. Demande au MJ d'afficher ton QR code." });
+        ws.close();
+      }
+    }
+    if (qr?.characterId === id) setQr(id);
+    characterChanged(id);
+    res.json({ code });
   });
 
   app.get('/api/spells/:id', gmOnly, (req, res) => {
@@ -234,11 +290,43 @@ export async function startServer(opts: ServerOptions) {
 
   const send = (ws: WebSocket, msg: ServerMessage) => ws.send(JSON.stringify(msg));
 
-  const sendState = (ws: WebSocket, client: Client) =>
+  // Les téléphones (rôle « sheet ») ne reçoivent jamais la carte : seulement leur fiche.
+  const sendState = (ws: WebSocket, client: Client) => {
+    if (client.role === 'sheet') return;
     send(ws, {
       type: 'state',
       scene: client.role === 'gm' ? store.scene : toPlayerView(store.scene),
     });
+  };
+
+  // QR code d'accès à une fiche, affiché sur la télé (et signalé au MJ).
+  let qr: QrInfo | null = null;
+  const sendQr = (ws: WebSocket, c: Client) => {
+    if (c.role !== 'sheet') send(ws, { type: 'qr', qr });
+  };
+  function setQr(characterId: string | null) {
+    const c = characterId ? db.getCharacter(characterId) : null;
+    const ip = lanAddresses()[0];
+    qr = c ? { characterId: c.id, name: c.name, code: c.accessCode, lanBase: ip ? `http://${ip}:${opts.port}` : null } : null;
+    for (const [ws, client] of clients) sendQr(ws, client);
+  }
+
+  /** Une fiche a changé : le MJ la recharge, le téléphone du joueur reçoit la nouvelle version. */
+  function characterChanged(id: string) {
+    const c = db.getCharacter(id);
+    if (qr?.characterId === id && (!c || c.name !== qr.name)) setQr(c ? id : null);
+    for (const [ws, client] of clients) {
+      if (client.role === 'gm') send(ws, { type: 'character-changed', id });
+      else if (client.role === 'sheet' && client.characterId === id) {
+        if (c) send(ws, { type: 'character', character: c });
+        else {
+          send(ws, { type: 'error', message: 'Cette fiche a été supprimée par le MJ.' });
+          ws.close();
+        }
+      }
+    }
+  }
+  store.onCharacterChanged = characterChanged;
 
   const gmInfo = () => ({
     playerUrls: lanAddresses().map((ip) => `http://${ip}:${opts.port}/player`),
@@ -255,8 +343,9 @@ export async function startServer(opts: ServerOptions) {
   /** Envoie la carte active à tous les écrans (chacun reçoit ce qu'il a le droit de voir). */
   // Règle du MJ : relayée en direct à tous les écrans, jamais enregistrée.
   let ruler: { ruler: Ruler | null; shared: boolean } = { ruler: null, shared: true };
-  const sendRuler = (ws: WebSocket, c: Client) =>
-    send(ws, { type: 'ruler', ruler: c.role === 'gm' || ruler.shared ? ruler.ruler : null });
+  const sendRuler = (ws: WebSocket, c: Client) => {
+    if (c.role !== 'sheet') send(ws, { type: 'ruler', ruler: c.role === 'gm' || ruler.shared ? ruler.ruler : null });
+  };
   const broadcastRuler = () => {
     for (const [ws, c] of clients) sendRuler(ws, c);
   };
@@ -303,7 +392,17 @@ export async function startServer(opts: ServerOptions) {
       }
       const client = clients.get(ws);
 
-      if (msg.type === 'hello') {
+      if (msg.type === 'hello' && msg.role === 'sheet') {
+        // Téléphone d'un joueur : le code du QR donne accès à UNE fiche, rien d'autre.
+        const character = typeof msg.code === 'string' ? db.getCharacterByCode(msg.code) : null;
+        send(ws, { type: 'version', build: buildId });
+        if (!character) {
+          send(ws, { type: 'error', message: "Ce lien n'est plus valide. Demande au MJ d'afficher ton QR code." });
+          return;
+        }
+        clients.set(ws, { role: 'sheet', characterId: character.id });
+        send(ws, { type: 'character', character });
+      } else if (msg.type === 'hello') {
         const role = msg.role === 'gm' && local ? 'gm' : 'player';
         if (msg.role === 'gm' && !local) {
           send(ws, { type: 'error', message: "L'écran MJ ne s'ouvre que sur le PC du MJ." });
@@ -313,6 +412,7 @@ export async function startServer(opts: ServerOptions) {
         sendState(ws, c);
         if (role === 'gm') send(ws, { type: 'templates', templates: db.listTemplates() });
         if (ruler.ruler) sendRuler(ws, c);
+        if (qr) sendQr(ws, c);
         send(ws, { type: 'version', build: buildId });
         broadcastInfo();
       } else if (msg.type === 'screen' && client) {
@@ -334,8 +434,10 @@ export async function startServer(opts: ServerOptions) {
         const visible = !!target && toPlayerView(store.scene).tokens.some((t) => t.id === target.id);
         for (const [other, c] of clients) {
           if (other === ws) continue;
-          if (c.role === 'gm' || (msg.shared && visible)) send(other, { type: 'fx', fx: msg.fx });
+          if (c.role === 'gm' || (c.role === 'player' && msg.shared && visible)) send(other, { type: 'fx', fx: msg.fx });
         }
+      } else if (msg.type === 'qr' && client?.role === 'gm') {
+        setQr(typeof msg.characterId === 'string' ? msg.characterId : null);
       }
     });
 

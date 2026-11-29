@@ -1,0 +1,566 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ABILITY_LIST, COIN_LABELS, COIN_NAMES, FEATURE_SOURCE_LABELS, abilityShort, signed, spellLevelLabel } from '../character/common';
+import { charactersApi, uploadImage } from '../net/useSync';
+import {
+  ALIGNMENTS,
+  SKILLS,
+  type Ability,
+  type Character,
+  type CharacterAttack,
+  type CharacterClass,
+  type CharacterFeature,
+  type CharacterItem,
+  type CharacterSpell,
+  type CharacterSpellSlot,
+  type FeatureSource,
+  type SkillKey,
+} from '../shared/types';
+
+// ------------------------------------------------------------------ petits champs
+
+const toNum = (v: string, def = 0) => (v.trim() === '' || !Number.isFinite(Number(v)) ? def : Number(v));
+
+function Txt({ label, value, onChange, list, wide }: { label: string; value: string; onChange: (v: string) => void; list?: string; wide?: boolean }) {
+  return (
+    <label className={wide ? 'cs-field wide' : 'cs-field'}>
+      <span>{label}</span>
+      <input value={value} list={list} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+function Num({ label, value, onChange, min = 0, step = 1, placeholder }: { label: string; value: number | null; onChange: (v: number) => void; min?: number; step?: number; placeholder?: string }) {
+  return (
+    <label className="cs-field num">
+      <span>{label}</span>
+      <input type="number" min={min} step={step} value={value ?? ''} placeholder={placeholder} onChange={(e) => onChange(toNum(e.target.value, min))} />
+    </label>
+  );
+}
+
+function Area({ label, value, onChange, rows = 2 }: { label: string; value: string; onChange: (v: string) => void; rows?: number }) {
+  return (
+    <label className="cs-field wide">
+      <span>{label}</span>
+      <textarea rows={rows} value={value} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+/** Une valeur calculée par l'appli (non modifiable). */
+function Calc({ label, value, title }: { label: string; value: ReactNode; title?: string }) {
+  return (
+    <div className="cs-calc" title={title ?? 'Calculé à partir de la fiche'}>
+      <span>{label}</span>
+      <b>{value}</b>
+    </div>
+  );
+}
+
+function Section({ title, children, open = true }: { title: string; children: ReactNode; open?: boolean }) {
+  return (
+    <details className="cs-section" open={open}>
+      <summary>{title}</summary>
+      <div className="cs-body">{children}</div>
+    </details>
+  );
+}
+
+/** Une liste de lignes modifiables (classes, sorts, objets…) avec « ajouter » et « retirer ». */
+function Rows<T>({ items, onChange, blank, addLabel, render }: {
+  items: T[];
+  onChange: (items: T[]) => void;
+  blank: () => T;
+  addLabel: string;
+  render: (item: T, set: (patch: Partial<T>) => void) => ReactNode;
+}) {
+  return (
+    <div className="cs-rows">
+      {items.map((it, i) => (
+        <div className="cs-row" key={i}>
+          {render(it, (patch) => onChange(items.map((x, j) => (j === i ? { ...x, ...patch } : x))))}
+          <button className="ghost cs-remove" onClick={() => onChange(items.filter((_, j) => j !== i))} title="Retirer">
+            ✕
+          </button>
+        </div>
+      ))}
+      <button className="cs-add" onClick={() => onChange([...items, blank()])}>
+        ＋ {addLabel}
+      </button>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ la fiche
+
+type SaveState = 'saved' | 'pending' | 'error';
+
+/** Fiche d'un personnage joueur, côté MJ : tout est modifiable, enregistré automatiquement. */
+export function CharacterSheet({
+  id,
+  characterEvent,
+  onClose,
+  qrShown,
+  onShowQr,
+}: {
+  id: string;
+  characterEvent: { id: string; n: number } | null;
+  onClose: () => void;
+  qrShown: boolean;
+  onShowQr: (id: string | null) => void;
+}) {
+  const [c, setC] = useState<Character | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<SaveState>('saved');
+  const latest = useRef<Character | null>(null);
+  const dirty = useRef(false); // modifié depuis le dernier envoi
+  const inFlight = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  // Chargement (et rechargement quand la fiche change ailleurs, ex. PV modifiés sur le pion).
+  useEffect(() => {
+    if (dirty.current || inFlight.current) return; // ne pas écraser ce qu'on est en train de taper
+    if (characterEvent && characterEvent.id !== id && latest.current?.id === id) return;
+    charactersApi
+      .get(id)
+      .then((ch) => {
+        if (dirty.current) return;
+        latest.current = ch;
+        setC(ch);
+        setError(null);
+      })
+      .catch((e: Error) => setError(e.message));
+  }, [id, characterEvent?.n]);
+
+  // Changement de personnage : on envoie d'abord ce qui reste à enregistrer.
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+      if (dirty.current && latest.current) charactersApi.update(latest.current).catch(() => {});
+      dirty.current = false;
+    },
+    [id],
+  );
+
+  const save = async () => {
+    timer.current = null;
+    const current = latest.current;
+    if (!current || inFlight.current) return;
+    dirty.current = false;
+    inFlight.current = true;
+    try {
+      const saved = await charactersApi.update(current);
+      // Valeurs recalculées par le serveur (modificateurs, DD…). Si on a retapé entre-temps, on garde la saisie.
+      const next = dirty.current ? { ...latest.current!, derived: saved.derived } : saved;
+      latest.current = next;
+      setC(next);
+      setSaveState(dirty.current ? 'pending' : 'saved');
+    } catch (e) {
+      dirty.current = true;
+      setSaveState('error');
+      setError((e as Error).message);
+    } finally {
+      inFlight.current = false;
+      if (dirty.current) schedule();
+    }
+  };
+  const schedule = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(save, 600);
+  };
+
+  const update = (patch: Partial<Character>) => {
+    if (!latest.current) return;
+    latest.current = { ...latest.current, ...patch };
+    setC(latest.current);
+    dirty.current = true;
+    setSaveState('pending');
+    schedule();
+  };
+
+  const changePortrait = async (file: File) => {
+    try {
+      const asset = await uploadImage(file, 'token');
+      update({ portraitUrl: asset.url });
+    } catch (e) {
+      setError(`Image refusée : ${(e as Error).message}`);
+    }
+  };
+
+  const newLink = async () => {
+    if (!c) return;
+    if (!confirm(`Créer un nouveau lien pour ${c.name} ?\n\nL'ancien QR code ne marchera plus : le téléphone devra scanner le nouveau.`)) return;
+    try {
+      const { code } = await charactersApi.newCode(c.id);
+      latest.current = { ...latest.current!, accessCode: code };
+      setC(latest.current);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  if (!c) {
+    return (
+      <aside className="stat-sheet char-sheet">
+        <header className="sb-header">
+          <h2>Personnage</h2>
+          <button className="ghost" onClick={onClose}>✕</button>
+        </header>
+        {error ? <p className="error">{error}</p> : <p className="muted">Chargement…</p>}
+      </aside>
+    );
+  }
+
+  const d = c.derived;
+  const setAbility = (k: Ability, v: number) => update({ abilities: { ...c.abilities, [k]: v } });
+  const toggleSave = (k: Ability) =>
+    update({ saveProfs: c.saveProfs.includes(k) ? c.saveProfs.filter((x) => x !== k) : [...c.saveProfs, k] });
+  const cycleSkill = (k: SkillKey) => {
+    const cur = c.skillProfs[k] ?? 0;
+    const next = ((cur + 1) % 3) as 0 | 1 | 2;
+    const skillProfs = { ...c.skillProfs };
+    if (next === 0) delete skillProfs[k];
+    else skillProfs[k] = next;
+    update({ skillProfs });
+  };
+  const spellsByLevel = c.spells; // dans l'ordre reçu (triés par niveau à l'ouverture)
+
+  return (
+    <aside className="stat-sheet char-sheet">
+      <header className="cs-header">
+        <button className="cs-portrait" onClick={() => fileInput.current?.click()} title="Changer le portrait (aussi l'image de son pion)">
+          {c.portraitUrl ? <img src={c.portraitUrl} alt="" /> : <span>🖼️</span>}
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) changePortrait(f);
+            e.target.value = '';
+          }}
+        />
+        <div className="cs-title">
+          <input className="cs-name" value={c.name} onChange={(e) => update({ name: e.target.value })} aria-label="Nom du personnage" />
+          <span className="muted small">
+            {[c.classes.map((k) => `${k.name}${k.subclass ? ` (${k.subclass})` : ''} ${k.level}`).join(' / '), c.raceName]
+              .filter(Boolean)
+              .join(' · ') || 'Fiche à remplir'}
+          </span>
+          <span className={`save-state ${saveState === 'saved' ? '' : 'pending'}`}>
+            {saveState === 'saved' ? '✓ Enregistré' : saveState === 'pending' ? 'Enregistrement…' : '⚠️ Non enregistré'}
+          </span>
+        </div>
+        <div className="cs-head-actions">
+          <button className={qrShown ? 'active' : ''} onClick={() => onShowQr(qrShown ? null : c.id)} title="QR code de la fiche sur la télé">
+            📱
+          </button>
+          <button className="ghost" onClick={onClose} title="Fermer (Échap)">
+            ✕
+          </button>
+        </div>
+      </header>
+      {error && <p className="error small">{error}</p>}
+
+      <Section title="Identité">
+        <div className="cs-grid">
+          <Txt label="Joueur" value={c.playerName} onChange={(v) => update({ playerName: v })} />
+          <Txt label="Race" value={c.raceName} onChange={(v) => update({ raceName: v })} />
+          <Txt label="Historique" value={c.backgroundName} onChange={(v) => update({ backgroundName: v })} />
+          <Txt label="Alignement" value={c.alignment} list="cs-alignments" onChange={(v) => update({ alignment: v })} />
+          <Num label="Points d'expérience" value={c.xp} onChange={(v) => update({ xp: v })} />
+        </div>
+        <datalist id="cs-alignments">
+          {ALIGNMENTS.map((a) => (
+            <option key={a} value={a} />
+          ))}
+        </datalist>
+        <h4>Classes</h4>
+        <Rows<CharacterClass>
+          items={c.classes}
+          onChange={(classes) => update({ classes })}
+          blank={() => ({ classId: '', name: '', subclass: '', level: 1, hitDie: 'd8', spellAbility: null })}
+          addLabel="classe (multiclassage)"
+          render={(k, set) => (
+            <>
+              <input className="grow" placeholder="Classe" value={k.name} onChange={(e) => set({ name: e.target.value })} />
+              <input className="grow" placeholder="Sous-classe" value={k.subclass} onChange={(e) => set({ subclass: e.target.value })} />
+              <label className="inline" title="Niveau">
+                niv.
+                <input type="number" className="tiny" min={1} max={20} value={k.level} onChange={(e) => set({ level: toNum(e.target.value, 1) })} />
+              </label>
+              <select value={k.hitDie} onChange={(e) => set({ hitDie: e.target.value })} title="Dé de vie">
+                {['d6', 'd8', 'd10', 'd12'].map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+              <select
+                value={k.spellAbility ?? ''}
+                onChange={(e) => set({ spellAbility: (e.target.value || null) as Ability | null })}
+                title="Caractéristique d'incantation"
+              >
+                <option value="">pas de sorts</option>
+                {ABILITY_LIST.map((a) => (
+                  <option key={a.key} value={a.key}>
+                    sorts : {a.short}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+        />
+      </Section>
+
+      <Section title="Caractéristiques et sauvegardes">
+        <div className="cs-abilities">
+          {ABILITY_LIST.map((a) => (
+            <div key={a.key} className="cs-ability" title={a.name}>
+              <b>{a.short}</b>
+              <span className="cs-mod">{signed(d.mods[a.key])}</span>
+              <input type="number" min={1} max={30} value={c.abilities[a.key]} onChange={(e) => setAbility(a.key, toNum(e.target.value, 10))} />
+              <label className="cs-save" title="Maîtrise du jet de sauvegarde">
+                <input type="checkbox" checked={c.saveProfs.includes(a.key)} onChange={() => toggleSave(a.key)} />
+                JS {signed(d.saves[a.key])}
+              </label>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Combat">
+        <div className="cs-grid">
+          <Num label="Classe d'armure" value={c.ac} onChange={(v) => update({ ac: v })} />
+          <Calc label="Initiative" value={signed(d.initiative)} />
+          <Num label="Vitesse (m)" value={c.speedM} step={1.5} onChange={(v) => update({ speedM: v })} />
+          <Calc label="Bonus de maîtrise" value={signed(d.proficiencyBonus)} title={`Calculé : niveau ${d.level}`} />
+          <Num label="PV max" value={c.hpMax} min={1} onChange={(v) => update({ hpMax: v })} />
+          <label className="cs-field num" title="Vide = PV au maximum">
+            <span>PV actuels</span>
+            <input type="number" min={0} value={c.hpCurrent ?? ''} placeholder={String(c.hpMax)} onChange={(e) => update({ hpCurrent: e.target.value === '' ? null : toNum(e.target.value) })} />
+          </label>
+          <Num label="PV temporaires" value={c.hpTemp} onChange={(v) => update({ hpTemp: v })} />
+          <Calc label="Dés de vie" value={d.hitDice || '—'} />
+          <Num label="Dés de vie utilisés" value={c.hitDiceUsed} onChange={(v) => update({ hitDiceUsed: v })} />
+          <Calc label="Perception passive" value={d.passivePerception} />
+        </div>
+        <div className="row">
+          <label className="check">
+            <input type="checkbox" checked={c.inspiration} onChange={(e) => update({ inspiration: e.target.checked })} />
+            Inspiration
+          </label>
+          <span className="muted small">Jets contre la mort :</span>
+          <DeathBoxes label="Succès" value={c.deathSuccesses} onChange={(v) => update({ deathSuccesses: v })} />
+          <DeathBoxes label="Échecs" value={c.deathFailures} onChange={(v) => update({ deathFailures: v })} />
+        </div>
+      </Section>
+
+      <Section title="Compétences">
+        <p className="muted small">Clic sur le rond : ○ aucune · ● maîtrise · ◆ expertise</p>
+        <ul className="cs-skills">
+          {(Object.keys(SKILLS) as SkillKey[]).map((k) => {
+            const p = c.skillProfs[k] ?? 0;
+            return (
+              <li key={k}>
+                <button className="ghost cs-prof" onClick={() => cycleSkill(k)} title="Maîtrise">
+                  {p === 2 ? '◆' : p === 1 ? '●' : '○'}
+                </button>
+                <span className="cs-skill-val">{signed(d.skills[k])}</span>
+                <span>
+                  {SKILLS[k].label} <span className="muted">({abilityShort(SKILLS[k].ability)})</span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </Section>
+
+      <Section title="Sorts">
+        <div className="cs-grid">
+          <Calc label="Caractéristique" value={abilityShort(d.spellAbility) || '—'} title="Celle de la classe (section Identité)" />
+          <Calc label="DD de sauvegarde" value={d.spellSaveDc ?? '—'} />
+          <Calc label="Bonus d'attaque" value={d.spellAttack == null ? '—' : signed(d.spellAttack)} />
+        </div>
+        <h4>Emplacements</h4>
+        <Rows<CharacterSpellSlot>
+          items={c.spellSlots}
+          onChange={(spellSlots) => update({ spellSlots })}
+          blank={() => ({ level: 1, kind: 'normal', max: 1, used: 0 })}
+          addLabel="emplacements"
+          render={(s, set) => (
+            <>
+              <label className="inline">
+                niv.
+                <input type="number" className="tiny" min={1} max={9} value={s.level} onChange={(e) => set({ level: toNum(e.target.value, 1) })} />
+              </label>
+              <select value={s.kind} onChange={(e) => set({ kind: e.target.value as CharacterSpellSlot['kind'] })}>
+                <option value="normal">normal</option>
+                <option value="pacte">pacte</option>
+              </select>
+              <label className="inline">
+                utilisés
+                <input type="number" className="tiny" min={0} max={s.max} value={s.used} onChange={(e) => set({ used: toNum(e.target.value) })} />
+              </label>
+              <label className="inline">
+                sur
+                <input type="number" className="tiny" min={1} value={s.max} onChange={(e) => set({ max: toNum(e.target.value, 1) })} />
+              </label>
+            </>
+          )}
+        />
+        <h4>Sorts connus</h4>
+        <Rows<CharacterSpell>
+          items={spellsByLevel}
+          onChange={(spells) => update({ spells })}
+          blank={() => ({ spellId: '', name: '', level: 0, prepared: false, hasDetails: false })}
+          addLabel="sort"
+          render={(s, set) => (
+            <>
+              <select value={s.level} onChange={(e) => set({ level: Number(e.target.value) })} title="Niveau du sort" disabled={!!s.spellId}>
+                {Array.from({ length: 10 }, (_, l) => (
+                  <option key={l} value={l}>
+                    {l === 0 ? 'mineur' : `niv. ${l}`}
+                  </option>
+                ))}
+              </select>
+              <input
+                className="grow"
+                placeholder="Nom du sort"
+                value={s.name}
+                onChange={(e) => set({ name: e.target.value, spellId: '' })}
+                title={s.hasDetails ? 'Fiche du sort remplie' : 'Fiche du sort à remplir'}
+              />
+              <label className="inline" title="Préparé (case cochée sur la fiche)">
+                <input type="checkbox" checked={s.prepared} onChange={(e) => set({ prepared: e.target.checked })} />
+                préparé
+              </label>
+            </>
+          )}
+        />
+        <p className="muted small">
+          {spellsByLevel.length > 0 &&
+            [...new Set(spellsByLevel.map((s) => s.level))].map((l) => `${spellLevelLabel(l)} : ${spellsByLevel.filter((s) => s.level === l).length}`).join(' · ')}
+        </p>
+      </Section>
+
+      <Section title="Attaques">
+        <Rows<CharacterAttack>
+          items={c.attacks}
+          onChange={(attacks) => update({ attacks })}
+          blank={() => ({ id: '', name: '', attackBonus: '', damage: '', notes: '', itemId: null })}
+          addLabel="attaque"
+          render={(a, set) => (
+            <>
+              <input className="grow" placeholder="Nom" value={a.name} onChange={(e) => set({ name: e.target.value })} />
+              <input className="tiny" placeholder="+3" value={a.attackBonus} onChange={(e) => set({ attackBonus: e.target.value })} title="Bonus d'attaque" />
+              <input className="grow" placeholder="1d4+1 perforant" value={a.damage} onChange={(e) => set({ damage: e.target.value })} title="Dégâts / type" />
+              <input className="full" placeholder="Notes (propriétés, portée…)" value={a.notes} onChange={(e) => set({ notes: e.target.value })} />
+            </>
+          )}
+        />
+      </Section>
+
+      <Section title="Équipement" open={false}>
+        <div className="cs-coins">
+          {(Object.keys(COIN_LABELS) as (keyof typeof COIN_LABELS)[]).map((k) => (
+            <label key={k} title={`Pièces d'${COIN_NAMES[k]}`}>
+              <span>{COIN_LABELS[k]}</span>
+              <input type="number" min={0} value={c.coins[k]} onChange={(e) => update({ coins: { ...c.coins, [k]: toNum(e.target.value) } })} />
+            </label>
+          ))}
+        </div>
+        <Rows<CharacterItem>
+          items={c.items}
+          onChange={(items) => update({ items })}
+          blank={() => ({ id: '', itemId: '', name: '', quantity: 1, equipped: false, weightKg: null, notes: '' })}
+          addLabel="objet"
+          render={(it, set) => (
+            <>
+              <input type="number" className="tiny" min={0} value={it.quantity} onChange={(e) => set({ quantity: toNum(e.target.value) })} title="Quantité" />
+              <input className="grow" placeholder="Objet" value={it.name} onChange={(e) => set({ name: e.target.value })} />
+              <label className="inline" title="Équipé / porté">
+                <input type="checkbox" checked={it.equipped} onChange={(e) => set({ equipped: e.target.checked })} />
+                équipé
+              </label>
+            </>
+          )}
+        />
+      </Section>
+
+      <Section title="Capacités et traits" open={false}>
+        <Rows<CharacterFeature>
+          items={c.features}
+          onChange={(features) => update({ features })}
+          blank={() => ({ featureId: '', name: '', description: '', sourceType: 'classe', sourceName: c.classes[0]?.name ?? '' })}
+          addLabel="capacité"
+          render={(f, set) => (
+            <>
+              <input className="grow" placeholder="Nom" value={f.name} onChange={(e) => set({ name: e.target.value })} />
+              <select value={f.sourceType} onChange={(e) => set({ sourceType: e.target.value as FeatureSource })} title="Origine">
+                {(Object.keys(FEATURE_SOURCE_LABELS) as FeatureSource[]).map((k) => (
+                  <option key={k} value={k}>
+                    {FEATURE_SOURCE_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+              <input className="tiny wide-tiny" placeholder="ex. Occultiste" value={f.sourceName} onChange={(e) => set({ sourceName: e.target.value })} title="Nom de la classe / race / historique" />
+              <textarea className="full" rows={2} placeholder="Description (partagée avec les autres personnages qui ont cette capacité)" value={f.description} onChange={(e) => set({ description: e.target.value })} />
+            </>
+          )}
+        />
+      </Section>
+
+      <Section title="Maîtrises et langues" open={false}>
+        <Txt wide label="Armes" value={c.profWeapons} onChange={(v) => update({ profWeapons: v })} />
+        <Txt wide label="Armures" value={c.profArmor} onChange={(v) => update({ profArmor: v })} />
+        <Txt wide label="Outils" value={c.profTools} onChange={(v) => update({ profTools: v })} />
+        <Txt wide label="Langues" value={c.languages} onChange={(v) => update({ languages: v })} />
+      </Section>
+
+      <Section title="Personnalité" open={false}>
+        <Area label="Traits de personnalité" value={c.personality} onChange={(v) => update({ personality: v })} />
+        <Area label="Idéaux" value={c.ideals} onChange={(v) => update({ ideals: v })} />
+        <Area label="Liens" value={c.bonds} onChange={(v) => update({ bonds: v })} />
+        <Area label="Défauts" value={c.flaws} onChange={(v) => update({ flaws: v })} />
+      </Section>
+
+      <Section title="Apparence et histoire" open={false}>
+        <div className="cs-grid">
+          <Txt label="Âge" value={c.age} onChange={(v) => update({ age: v })} />
+          <Txt label="Taille" value={c.height} onChange={(v) => update({ height: v })} />
+          <Txt label="Poids" value={c.weight} onChange={(v) => update({ weight: v })} />
+          <Txt label="Yeux" value={c.eyes} onChange={(v) => update({ eyes: v })} />
+          <Txt label="Peau" value={c.skin} onChange={(v) => update({ skin: v })} />
+          <Txt label="Cheveux" value={c.hair} onChange={(v) => update({ hair: v })} />
+        </div>
+        <Area label="Apparence" value={c.appearance} onChange={(v) => update({ appearance: v })} />
+        <Area label="Histoire" rows={4} value={c.backstory} onChange={(v) => update({ backstory: v })} />
+        <Area label="Alliés et organisations" value={c.allies} onChange={(v) => update({ allies: v })} />
+        <Area label="Capacités supplémentaires" value={c.extraFeatures} onChange={(v) => update({ extraFeatures: v })} />
+        <Area label="Trésor" value={c.treasure} onChange={(v) => update({ treasure: v })} />
+      </Section>
+
+      <Section title="Notes du MJ et accès téléphone" open={false}>
+        <Area label="Notes" rows={3} value={c.notes} onChange={(v) => update({ notes: v })} />
+        <p className="muted small">
+          Le joueur ouvre sa fiche en scannant le QR code (bouton 📱). Sur son téléphone, la fiche se met à jour toute seule,
+          mais il ne peut rien y modifier.
+        </p>
+        <button onClick={newLink}>🔑 Nouveau lien (l'ancien QR code ne marchera plus)</button>
+      </Section>
+    </aside>
+  );
+}
+
+function DeathBoxes({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <span className="cs-death" title={`Jets contre la mort : ${label.toLowerCase()}`}>
+      {label}
+      {[1, 2, 3].map((i) => (
+        <input key={i} type="checkbox" checked={value >= i} onChange={() => onChange(value >= i ? i - 1 : i)} />
+      ))}
+    </span>
+  );
+}
