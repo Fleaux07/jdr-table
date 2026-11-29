@@ -1,4 +1,4 @@
-import type { Scene, Token } from './types';
+import type { Cell, Grid, Ruler, Scene, Token } from './types';
 
 /** Le point (x, y) est-il dans le polygone [x1, y1, x2, y2, …] ? (méthode du lancer de rayon) */
 export function pointInPolygon(x: number, y: number, pts: number[]): boolean {
@@ -38,4 +38,75 @@ export function polygonCenter(pts: number[]): { x: number; y: number } {
   }
   const n = pts.length / 2 || 1;
   return { x: x / n, y: y / n };
+}
+
+// ------------------------------------------------------------------ règle (mesure des distances)
+
+/** Case contenant un point (pixels de la carte). */
+export function cellAt(grid: Grid, x: number, y: number): Cell {
+  return [Math.floor((x - grid.offsetX) / grid.size), Math.floor((y - grid.offsetY) / grid.size)];
+}
+
+/** Centre d'une case, en pixels de la carte. */
+export function cellCenter(grid: Grid, [col, row]: Cell): { x: number; y: number } {
+  return { x: grid.offsetX + (col + 0.5) * grid.size, y: grid.offsetY + (row + 0.5) * grid.size };
+}
+
+/** Cases traversées entre deux cases, diagonales comprises (tracé de Bresenham). */
+export function cellsBetween([c0, r0]: Cell, [c1, r1]: Cell): Cell[] {
+  const cells: Cell[] = [];
+  const dc = Math.abs(c1 - c0), dr = Math.abs(r1 - r0);
+  const sc = c0 < c1 ? 1 : -1, sr = r0 < r1 ? 1 : -1;
+  let err = dc - dr, c = c0, r = r0;
+  for (;;) {
+    cells.push([c, r]);
+    if (c === c1 && r === r1) break;
+    const e2 = 2 * err;
+    if (e2 > -dr) { err -= dr; c += sc; }
+    if (e2 < dc) { err += dc; r += sr; }
+  }
+  return cells;
+}
+
+export interface Measure {
+  segments: { from: Cell; to: Cell; cells: number }[];
+  totalCells: number;
+  highlighted: Cell[]; // cases à surligner
+}
+
+/**
+ * Mesure un trajet en cases, comme en D&D 5e :
+ * - « equal » : une diagonale compte 1 case (règle de base) ;
+ * - « alternate » : les diagonales comptent 1, 2, 1, 2… sur tout le trajet (règle optionnelle).
+ */
+export function measure(grid: Grid, ruler: Ruler): Measure {
+  const segments: Measure['segments'] = [];
+  const seen = new Set<string>();
+  const highlighted: Cell[] = [];
+  let totalCells = 0;
+  let diagonalsSoFar = 0;
+  for (let i = 1; i < ruler.points.length; i++) {
+    const from = ruler.points[i - 1], to = ruler.points[i];
+    const dc = Math.abs(to[0] - from[0]), dr = Math.abs(to[1] - from[1]);
+    const diag = Math.min(dc, dr), straight = Math.max(dc, dr) - diag;
+    let cells = straight + diag;
+    if (grid.diagonals === 'alternate') {
+      cells += Math.floor((diagonalsSoFar % 2 + diag) / 2); // une diagonale sur deux coûte 1 case de plus
+      diagonalsSoFar += diag;
+    }
+    segments.push({ from, to, cells });
+    totalCells += cells;
+    for (const c of cellsBetween(from, to)) {
+      const k = c.join(',');
+      if (!seen.has(k)) { seen.add(k); highlighted.push(c); }
+    }
+  }
+  return { segments, totalCells, highlighted };
+}
+
+/** « 3 cases · 4,5 m » */
+export function formatDistance(grid: Grid, cells: number): string {
+  const d = Math.round(cells * grid.cellDistance * 100) / 100;
+  const dist = d.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+  return `${cells} case${cells > 1 ? 's' : ''} · ${dist} ${grid.unit}`;
 }

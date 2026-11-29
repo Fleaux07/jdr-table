@@ -8,6 +8,7 @@ import type {
   ClientMessage,
   LinkedTokenField,
   ScreenSize,
+  Ruler,
   ServerMessage,
   TokenTemplate,
 } from '../src/shared/types.js';
@@ -179,7 +180,22 @@ export async function startServer(opts: ServerOptions) {
   };
 
   /** Envoie la carte active à tous les écrans (chacun reçoit ce qu'il a le droit de voir). */
+  // Règle du MJ : relayée en direct à tous les écrans, jamais enregistrée.
+  let ruler: { ruler: Ruler | null; shared: boolean } = { ruler: null, shared: true };
+  const sendRuler = (ws: WebSocket, c: Client) =>
+    send(ws, { type: 'ruler', ruler: c.role === 'gm' || ruler.shared ? ruler.ruler : null });
+  const broadcastRuler = () => {
+    for (const [ws, c] of clients) sendRuler(ws, c);
+  };
+
+  let lastSceneId = store.scene.id;
   function broadcastState() {
+    if (store.scene.id !== lastSceneId) {
+      // Changement de carte : la règle en cours n'a plus de sens.
+      lastSceneId = store.scene.id;
+      ruler = { ruler: null, shared: ruler.shared };
+      broadcastRuler();
+    }
     for (const [ws, c] of clients) sendState(ws, c);
   }
 
@@ -223,6 +239,7 @@ export async function startServer(opts: ServerOptions) {
         clients.set(ws, c);
         sendState(ws, c);
         if (role === 'gm') send(ws, { type: 'templates', templates: db.listTemplates() });
+        if (ruler.ruler) sendRuler(ws, c);
         broadcastInfo();
       } else if (msg.type === 'screen' && client) {
         client.screen = msg.screen;
@@ -232,6 +249,10 @@ export async function startServer(opts: ServerOptions) {
         broadcastState();
       } else if (msg.type === 'save' && client?.role === 'gm') {
         store.saveNow(true);
+      } else if (msg.type === 'ruler' && client?.role === 'gm') {
+        ruler = { ruler: msg.ruler, shared: msg.shared };
+        // Les autres écrans seulement (le MJ qui mesure a déjà sa règle).
+        for (const [other, c] of clients) if (other !== ws) sendRuler(other, c);
       }
     });
 

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Board, type FogTool, type Transform } from '../board/Board';
 import { uploadImage, useSync } from '../net/useSync';
-import { DEFAULT_SCENE_NAME, sceneSize, type FogZone, type Scene, type ScreenSize } from '../shared/types';
+import { DEFAULT_SCENE_NAME, sceneSize, type FogZone, type Ruler, type Scene, type ScreenSize } from '../shared/types';
 import { FogPanel } from './FogPanel';
 import { GridPanel, MapPanel, PlayerScreenPanel, TokenPanel } from './panels';
 import { SceneBar } from './SceneBar';
 import { SceneBrowser } from './SceneBrowser';
 import { TokenLibrary } from './TokenLibrary';
+import { Toolbox, type GmTool } from './Toolbox';
 
 const DEFAULT_TV: ScreenSize = { w: 1920, h: 1080 };
 
@@ -30,14 +31,41 @@ function fitTransform(scene: Scene, w: number, h: number): Transform {
 }
 
 export function GmApp() {
-  const { scene, info, templates, connected, error, dispatch, saveState, saveNow } = useSync('gm');
+  const { scene, info, templates, connected, error, dispatch, saveState, saveNow, sendRuler } = useSync('gm');
   const [browserOpen, setBrowserOpen] = useState(false);
   const [boardRef, boardSize] = useElementSize<HTMLDivElement>();
   const [transform, setTransform] = useState<Transform | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   // Brouillard : outil actif, aimantation, zone sélectionnée (réglages d'écran, non enregistrés)
-  const [fogTool, setFogTool] = useState<FogTool>('none');
+  const [fogTool, setFogToolState] = useState<FogTool>('none');
+
+  // Outils de droite (règle…). Un seul outil « souris » à la fois : choisir la règle range l'outil de brouillard.
+  const [tool, setToolState] = useState<GmTool>('select');
+  const setTool = (t: GmTool) => {
+    setToolState(t);
+    if (t !== 'select') setFogToolState('none');
+  };
+  const setFogTool = (t: FogTool) => {
+    setFogToolState(t);
+    if (t !== 'none') setToolState('select');
+  };
+
+  // Règle : affichée ici et (sauf si secrète) envoyée à la télé ; effacée 3 s après la fin de la mesure.
+  const [ruler, setRuler] = useState<Ruler | null>(null);
+  const [rulerShared, setRulerShared] = useState(true);
+  const rulerClear = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onRulerChange = (r: Ruler | null, final = false, secret = false) => {
+    if (rulerClear.current) clearTimeout(rulerClear.current);
+    setRuler(r);
+    sendRuler(secret ? null : r, rulerShared);
+    if (final && r) {
+      rulerClear.current = setTimeout(() => {
+        setRuler(null);
+        sendRuler(null, rulerShared);
+      }, 3000);
+    }
+  };
   const [fogSnap, setFogSnap] = useState(true);
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
 
@@ -75,7 +103,8 @@ export function GmApp() {
   useEffect(() => {
     setSelectedId(null);
     setSelectedZoneId(null);
-    setFogTool('none');
+    setFogToolState('none');
+    setRuler(null);
   }, [sceneId]);
 
   const fitTvToMap = useCallback(() => {
@@ -119,6 +148,8 @@ export function GmApp() {
       }
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (!e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'r') setTool(tool === 'ruler' ? 'select' : 'ruler');
+      if (!e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'v') setTool('select');
       if (e.key === 'Delete' && selectedId) {
         dispatch({ type: 'token/remove', id: selectedId });
         setSelectedId(null);
@@ -126,7 +157,8 @@ export function GmApp() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedId, dispatch, saveNow]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, dispatch, saveNow, tool]);
 
   /** Centre de la vue MJ, en pixels de la carte (pour placer les nouveaux pions). */
   const viewCenter = () => {
@@ -212,6 +244,7 @@ export function GmApp() {
             width={boardSize.w}
             height={boardSize.h}
             transform={transform}
+            ruler={ruler}
             gm={{
               selectedId,
               onSelect: setSelectedId,
@@ -224,6 +257,8 @@ export function GmApp() {
               selectedZoneId,
               onZoneDrawn: addZone,
               onZoneClick: toggleZone,
+              rulerActive: tool === 'ruler',
+              onRulerChange,
             }}
           />
         )}
@@ -236,6 +271,16 @@ export function GmApp() {
           </button>
         )}
       </main>
+      {scene && (
+        <Toolbox
+          tool={tool}
+          onTool={setTool}
+          grid={scene.grid}
+          dispatch={dispatch}
+          rulerShared={rulerShared}
+          onRulerShared={setRulerShared}
+        />
+      )}
       {browserOpen && <SceneBrowser onClose={() => setBrowserOpen(false)} />}
     </div>
   );

@@ -5,7 +5,7 @@ import { useSync, useWindowSize } from '../net/useSync';
 /** Écran joueurs (la télé) : plein écran, aucune interface, cadrage piloté par le MJ. */
 export function PlayerApp() {
   const size = useWindowSize();
-  const { scene, connected } = useSync('player', size);
+  const { scene, connected, ruler } = useSync('player', size);
   const [hint, setHint] = useState(true);
 
   useEffect(() => {
@@ -28,7 +28,7 @@ export function PlayerApp() {
 
   return (
     <div className="player-root" onDoubleClick={toggleFullscreen} onClick={() => setHint(false)}>
-      <Board scene={scene} width={size.w} height={size.h} transform={transform} />
+      <Board scene={scene} width={size.w} height={size.h} transform={transform} ruler={ruler} />
       {!connected && <div className="player-banner">Connexion perdue… reconnexion en cours</div>}
       {hint && (
         <button className="player-hint" onClick={toggleFullscreen}>

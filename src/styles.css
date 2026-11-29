@@ -165,3 +165,21 @@ button.danger { background: var(--danger); border-color: var(--danger); }
 }
 .library .token-name { display: flex; flex-direction: column; line-height: 1.2; white-space: normal; }
 .library button.place { background: var(--panel-2); border-color: var(--border); }
+
+/* ---------- Outils (à droite) ---------- */
+.toolbox {
+  width: 230px; flex-shrink: 0; overflow-y: auto; background: var(--panel);
+  border-left: 1px solid var(--border); padding: 10px 12px 30px; display: flex; flex-direction: column; gap: 10px;
+}
+.toolbox h2 { font-size: 1.05rem; margin: 4px 0 2px; }
+.toolbox h3 { font-size: 0.95rem; margin: 0; }
+.tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tool-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; font-size: 0.85rem; }
+.tool-btn .tool-icon { font-size: 1.4rem; line-height: 1; }
+.tool-btn.active { background: color-mix(in srgb, var(--accent) 22%, var(--panel-2)); border-color: var(--accent); }
+.tool-options { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); padding-top: 10px; }
+.tool-options .help { margin: 0; padding-left: 16px; font-size: 0.82rem; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
+.tool-options .help b { color: var(--text); font-weight: 600; }
+.field.compact > span { width: 74px; }
+.field .unit { width: 46px; }
+.field select { flex: 1; min-width: 0; }

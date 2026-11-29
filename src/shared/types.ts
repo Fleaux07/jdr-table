@@ -13,6 +13,18 @@ export interface Grid {
   offsetY: number;
   color: string;
   opacity: number; // 0..1
+  // Mesures (règle)
+  cellDistance: number; // distance d'une case : 1,5 (m) en D&D 5e
+  unit: string; // "m"
+  diagonals: 'equal' | 'alternate'; // 5e : une diagonale = 1 case ; variante : 1, 2, 1, 2…
+}
+
+/** Une case de la grille : [colonne, ligne]. */
+export type Cell = [number, number];
+
+/** La règle en cours : départ, points de passage, et position actuelle (dernier point). */
+export interface Ruler {
+  points: Cell[];
 }
 
 export interface Token {
@@ -124,13 +136,15 @@ export type ClientMessage =
   | { type: 'hello'; role: 'gm' | 'player'; screen?: ScreenSize }
   | { type: 'screen'; screen: ScreenSize }
   | { type: 'action'; action: Action }
-  | { type: 'save' }; // « Enregistrer maintenant »
+  | { type: 'save' } // « Enregistrer maintenant »
+  | { type: 'ruler'; ruler: Ruler | null; shared: boolean }; // règle du MJ (shared = montrée à la télé)
 
 export type ServerMessage =
   | { type: 'state'; scene: Scene }
   | { type: 'info'; info: GmInfo }
   | { type: 'saved'; at: string } // la carte active vient d'être écrite dans la base
   | { type: 'templates'; templates: TokenTemplate[] } // bibliothèque « Mes pions » (MJ seulement)
+  | { type: 'ruler'; ruler: Ruler | null } // règle affichée en direct (non enregistrée)
   | { type: 'error'; message: string };
 
 export const DEFAULT_SCENE_NAME = 'Nouvelle carte';
@@ -139,7 +153,17 @@ export const DEFAULT_SCENE: Scene = {
   id: '',
   name: DEFAULT_SCENE_NAME,
   map: null,
-  grid: { visible: true, size: 70, offsetX: 0, offsetY: 0, color: '#000000', opacity: 0.35 },
+  grid: {
+    visible: true,
+    size: 70,
+    offsetX: 0,
+    offsetY: 0,
+    color: '#000000',
+    opacity: 0.35,
+    cellDistance: 1.5,
+    unit: 'm',
+    diagonals: 'equal',
+  },
   tokens: [],
   view: { cx: 1050, cy: 700, zoom: 1 },
   fog: { enabled: false, gmOpacity: 0.5, zones: [] },

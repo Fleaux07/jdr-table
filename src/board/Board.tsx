@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Circle, Group, Image as KImage, Layer, Rect, Shape, Stage, Text } from 'react-konva';
 import type Konva from 'konva';
-import { rectToPoints } from '../shared/geometry';
+import { cellAt, rectToPoints, visibleThroughFog } from '../shared/geometry';
 import { DraftLayer, FogLayer, ZoneOutlines } from './FogLayers';
-import { sceneSize, type FogZone, type Grid, type Scene, type ScreenSize, type Token } from '../shared/types';
+import { RulerLayer } from './RulerLayer';
+import { sceneSize, type Cell, type FogZone, type Grid, type Ruler, type Scene, type ScreenSize, type Token } from '../shared/types';
 
 /** Outil du brouillard actif sur l'écran MJ. */
 export type FogTool = 'none' | 'rect' | 'polygon' | 'toggle';
@@ -19,6 +20,8 @@ interface BoardProps {
   width: number;
   height: number;
   transform: Transform;
+  /** Règle à afficher (celle du MJ, en direct sur les deux écrans). */
+  ruler?: Ruler | null;
   /** Écran MJ uniquement : */
   gm?: {
     selectedId: string | null;
@@ -33,6 +36,10 @@ interface BoardProps {
     selectedZoneId: string | null;
     onZoneDrawn: (kind: FogZone['kind'], points: number[]) => void;
     onZoneClick: (id: string) => void;
+    // Règle
+    rulerActive: boolean;
+    /** Nouvelle règle ; final = la mesure est terminée (bouton relâché / pion lâché). */
+    onRulerChange: (ruler: Ruler | null, final?: boolean, secret?: boolean) => void;
   };
 }
 
@@ -61,13 +68,80 @@ function useHtmlImage(url: string | undefined) {
   return img;
 }
 
-export function Board({ scene, width, height, transform, gm }: BoardProps) {
+export function Board({ scene, width, height, transform, ruler, gm }: BoardProps) {
   const mapImg = useHtmlImage(scene.map?.url);
   const { width: mapW, height: mapH } = sceneSize(scene);
   const { grid } = scene;
   const tool: FogTool = gm?.fogTool ?? 'none';
   const drawing = tool === 'rect' || tool === 'polygon';
+  const rulerActive = !!gm?.rulerActive;
+  const busy = drawing || rulerActive; // un outil utilise la souris : pas de déplacement de carte ni de pion
   const [draft, setDraft] = useState<Draft | null>(null);
+
+  // ---------------------------------------------------------------- règle
+  const measuring = useRef(false);
+  const rulerRef = useRef(ruler);
+  rulerRef.current = ruler;
+
+  const pointerCell = (stage: Konva.Stage): Cell => {
+    const p = stage.getRelativePointerPosition() ?? { x: 0, y: 0 };
+    return cellAt(grid, p.x, p.y);
+  };
+  // Toujours la version à jour des callbacks du MJ (le raccourci clavier est installé une seule fois).
+  const gmRef = useRef(gm);
+  gmRef.current = gm;
+  const setRuler = (points: Cell[], final = false) => gmRef.current?.onRulerChange({ points }, final);
+
+  const rulerDown = (e: Konva.KonvaEventObject<PointerEvent>) => {
+    if (e.evt.button !== 0) return;
+    const c = pointerCell(e.target.getStage()!);
+    measuring.current = true;
+    setRuler([c, c]);
+  };
+  const rulerMove = (e: Konva.KonvaEventObject<PointerEvent>) => {
+    const r = rulerRef.current;
+    if (!measuring.current || !r) return;
+    const c = pointerCell(e.target.getStage()!);
+    const last = r.points[r.points.length - 1];
+    if (c[0] !== last[0] || c[1] !== last[1]) setRuler([...r.points.slice(0, -1), c]);
+  };
+  const rulerUp = (e: Konva.KonvaEventObject<PointerEvent>) => {
+    if (!measuring.current || e.evt.button !== 0) return;
+    measuring.current = false;
+    if (rulerRef.current) setRuler(rulerRef.current.points, true);
+  };
+  /** Point de passage : on fige la position actuelle et on continue depuis là. */
+  const addWaypoint = () => {
+    const r = rulerRef.current;
+    if (!measuring.current || !r) return;
+    const last = r.points[r.points.length - 1];
+    const prev = r.points[r.points.length - 2];
+    if (prev && prev[0] === last[0] && prev[1] === last[1]) return; // pas deux fois au même endroit
+    setRuler([...r.points, last]);
+  };
+
+  // Clavier de la règle : Espace = point de passage, Retour arrière = retirer, Échap = effacer.
+  useEffect(() => {
+    if (!rulerActive) return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const r = rulerRef.current;
+      if (e.key === ' ' && measuring.current) {
+        e.preventDefault();
+        addWaypoint();
+      } else if (e.key === 'Backspace' && r && r.points.length > 2) {
+        e.preventDefault();
+        setRuler([...r.points.slice(0, -2), r.points[r.points.length - 1]]);
+      } else if (e.key === 'Escape' && r) {
+        measuring.current = false;
+        gmRef.current?.onRulerChange(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rulerActive]);
 
   // Changer d'outil abandonne le tracé en cours.
   useEffect(() => setDraft(null), [tool]);
@@ -165,20 +239,23 @@ export function Board({ scene, width, height, transform, gm }: BoardProps) {
       y={transform.y}
       scaleX={transform.scale}
       scaleY={transform.scale}
-      draggable={!!gm && !drawing}
+      draggable={!!gm && !busy}
       onWheel={onWheel}
       // Tracé des zones : événements « pointeur » (souris, stylet et tactile).
-      onPointerDown={(e) => drawing && onDrawDown(e)}
-      onPointerMove={onDrawMove}
-      onPointerUp={onDrawUp}
-      style={{ cursor: drawing ? 'crosshair' : undefined }}
+      onPointerDown={(e) => (drawing ? onDrawDown(e) : rulerActive && rulerDown(e))}
+      onPointerMove={(e) => (drawing ? onDrawMove(e) : rulerMove(e))}
+      onPointerUp={(e) => (drawing ? onDrawUp(e) : rulerUp(e))}
+      onContextMenu={(e) => gm && e.evt.preventDefault()}
+      style={{ cursor: busy ? 'crosshair' : undefined }}
       onDragEnd={(e) => {
         if (gm && e.target === e.target.getStage()) {
           gm.onTransformChange({ ...transform, x: e.target.x(), y: e.target.y() });
         }
       }}
       onMouseDown={(e) => {
-        if (drawing) return;
+        // Clic droit pendant une mesure = point de passage (comme dans Foundry).
+        if (rulerActive && e.evt.button === 2) return addWaypoint();
+        if (busy) return;
         if (gm && (e.target === e.target.getStage() || e.target.name() === 'map')) gm.onSelect(null);
       }}
     >
@@ -190,13 +267,14 @@ export function Board({ scene, width, height, transform, gm }: BoardProps) {
         )}
         {grid.visible && <GridLines grid={grid} width={mapW} height={mapH} thick={!gm} />}
       </Layer>
-      <Layer listening={!drawing}>
+      <Layer listening={!busy}>
         {scene.tokens.map((t) => (
           <TokenView
             key={t.id}
             token={t}
             grid={grid}
             selected={gm?.selectedId === t.id}
+            secret={t.hidden || !visibleThroughFog(scene, t)}
             gm={gm}
           />
         ))}
@@ -214,7 +292,8 @@ export function Board({ scene, width, height, transform, gm }: BoardProps) {
         />
       )}
       {draft && <DraftLayer kind={draft.kind} points={draft.points} cursor={draft.cursor} scale={transform.scale} />}
-      {gm && !drawing && (
+      {ruler && <RulerLayer ruler={ruler} grid={grid} scale={transform.scale} big={!gm} />}
+      {gm && !busy && (
         <TvFrame scene={scene} screen={gm.tvScreen} scale={transform.scale} onMove={gm.onViewMove} />
       )}
     </Stage>
@@ -252,11 +331,13 @@ function TokenView({
   token,
   grid,
   selected,
+  secret,
   gm,
 }: {
   token: Token;
   grid: Grid;
   selected: boolean;
+  secret: boolean; // invisible pour les joueurs (caché ou dans le brouillard)
   gm: BoardProps['gm'];
 }) {
   const img = useHtmlImage(token.imageUrl);
@@ -264,6 +345,13 @@ function TokenView({
   const r = (s / 2) * 0.88;
   const x = grid.offsetX + token.col * grid.size;
   const y = grid.offsetY + token.row * grid.size;
+  const lastCell = useRef<Cell>([token.col, token.row]);
+
+  /** Case (coin haut-gauche) où le pion tombera si on le lâche ici. */
+  const snapped = (node: Konva.Node): Cell => [
+    Math.round((node.x() - grid.offsetX) / grid.size),
+    Math.round((node.y() - grid.offsetY) / grid.size),
+  ];
 
   return (
     <Group
@@ -275,13 +363,23 @@ function TokenView({
         e.cancelBubble = true;
         gm?.onSelect(token.id);
       }}
+      onDragStart={() => {
+        lastCell.current = [token.col, token.row];
+      }}
+      // Pendant le déplacement, une règle montre la distance parcourue (comme dans Foundry).
+      onDragMove={(e) => {
+        const c = snapped(e.target);
+        if (c[0] === lastCell.current[0] && c[1] === lastCell.current[1]) return;
+        lastCell.current = c;
+        gm?.onRulerChange({ points: [[token.col, token.row], c] }, false, secret);
+      }}
       onDragEnd={(e) => {
         e.cancelBubble = true;
         // Aimantation : on arrondit à la case la plus proche.
-        const col = Math.round((e.target.x() - grid.offsetX) / grid.size);
-        const row = Math.round((e.target.y() - grid.offsetY) / grid.size);
+        const [col, row] = snapped(e.target);
         e.target.position({ x: grid.offsetX + col * grid.size, y: grid.offsetY + row * grid.size });
         gm?.onTokenMove(token.id, col, row);
+        gm?.onRulerChange({ points: [[token.col, token.row], [col, row]] }, true, secret);
       }}
     >
       {selected && <Circle x={s / 2} y={s / 2} radius={r + 6} stroke="#ffd34d" strokeWidth={4} />}

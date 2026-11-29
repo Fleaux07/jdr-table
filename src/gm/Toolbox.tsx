@@ -1,0 +1,104 @@
+import type { Action, Grid } from '../shared/types';
+
+export type GmTool = 'select' | 'ruler';
+
+const TOOLS: { id: GmTool; icon: string; label: string; key: string }[] = [
+  { id: 'select', icon: '✋', label: 'Sélection', key: 'V' },
+  { id: 'ruler', icon: '📏', label: 'Règle', key: 'R' },
+];
+
+/** Section « Outils », à droite de l'écran MJ. */
+export function Toolbox({
+  tool,
+  onTool,
+  grid,
+  dispatch,
+  rulerShared,
+  onRulerShared,
+}: {
+  tool: GmTool;
+  onTool: (t: GmTool) => void;
+  grid: Grid;
+  dispatch: (a: Action) => void;
+  rulerShared: boolean;
+  onRulerShared: (v: boolean) => void;
+}) {
+  const setGrid = (patch: Partial<Grid>) => dispatch({ type: 'grid/update', patch });
+
+  return (
+    <aside className="toolbox">
+      <h2>Outils</h2>
+      <div className="tool-grid">
+        {TOOLS.map((t) => (
+          <button
+            key={t.id}
+            className={tool === t.id ? 'tool-btn active' : 'tool-btn'}
+            onClick={() => onTool(t.id)}
+            title={`${t.label} (${t.key})`}
+          >
+            <span className="tool-icon">{t.icon}</span>
+            <span>{t.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {tool === 'ruler' && (
+        <section className="tool-options">
+          <h3>📏 Règle</h3>
+          <ul className="help">
+            <li>
+              <b>Cliquer-glisser</b> pour mesurer
+            </li>
+            <li>
+              <b>Clic droit</b> ou <b>Espace</b> (en glissant) : point de passage
+            </li>
+            <li>
+              <b>Retour arrière</b> : retirer le dernier point
+            </li>
+            <li>
+              <b>Échap</b> : effacer
+            </li>
+          </ul>
+          <p className="muted small">Déplacer un pion affiche aussi la distance parcourue, avec n'importe quel outil.</p>
+
+          <label className="field compact">
+            <span>1 case =</span>
+            <input
+              type="number"
+              className="num"
+              min={0.1}
+              step={0.5}
+              value={grid.cellDistance}
+              onChange={(e) => +e.target.value > 0 && setGrid({ cellDistance: +e.target.value })}
+            />
+            <input
+              className="unit"
+              value={grid.unit}
+              maxLength={6}
+              onChange={(e) => setGrid({ unit: e.target.value })}
+              aria-label="Unité"
+            />
+          </label>
+          <label className="field compact">
+            <span>Diagonales</span>
+            <select
+              value={grid.diagonals}
+              onChange={(e) => setGrid({ diagonals: e.target.value as Grid['diagonals'] })}
+            >
+              <option value="equal">1 case (5e)</option>
+              <option value="alternate">1, 2, 1… (variante)</option>
+            </select>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={rulerShared} onChange={(e) => onRulerShared(e.target.checked)} />
+            Montrer la règle à la télé
+          </label>
+          <p className="muted small">
+            Ces réglages sont enregistrés avec la carte. Les pions cachés ou dans le brouillard ne montrent jamais leur
+            déplacement à la télé.
+          </p>
+        </section>
+      )}
+    </aside>
+  );
+}

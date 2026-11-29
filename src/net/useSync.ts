@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, Asset, AssetKind, ClientMessage, GmInfo, Scene, SceneSummary, ScreenSize, ServerMessage, TokenTemplate } from '../shared/types';
+import type { Action, Asset, AssetKind, ClientMessage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, TokenTemplate } from '../shared/types';
 
 /**
  * Connexion temps réel au serveur.
@@ -11,6 +11,7 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
   const [scene, setScene] = useState<Scene | null>(null);
   const [info, setInfo] = useState<GmInfo | null>(null);
   const [templates, setTemplates] = useState<TokenTemplate[]>([]);
+  const [ruler, setRuler] = useState<Ruler | null>(null); // règle reçue du MJ
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Enregistrement : « pending » dès qu'on modifie, « saved » quand le serveur a écrit dans la base.
@@ -40,6 +41,7 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
         if (msg.type === 'state') setScene(msg.scene);
         else if (msg.type === 'info') setInfo(msg.info);
         else if (msg.type === 'templates') setTemplates(msg.templates);
+        else if (msg.type === 'ruler') setRuler(msg.ruler);
         else if (msg.type === 'saved') setSaveState({ pending: false, at: msg.at });
         else if (msg.type === 'error') setError(msg.message);
       };
@@ -81,7 +83,30 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'save' } satisfies ClientMessage));
   }, []);
 
-  return { scene, info, templates, connected, error, dispatch, saveState, saveNow };
+  // Envoi de la règle : au plus ~30 fois par seconde, la dernière position est toujours envoyée.
+  const rulerOut = useRef<{ last: number; timer: ReturnType<typeof setTimeout> | null; pending: ClientMessage | null }>({
+    last: 0,
+    timer: null,
+    pending: null,
+  });
+  const sendRuler = useCallback((r: Ruler | null, shared: boolean) => {
+    const out = rulerOut.current;
+    out.pending = { type: 'ruler', ruler: r, shared };
+    const flush = () => {
+      out.timer = null;
+      out.last = performance.now();
+      const ws = wsRef.current;
+      if (out.pending && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(out.pending));
+      out.pending = null;
+    };
+    const wait = 33 - (performance.now() - out.last);
+    if (r === null || wait <= 0) {
+      if (out.timer) clearTimeout(out.timer);
+      flush();
+    } else if (!out.timer) out.timer = setTimeout(flush, wait);
+  }, []);
+
+  return { scene, info, templates, ruler, connected, error, dispatch, saveState, saveNow, sendRuler };
 }
 
 /** Taille de la fenêtre, mise à jour au redimensionnement. */

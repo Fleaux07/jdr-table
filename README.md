@@ -28,6 +28,15 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
   La télé passe aussitôt à la nouvelle carte. Le même écran sert à créer une **nouvelle carte** ou à en supprimer une 🗑️.
 - La télé ne reçoit jamais le nom de la carte (il pourrait dévoiler la suite).
 
+### Outils (section de droite)
+- **📏 Règle** (touche **R**) : cliquer-glisser pour mesurer, comme dans Foundry VTT. La règle s'aimante au centre des cases,
+  surligne les cases traversées et affiche la distance **en cases et en mètres** (1 case = 1,5 m, réglable).
+  En glissant : **clic droit** ou **Espace** = point de passage, **Retour arrière** = retirer le dernier, **Échap** = effacer.
+  La règle s'affiche **en direct à la télé** (désactivable) et disparaît 3 s après avoir relâché.
+- Déplacer un pion affiche aussi la distance parcourue. Un pion caché ou dans le brouillard ne la montre pas à la télé.
+- Diagonales : 1 case (règle de base 5e) ou 1, 2, 1… (variante). Réglages enregistrés avec la carte.
+- **✋ Sélection** (touche **V**) : l'outil normal (déplacer la carte et les pions).
+
 ### Mes pions (panneau 📚)
 - Chaque pion créé est enregistré dans la bibliothèque **Mes pions** (table `token_templates`).
 - **＋ Poser** place un exemplaire sur la carte affichée, au centre de ta vue.
