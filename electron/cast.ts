@@ -341,7 +341,7 @@ export class CastManager {
   attack(characterId: string, d20: number, bonus: number) {
     const s = this.session(characterId);
     if (!s || s.step !== 'attack') return;
-    if (!Number.isInteger(d20) || d20 < 1 || d20 > 20) return;
+    if (!Number.isInteger(d20) || d20 < 1 || d20 > 20) return this.onNotice?.(characterId, "Le d20 va de 1 à 20.");
     s.d20 = d20;
     s.bonus = Number.isInteger(bonus) && Math.abs(bonus) <= 20 ? bonus : 0;
     s.total = d20 + s.attackBonus + s.bonus;
@@ -358,7 +358,10 @@ export class CastManager {
     if (!s || s.step !== 'damage') return;
     const min = s.dice.sides ? s.dice.count : 0;
     const max = s.dice.sides ? s.dice.count * s.dice.sides : 999;
-    if (!Number.isInteger(rolled) || rolled < min || rolled > max) return;
+    if (!Number.isInteger(rolled) || rolled < min || rolled > max) {
+      // Valeur impossible avec ces dés : on le dit au joueur (sinon le bouton semble ne rien faire).
+      return this.onNotice?.(characterId, s.dice.sides ? `Avec ${s.dice.count}d${s.dice.sides}, le total va de ${min} à ${max}.` : "Valeur de dégâts invalide.");
+    }
     const total = Math.max(0, rolled + s.dice.bonus);
     const t = s.targetTokenId ? this.token(s.targetTokenId) : undefined;
     if (t && t.hpMax != null) {

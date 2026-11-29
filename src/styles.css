@@ -581,3 +581,4 @@ body.phone { overflow: auto; background: #16151a; }
 .cp-create input { width: 180px; }
 .cs-spell-level { font-size: 0.75rem; color: var(--muted); width: 48px; flex-shrink: 0; }
 .cs-spell-name { font-size: 0.9rem; }
+.ph-bad { color: var(--danger); font-weight: 600; }

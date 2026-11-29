@@ -37,6 +37,10 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
   const ray = cast.rays > 1 ? ` · rayon ${Math.min(cast.rayIndex + 1, cast.rays)}/${cast.rays}` : '';
   const target = cast.letter;
   const dice = cast.damageDice;
+  // Total possible des dés de dégâts (ex. 4d12 : 4 à 48 ; dés inconnus : 0 à 999)
+  const dmgMin = dice.sides ? dice.count : 0;
+  const dmgMax = dice.sides ? dice.count * dice.sides : 999;
+  const dmgOk = dmg != null && Number.isInteger(dmg) && dmg >= dmgMin && dmg <= dmgMax;
 
   return (
     <div className="ph-cast" style={{ ['--spell' as string]: cast.color }}>
@@ -123,24 +127,33 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
           {dice.sides && dice.count * dice.sides <= 40 ? (
             <NumberGrid min={dice.count} max={dice.count * dice.sides} value={dmg} onPick={setDmg} cols={5} />
           ) : (
-            <input
-              className="ph-free"
-              type="number"
-              inputMode="numeric"
-              min={dice.sides ? dice.count : 0}
-              value={freeDmg}
-              onChange={(e) => {
-                setFreeDmg(e.target.value);
-                setDmg(e.target.value === '' ? null : Number(e.target.value));
-              }}
-            />
+            <>
+              <input
+                className="ph-free"
+                type="number"
+                inputMode="numeric"
+                min={dmgMin}
+                max={dmgMax}
+                placeholder={`${dmgMin} à ${dmgMax}`}
+                value={freeDmg}
+                onChange={(e) => {
+                  setFreeDmg(e.target.value);
+                  setDmg(e.target.value === '' ? null : Number(e.target.value));
+                }}
+              />
+              <p className={dmg != null && !dmgOk ? 'ph-cast-hint ph-bad' : 'ph-cast-hint'}>
+                Total de tes {dice.count} dés : entre {dmgMin} et {dmgMax}.
+              </p>
+            </>
           )}
-          <button className="ph-validate" disabled={dmg == null} onClick={() => dmg != null && send({ type: 'cast/damage', total: dmg })}>
+          <button className="ph-validate" disabled={!dmgOk} onClick={() => dmgOk && send({ type: 'cast/damage', total: dmg! })}>
             {dmg == null
               ? 'Choisis le total'
-              : dice.bonus
-                ? `Valider : ${dmg} ${signed(dice.bonus)} = ${Math.max(0, dmg + dice.bonus)} dégâts`
-                : `Valider : ${dmg} dégâts`}
+              : !dmgOk
+                ? `${dmg} est impossible avec ${dice.count}d${dice.sides}`
+                : dice.bonus
+                  ? `Valider : ${dmg} ${signed(dice.bonus)} = ${Math.max(0, dmg + dice.bonus)} dégâts`
+                  : `Valider : ${dmg} dégâts`}
           </button>
         </>
       )}
