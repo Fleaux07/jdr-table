@@ -3,6 +3,7 @@
 Numéros de page **imprimés** = nom du fichier (`p. 364` → `mdj2024\p364.pdf`).
 Relevé le 2026-11-30 dans le sommaire (p. 3) et l'index du livre (p. 378–384), pas de mémoire.
 Deux pages (ex. « 28, 369 ») : la première explique (ch. 1), celle de 360–377 est l'entrée du glossaire.
+Le sommaire renvoie parfois à une page d'illustration (ex. Guerrier p. 104, texte p. 105) : page sans texte → lire la suivante.
 
 ## Raccourcis : tests et jets
 
@@ -75,6 +76,7 @@ Deux pages (ex. « 28, 369 ») : la première explique (ch. 1), celle de 360–3
 - Jet de sauvegarde contre la mort — p. 28, 369
 - Stabiliser un personnage — p. 29 ; Stabilisé — p. 375
 - Points de vie temporaires — p. 29, 372
+- En péril — p. 365
 - Repos (encadré) — p. 27 ; Repos court — p. 373 ; Repos long — p. 373
 
 ## Raccourcis : états (glossaire)
@@ -142,7 +144,8 @@ Deux pages (ex. « 28, 369 ») : la première explique (ch. 1), celle de 360–3
   - Druide 78 : liste de sorts 82 ; Cercle des Astres 84, de la Lune 86, des Mers 87, de la Terre 88
   - Ensorceleur 90 : Options de Métamagie 93, liste de sorts 94 ; Sorcellerie aberrante 97, draconique 98,
     mécanique 99, sauvage 101
-  - Guerrier 104 : Champion 107, Chevalier occulte 108, Maître de guerre 110, Soldat psi 112
+  - Guerrier 104 (illustration, texte p. 105) : Champion 107 (fin de Survivant p. 108), Chevalier occulte 108,
+    Maître de guerre 110 (manœuvres 111–112), Soldat psi 112
   - Magicien 114 : liste de sorts 118 ; Abjurateur 122, Devin 123, Évocateur 124, Illusionniste 125
   - Moine 126 : Credo des Éléments 130, de la Miséricorde 131, de l'Ombre 132, de la Paume 133
   - Occultiste 134 : Options de Manifestation occulte 137, liste de sorts 139 ; Protecteur Archifée 141,

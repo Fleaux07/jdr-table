@@ -46,8 +46,11 @@ Les souvenirs de D&D mélangent les éditions 2014 et 2024 et se trompent sur le
    | p383 | Présent des profondeurs | supérieur (Abri) |
    | p384 | surprise | zone de vérité |
 
-3. **Lire la page indiquée en entier.** Si la règle continue (pas de nouveau titre en bas de la dernière
-   colonne), lire la page suivante. Suivre un « Lire aussi » seulement s'il change la réponse.
+3. **Lire jusqu'au titre suivant, pas seulement la page indiquée.** Une section (classe, sous-classe, aptitude,
+   sort, entrée du glossaire) se termine au titre suivant de même niveau. Tant que ce titre n'est pas vu, ouvrir
+   la page suivante : la fin d'une aptitude peut être en haut de la page d'après, même à côté d'une illustration
+   (ex. Survivant du Champion : p. 107, suite p. 108). Page sans texte (illustration d'ouverture) : lire la
+   suivante. Suivre un « Lire aussi » seulement s'il change la réponse.
 4. **Deux pages pour un terme** (ex. « Coup critique, 27, 364 ») : la page de 360 à 377 est l'entrée du glossaire
    de règles ; l'autre l'explique dans le chapitre. Lire celle qui répond ; les deux en cas de doute.
 5. **Vérifier que c'est la bonne page** : le titre ou le nom du sort lu doit être celui cherché. Sinon, le dire.
