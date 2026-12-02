@@ -21,19 +21,27 @@ export function upcastDice(higherLevels: string): Dice | null {
  * MdJ 2024 p. 246 (aspersion acide), p. 340 (trait de feu). null = pas d'amélioration écrite sous cette forme.
  */
 export function cantripDice(higherLevels: string, characterLevel: number): Dice | null {
-  if (!/niveaux?\s+\d+\s*\(\d+d\d+\)/i.test(higherLevels)) return null;
+  if (!CANTRIP_TEST.test(higherLevels)) return null;
   let best: Dice | null = null;
-  for (const m of higherLevels.matchAll(/(\d+)\s*\((\d+)d(\d+)\)/g)) {
+  for (const m of higherLevels.matchAll(CANTRIP_STEP)) {
     if (Number(m[1]) <= characterLevel) best = { count: Number(m[2]), sides: Number(m[3]) };
   }
   return best;
 }
 
+/**
+ * Un palier : « 5 (2d6) ». Deux dés possibles, ex. glas « 5 (2d8 ou 2d12) » (MdJ 2024 p. 291) :
+ * on garde le second, le plus gros (choix du MJ : la cible est le plus souvent déjà blessée ;
+ * avec une cible intacte, le total des d8 reste dans les limites des d12).
+ */
+const CANTRIP_STEP = /(\d+)\s*\((?:\d+d\d+\s+ou\s+)?(\d+)d(\d+)\)/g;
+const CANTRIP_TEST = /niveaux?\s+\d+\s*\((?:\d+d\d+\s+ou\s+)?\d+d\d+\)/i;
+
 /** Texte lisible pour l'éditeur : ce que l'appli a compris du paragraphe. */
 export function scalingSummary(level: number, higherLevels: string): string | null {
   if (level === 0) {
-    if (!/niveaux?\s+\d+\s*\(\d+d\d+\)/i.test(higherLevels)) return null;
-    const steps = [...higherLevels.matchAll(/(\d+)\s*\((\d+d\d+)\)/g)].map((m) => `niveau ${m[1]} : ${m[2]}`);
+    if (!CANTRIP_TEST.test(higherLevels)) return null;
+    const steps = [...higherLevels.matchAll(CANTRIP_STEP)].map((m) => `niveau ${m[1]} : ${m[2]}d${m[3]}`);
     return `Dés selon le niveau du personnage — ${steps.join(', ')}`;
   }
   const up = upcastDice(higherLevels);
