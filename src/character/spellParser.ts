@@ -18,6 +18,8 @@ export const EMPTY_SPELL: SpellInput = {
   source: '',
   resolution: '',
   saveAbility: '',
+  saveSuccess: 'moitie',
+  areaRadiusM: null,
   damage: '',
   rangeM: null,
   rays: null,
@@ -120,7 +122,15 @@ export function parseSpellText(text: string): { spell: Partial<SpellInput>; gues
     if (save) {
       sp.resolution = 'sauvegarde';
       sp.saveAbility = ABILITY_WORDS[save[1].toLowerCase()];
-      guessed.push('resolution', 'saveAbility');
+      // « … la moitié en cas de réussite » ; sinon une réussite annule les dégâts (ex. Aspersion acide).
+      sp.saveSuccess = /moitié/i.test(all) ? 'moitie' : 'aucun';
+      guessed.push('resolution', 'saveAbility', 'saveSuccess');
+      // Zone : « Sphère de 6 m de rayon », « dans un rayon de 1,50 m de ce point » (MdJ 2024 p. 375)
+      const area = /Sphère de ([\d,]+) m de rayon|dans un rayon de ([\d,]+) m de ce point/i.exec(all);
+      if (area) {
+        sp.areaRadiusM = Number((area[1] ?? area[2]).replace(',', '.'));
+        guessed.push('areaRadiusM');
+      }
     }
   }
   // Soin : « récupère un nombre de points de vie égal à 1d8 + le modificateur de votre caractéristique d'incantation »

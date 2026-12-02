@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Action, Asset, AssetKind, CastVisual, Character, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, SpellInput, SpellSummary, SpellUsage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
-import { FX_DURATION, type ActiveFx } from '../board/FxLayer';
+import { FX_DURATION, preloadSprite, type ActiveFx } from '../board/FxLayer';
+import { EXPLOSION_SPRITE } from '../shared/types';
+
+// L'explosion est chargée dès l'ouverture de l'écran : la première ne doit pas partir à vide.
+if (typeof window !== 'undefined') preloadSprite(EXPLOSION_SPRITE.url);
 
 /**
  * L'appli a été mise à jour pendant que cet écran restait ouvert (ex. la télé) :
@@ -32,7 +36,8 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
     const active: ActiveFx = { ...fx, startedAt: performance.now() };
     setEffects((list) => [...list.filter((e) => e.id !== fx.id), active]);
     // Une animation image par image peut durer plus longtemps que les effets dessinés.
-    const duration = fx.sprite ? Math.max(FX_DURATION, (fx.sprite.frames / fx.sprite.fps) * 1000 + 300) : FX_DURATION;
+    const sheet = fx.kind === 'explosion' ? EXPLOSION_SPRITE : fx.sprite;
+    const duration = sheet ? Math.max(FX_DURATION, (sheet.frames / sheet.fps) * 1000 + 300) : FX_DURATION;
     setTimeout(() => setEffects((list) => list.filter((e) => e.id !== fx.id)), duration + 100);
   }, []);
   const [casts, setCasts] = useState<GmCast[]>([]); // MJ : sorts lancés par les joueurs

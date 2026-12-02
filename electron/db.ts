@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
+  SPELL_FX,
   abilityMod,
   proficiencyForLevel,
   SKILLS,
@@ -12,6 +13,7 @@ import {
   type Ability,
   type Asset,
   type AssetKind,
+  type DecalImage,
   type Character,
   type CharacterAttack,
   type CharacterClass,
@@ -461,6 +463,39 @@ const MIGRATIONS: string[] = [
   ALTER TABLE spells ADD COLUMN roll_effect TEXT NOT NULL DEFAULT 'degats' CHECK (roll_effect IN ('degats', 'soins'));
   ALTER TABLE spells ADD COLUMN add_ability_mod INTEGER NOT NULL DEFAULT 0;   -- 0/1
   `,
+
+  /* 12 — décors posés sur la carte (flaque de sang…) et bibliothèque « Mes décors » */ `
+  CREATE TABLE decal_images (
+    id          TEXT PRIMARY KEY,
+    asset_id    TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE scene_decals (
+    id          TEXT PRIMARY KEY,
+    scene_id    TEXT NOT NULL REFERENCES scenes(id) ON DELETE CASCADE,
+    asset_id    TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+    x           REAL NOT NULL,                 -- centre, en pixels de la carte
+    y           REAL NOT NULL,
+    size        REAL NOT NULL DEFAULT 1,       -- largeur en cases
+    rotation    REAL NOT NULL DEFAULT 0,       -- degrés
+    opacity     REAL NOT NULL DEFAULT 1,
+    blend       TEXT NOT NULL DEFAULT 'multiply' CHECK (blend IN ('multiply', 'normal')),
+    sort_order  INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX scene_decals_scene ON scene_decals(scene_id);
+  `,
+
+  /* 13 — sorts à jet de sauvegarde : en cas de réussite, moitié des dégâts ou aucun */ `
+  ALTER TABLE spells ADD COLUMN save_success TEXT NOT NULL DEFAULT 'moitie' CHECK (save_success IN ('moitie', 'aucun'));
+  -- Sorts déjà saisis : sans « moitié » dans le texte, une réussite annule tout (ex. Aspersion acide).
+  UPDATE spells SET save_success = 'aucun' WHERE resolution = 'sauvegarde' AND description NOT LIKE '%moitié%';
+  `,
+
+  /* 14 — sorts de zone : rayon autour du point visé (MdJ 2024 p. 375, Sphère) */ `
+  ALTER TABLE spells ADD COLUMN area_radius_m REAL;   -- NULL = une seule cible
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -589,6 +624,39 @@ export function openDatabase(dataDir: string) {
     return (rows as Row[]).map(rowToAsset);
   }
 
+  // ------------------------------------------------------------ bibliothèque « Mes décors »
+  function listDecalImages(): DecalImage[] {
+    return (
+      db
+        .prepare(
+          `SELECT d.id, d.name, a.file, a.width, a.height FROM decal_images d JOIN assets a ON a.id = d.asset_id
+           ORDER BY d.created_at DESC`,
+        )
+        .all() as Row[]
+    ).map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      url: urlOf(String(r.file)),
+      width: Number(r.width),
+      height: Number(r.height),
+    }));
+  }
+
+  /** Ajoute une image (déjà importée) à la bibliothèque ; si elle y est déjà, la renvoie. */
+  function addDecalImage(url: string, name: string): DecalImage | null {
+    const assetId = assetIdForUrl(url, 'handout');
+    if (!assetId) return null;
+    const known = db.prepare('SELECT id FROM decal_images WHERE asset_id = ?').get(assetId) as Row | undefined;
+    const id = known ? String(known.id) : newId();
+    if (!known) db.prepare('INSERT INTO decal_images (id, asset_id, name) VALUES (?, ?, ?)').run(id, assetId, name.slice(0, 120));
+    return listDecalImages().find((d) => d.id === id) ?? null;
+  }
+
+  /** Retire une image de la bibliothèque (les décors déjà posés restent sur les cartes). */
+  function deleteDecalImage(id: string) {
+    db.prepare('DELETE FROM decal_images WHERE id = ?').run(id);
+  }
+
   // ------------------------------------------------------------ scènes
   function loadScene(id: string): Scene | null {
     const s = db
@@ -664,6 +732,23 @@ export function openDatabase(dataDir: string) {
           revealed: Number(z.revealed) === 1,
         })),
       },
+      decals: (
+        db
+          .prepare(
+            `SELECT d.*, a.file FROM scene_decals d JOIN assets a ON a.id = d.asset_id
+             WHERE d.scene_id = ? ORDER BY d.sort_order`,
+          )
+          .all(id) as Row[]
+      ).map((d) => ({
+        id: String(d.id),
+        imageUrl: urlOf(String(d.file)),
+        x: Number(d.x),
+        y: Number(d.y),
+        size: Number(d.size),
+        rotation: Number(d.rotation),
+        opacity: Number(d.opacity),
+        blend: d.blend === 'normal' ? 'normal' : 'multiply',
+      })),
     };
   }
 
@@ -688,6 +773,21 @@ export function openDatabase(dataDir: string) {
       scene.fog.zones.forEach((z, i) =>
         insertZone.run(z.id, scene.id, z.name, z.kind, json(z.points.map((n) => Math.round(n * 10) / 10)), z.revealed ? 1 : 0, i),
       );
+
+      db.prepare('DELETE FROM scene_decals WHERE scene_id = ?').run(scene.id);
+      const insertDecal = db.prepare(
+        `INSERT INTO scene_decals (id, scene_id, asset_id, x, y, size, rotation, opacity, blend, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      const r1 = (n: number) => Math.round(n * 10) / 10;
+      (scene.decals ?? []).forEach((d, i) => {
+        const assetId = assetIdForUrl(d.imageUrl, 'handout');
+        if (!assetId) return; // image disparue : le décor n'est pas gardé
+        insertDecal.run(
+          d.id, scene.id, assetId, r1(d.x), r1(d.y), Math.max(0.1, r1(d.size * 10) / 10), r1(d.rotation),
+          Math.max(0, Math.min(1, d.opacity)), d.blend === 'normal' ? 'normal' : 'multiply', i,
+        );
+      });
 
       db.prepare('DELETE FROM tokens WHERE scene_id = ?').run(scene.id);
       const insert = db.prepare(
@@ -911,6 +1011,8 @@ export function openDatabase(dataDir: string) {
       soundName: r.sound_name ? String(r.sound_name) : undefined,
       resolution: (String(r.resolution ?? '') as Spell['resolution']) || '',
       saveAbility: (String(r.save_ability ?? '') as Spell['saveAbility']) || '',
+      saveSuccess: r.save_success === 'aucun' ? 'aucun' : 'moitie',
+      areaRadiusM: r.area_radius_m == null ? null : Number(r.area_radius_m),
       damage: String(r.damage ?? ''),
       rangeM: r.range_m == null ? null : Number(r.range_m),
       rays: r.rays ? parse<Record<string, number> | null>(r.rays, null) : null,
@@ -958,6 +1060,9 @@ export function openDatabase(dataDir: string) {
    * Enregistre un sort depuis l'éditeur (création si id absent). Toutes les valeurs sont vérifiées ici.
    * Erreur « NOM_PRIS » si un autre sort porte déjà ce nom.
    */
+  /** Rayon de zone : un nombre de mètres > 0, sinon pas de zone. */
+  const areaOk = (v: unknown) => (v == null || (v as unknown) === '' || !(Number(v) > 0) ? null : Math.min(300, Number(v)));
+
   function upsertSpell(id: string | null, sp: SpellInput): Spell {
     const str = (v: unknown, max = 20000) => (typeof v === 'string' ? v.slice(0, max) : '');
     const name = str(sp.name, 120).trim();
@@ -983,7 +1088,7 @@ export function openDatabase(dataDir: string) {
       db.prepare(
         `UPDATE spells SET name = ?, name_en = ?, level = ?, school = ?, casting_time = ?, range = ?, components = ?,
            duration = ?, concentration = ?, ritual = ?, description = ?, higher_levels = ?, classes = ?, source = ?,
-           resolution = ?, save_ability = ?, damage = ?, range_m = ?, rays = ?, roll_effect = ?, add_ability_mod = ?,
+           resolution = ?, save_ability = ?, save_success = ?, area_radius_m = ?, damage = ?, range_m = ?, rays = ?, roll_effect = ?, add_ability_mod = ?,
            fx = ?, fx_color = ?, sound_id = ?, sound_impact_id = ?, updated_at = datetime('now')
          WHERE id = ?`,
       ).run(
@@ -991,9 +1096,9 @@ export function openDatabase(dataDir: string) {
         str(sp.components, 500), str(sp.duration, 200), sp.concentration ? 1 : 0, sp.ritual ? 1 : 0,
         str(sp.description), str(sp.higherLevels), str(sp.classes, 300), str(sp.source, 200),
         resolutions.includes(sp.resolution) ? sp.resolution : '', abilities.includes(sp.saveAbility) ? sp.saveAbility : '',
-        str(sp.damage, 60), rangeM, rays && Object.keys(rays).length ? json(rays) : '',
+        sp.saveSuccess === 'aucun' ? 'aucun' : 'moitie', areaOk(sp.areaRadiusM), str(sp.damage, 60), rangeM, rays && Object.keys(rays).length ? json(rays) : '',
         sp.rollEffect === 'soins' ? 'soins' : 'degats', sp.addAbilityMod ? 1 : 0,
-        ['halo', 'rayon'].includes(sp.fx) ? sp.fx : '', /^#[0-9a-f]{6}$/i.test(str(sp.fxColor)) ? sp.fxColor : '',
+        (SPELL_FX as readonly string[]).includes(sp.fx) ? sp.fx : '', /^#[0-9a-f]{6}$/i.test(str(sp.fxColor)) ? sp.fxColor : '',
         soundOk(sp.soundId), soundOk(sp.soundImpactId), sid,
       );
     });
@@ -1036,11 +1141,11 @@ export function openDatabase(dataDir: string) {
   /** Ce qu'il faut pour lancer le sort avec un jet de dé (type d'attaque, dégâts, portée, rayons). */
   function setSpellMechanics(id: string, m: SpellMechanics) {
     db.prepare(
-      `UPDATE spells SET resolution = ?, save_ability = ?, damage = ?, range_m = ?, rays = ?, roll_effect = ?,
+      `UPDATE spells SET resolution = ?, save_ability = ?, save_success = ?, area_radius_m = ?, damage = ?, range_m = ?, rays = ?, roll_effect = ?,
          add_ability_mod = ?, updated_at = datetime('now')
        WHERE id = ?`,
     ).run(
-      m.resolution, m.saveAbility, m.damage, m.rangeM, m.rays ? json(m.rays) : '',
+      m.resolution, m.saveAbility, m.saveSuccess === 'aucun' ? 'aucun' : 'moitie', areaOk(m.areaRadiusM), m.damage, m.rangeM, m.rays ? json(m.rays) : '',
       m.rollEffect === 'soins' ? 'soins' : 'degats', m.addAbilityMod ? 1 : 0, id,
     );
   }
@@ -1314,7 +1419,7 @@ export function openDatabase(dataDir: string) {
     const spells = (
       db
         .prepare(
-          `SELECT s.id, s.name, s.level, cs.prepared, s.description != '' AS has_details, s.resolution FROM character_spells cs
+          `SELECT s.id, s.name, s.level, cs.prepared, s.description != '' AS has_details, s.resolution, s.save_ability FROM character_spells cs
            JOIN spells s ON s.id = cs.spell_id WHERE cs.character_id = ? ORDER BY s.level, cs.sort_order`,
         )
         .all(id) as Row[]
@@ -1325,7 +1430,7 @@ export function openDatabase(dataDir: string) {
         level: Number(s.level),
         prepared: Number(s.prepared) === 1,
         hasDetails: Number(s.has_details) === 1,
-        castable: s.resolution === 'attaque_distance' || s.resolution === 'attaque_cac' || s.resolution === 'automatique',
+        castable: s.resolution === 'attaque_distance' || s.resolution === 'attaque_cac' || s.resolution === 'automatique' || (s.resolution === 'sauvegarde' && !!s.save_ability),
       }),
     );
     const spellSlots = (
@@ -1800,6 +1905,9 @@ export function openDatabase(dataDir: string) {
     uploadsDir,
     registerAsset,
     listAssets,
+    listDecalImages,
+    addDecalImage,
+    deleteDecalImage,
     getActiveScene,
     loadScene,
     setActiveScene,

@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import { TOKEN_EFFECTS, type Action, type Grid, type Token } from '../shared/types';
 
-export type GmTool = 'select' | 'ruler' | 'effects';
+export type GmTool = 'select' | 'ruler' | 'effects' | 'decals';
 
 const TOOLS: { id: GmTool; icon: string; label: string; key: string }[] = [
   { id: 'select', icon: '✋', label: 'Sélection', key: 'V' },
   { id: 'ruler', icon: '📏', label: 'Règle', key: 'R' },
   { id: 'effects', icon: '✨', label: 'Effets', key: 'E' },
+  { id: 'decals', icon: '🩸', label: 'Décors', key: 'D' },
 ];
 
 /** Section « Outils », à droite de l'écran MJ. */
@@ -19,6 +20,8 @@ export function Toolbox({
   onRulerShared,
   selected,
   onOpenCompendium,
+  decalPanel,
+  explosionPanel,
   children,
 }: {
   tool: GmTool;
@@ -29,6 +32,8 @@ export function Toolbox({
   onRulerShared: (v: boolean) => void;
   selected: Token | null; // pion sélectionné (onglet Effets)
   onOpenCompendium: () => void;
+  decalPanel?: ReactNode; // onglet 🩸 Décors
+  explosionPanel?: ReactNode; // onglet ✨ Effets : explosion posée sur la carte
   children?: ReactNode; // autres sections (ex. Personnages)
 }) {
   const setGrid = (patch: Partial<Grid>) => dispatch({ type: 'grid/update', patch });
@@ -117,7 +122,7 @@ export function Toolbox({
               <p className="small">
                 Pion : <b>{selected.name}</b>
               </p>
-              <div className="tool-grid">
+              <div className="tool-grid states-grid">
                 {TOKEN_EFFECTS.map((fx) => {
                   const on = !!selected.conditions?.includes(fx.key);
                   return (
@@ -146,11 +151,13 @@ export function Toolbox({
             </>
           )}
           <p className="muted small">
-            Re-clic sur l'effet pour le retirer. 💀 Mort : voile sombre et tête de mort sur le pion, ici et à la télé.
+            Re-clic sur l'état pour le retirer. Les états (MdJ 2024 p. 29) s'affichent en pastilles sous le pion, ici et à la télé ; 💀 Mort : voile sombre et tête de mort.
             Enregistré avec la carte.
           </p>
+          {explosionPanel}
         </section>
       )}
+      {tool === 'decals' && decalPanel}
       <section className="tool-options">
         <h3>📚 Bibliothèque</h3>
         <button onClick={onOpenCompendium} title="Créer, modifier, dupliquer, supprimer des sorts">

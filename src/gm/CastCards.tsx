@@ -1,14 +1,64 @@
-import { signed } from '../character/common';
-import type { ClientMessage, GmCast } from '../shared/types';
+import { ABILITY_LIST, signed } from '../character/common';
+import { saveResultText } from '../phone/CastFlow';
+import type { Ability, ClientMessage, GmCast } from '../shared/types';
+
+const abilityName = (a: Ability) => ABILITY_LIST.find((x) => x.key === a)?.name ?? a;
+const abilityShortName = (a: Ability) => ABILITY_LIST.find((x) => x.key === a)?.short ?? a;
 
 const STEP_TEXT: Record<GmCast['step'], string> = {
   target: 'choisit sa cible…',
   attack: 'lance son d20…',
   validate: 'à toi de valider',
+  save: 'jet de sauvegarde de la cible',
   missed: 'raté',
   damage: 'lance ses dégâts…',
   done: 'terminé',
 };
+
+/**
+ * Les jets de sauvegarde : une ligne par créature (bonus, jet de l'appli, résultat), boutons Réussi / Raté
+ * (aussi pour corriger tant que les dégâts ne sont pas lancés), ✕ pour retirer une créature de la zone.
+ */
+function SaveTable({ castId, save, step, send }: { castId: string; save: NonNullable<GmCast['save']>; step: GmCast['step']; send: (m: ClientMessage) => void }) {
+  const set = (tokenId: string, success: boolean) => send({ type: 'cast/save', castId, tokenId, success });
+  return (
+    <ul className="save-table">
+      {save.targets.map((x) => (
+        <li key={x.tokenId}>
+          <span className="save-who">
+            <b>{x.name}</b>
+            {x.hp && <span className="muted"> · PV {x.hp}</span>}
+            <span className="muted">
+              {' '}
+              · JS {abilityShortName(save.ability)} {x.bonus != null ? signed(x.bonus) : '?'}
+              {x.isPc && ' (joueur)'}
+            </span>
+            {x.d20 != null && x.total != null && (
+              <span>
+                {' '}
+                · 🎲 {x.d20}
+                {x.bonus ? ` ${signed(x.bonus)}` : ''} = {x.total}
+              </span>
+            )}
+          </span>
+          <span className="save-btns">
+            <button className={`danger ${x.success === true ? 'suggested' : ''}`} onClick={() => set(x.tokenId, true)} title="Jet réussi">
+              🛡️ Réussi
+            </button>
+            <button className={`heal ${x.success === false ? 'suggested' : ''}`} onClick={() => set(x.tokenId, false)} title="Jet raté">
+              ✘ Raté
+            </button>
+            {step === 'save' && save.targets.length > 1 && (
+              <button className="ghost" onClick={() => send({ type: 'cast/save-remove', castId, tokenId: x.tokenId })} title="Pas dans la zone : retirer">
+                ✕
+              </button>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /**
  * Sorts lancés par les joueurs depuis leur téléphone, vus par le MJ :
@@ -20,6 +70,7 @@ export function CastCards({ casts, send, autoAc }: { casts: GmCast[]; send: (m: 
     <div className="cast-cards">
       {casts.map((c) => {
         const resolve = (hit: boolean) => send({ type: 'cast/resolve', castId: c.id, hit });
+        const sv = c.save;
         const roll =
           c.d20 != null && c.total != null
             ? `${c.d20}${c.bonus ? ` ${signed(c.bonus)}` : ''} + ${c.total - c.d20 - c.bonus} = ${c.total}`
@@ -38,8 +89,29 @@ export function CastCards({ casts, send, autoAc }: { casts: GmCast[]; send: (m: 
               <p className="cast-line">
                 🎯 <b>{c.targetName}</b>
                 {c.targetHp && <span className="muted"> · PV {c.targetHp}</span>}
-                <span className="muted"> · CA {c.ac ?? 'inconnue'}</span>
+                {!sv && <span className="muted"> · CA {c.ac ?? 'inconnue'}</span>}
               </p>
+            )}
+            <p className="cast-line small muted">
+              🎲 {c.dice}
+              {c.slotLevel != null && ` · emplacement niv. ${c.slotLevel}`}
+            </p>
+
+            {sv && ['save', 'damage', 'missed'].includes(c.step) && (
+              <>
+                <p className="cast-line small">
+                  🛡️ JS <b>{abilityName(sv.ability)}</b> · DD {sv.dc}
+                  {sv.areaRadiusM ? ` · zone ${sv.areaRadiusM.toLocaleString('fr-FR')} m` : ''} · réussite :{' '}
+                  {sv.onSuccess === 'moitie' ? 'moitié des dégâts' : 'aucun dégât'}
+                </p>
+                <SaveTable castId={c.id} save={sv} step={c.step} send={send} />
+                {c.step === 'save' && sv.targets.some((x) => x.success == null) && (
+                  <button onClick={() => send({ type: 'cast/save-roll', castId: c.id })} title="L'appli lance le d20 + le bonus de chaque créature encore en attente">
+                    🎲 Lancer pour moi ({sv.targets.filter((x) => x.success == null).length})
+                  </button>
+                )}
+                {c.step === 'damage' && <p className="cast-line small">En attente des dégâts ({c.damageType || 'dégâts'})…</p>}
+              </>
             )}
             {roll && (
               <p className="cast-line">
@@ -70,7 +142,7 @@ export function CastCards({ casts, send, autoAc }: { casts: GmCast[]; send: (m: 
             {c.step === 'damage' && c.auto && (
               <p className="cast-line small">{c.heals ? '💚 En attente du jet de soin…' : '🎲 En attente du jet de dés…'}</p>
             )}
-            {c.step === 'damage' && !c.auto && (
+            {c.step === 'damage' && !c.auto && !sv && (
               <div className="row">
                 <span className="small">
                   {c.crit ? '💥 Critique ! ' : '✔ Touché. '}En attente des dégâts ({c.damageType || 'dégâts'})…
@@ -80,7 +152,7 @@ export function CastCards({ casts, send, autoAc }: { casts: GmCast[]; send: (m: 
                 </button>
               </div>
             )}
-            {c.step === 'missed' && (
+            {c.step === 'missed' && !sv && (
               <div className="row">
                 <span className="small">✘ Raté.</span>
                 <button onClick={() => resolve(true)} title="Corriger : finalement touché">
@@ -93,9 +165,16 @@ export function CastCards({ casts, send, autoAc }: { casts: GmCast[]; send: (m: 
               <ul className="cast-results">
                 {c.results.map((r, i) => (
                   <li key={i}>
-                    {r.letter} · {r.targetName}
-                    {r.heal ? (
+                    {r.letter && `${r.letter} · `}{r.targetName}
+                    {r.applied ? (
+                      <b className="ok"> : ✨ effet posé</b>
+                    ) : r.heal ? (
                       <b className="ok"> : +{r.damage} PV</b>
+                    ) : r.save ? (
+                      <>
+                        {' '}: {saveResultText(r)}
+                        {r.damage != null && ` · ${r.damage} dégâts`}
+                      </>
                     ) : (
                       <>
                         {' '}: {r.total} → {r.hit ? <b className="ok">{r.crit ? 'critique' : 'touché'}</b> : <b className="ko">raté</b>}

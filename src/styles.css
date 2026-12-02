@@ -603,3 +603,43 @@ body.phone { overflow: auto; background: #16151a; }
 .se-footer { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid var(--border); padding-top: 10px; }
 .cp-actions { margin-bottom: 6px; }
 .guessed-check { color: var(--accent); }
+
+/* ---------- Décors (sang, brûlures…) ---------- */
+.decal-library { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.decal-thumb { position: relative; aspect-ratio: 1; }
+.decal-thumb > button:first-child {
+  width: 100%; height: 100%; padding: 4px; display: flex; align-items: center; justify-content: center;
+  /* damier clair : on voit le blanc et la transparence de l'image */
+  background: repeating-conic-gradient(#d9d6cf 0 25%, #eeebe4 0 50%) 0 0 / 12px 12px;
+}
+.decal-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.decal-thumb.active > button:first-child { outline: 2px solid var(--accent); outline-offset: 1px; }
+.decal-thumb-remove {
+  position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; padding: 0; border-radius: 50%;
+  font-size: 0.75rem; line-height: 1; display: none;
+}
+.decal-thumb:hover .decal-thumb-remove { display: block; }
+button.decal-add { font-size: 1.4rem; color: var(--muted); }
+.decal-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; }
+.decal-selected { display: flex; flex-direction: column; gap: 8px; background: var(--panel-2); border-radius: 8px; padding: 8px; }
+.explosion-panel { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--border); padding-top: 8px; }
+.explosion-panel .tool-btn { flex-direction: row; justify-content: center; gap: 8px; }
+
+/* ---------- Sorts : emplacement, jets de sauvegarde ---------- */
+.ph-slots { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; }
+.ph-slots > span { font-size: 0.85rem; opacity: 0.8; }
+.ph-slots button { padding: 6px 10px; border-radius: 8px; }
+.ph-slots button.picked { background: var(--spell, #a259ff); border-color: var(--spell, #a259ff); color: #fff; }
+.ph-slots small { opacity: 0.8; }
+.ph-savelist { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; text-align: left; }
+.ph-savelist li { padding: 6px 10px; border-radius: 8px; background: #ffffff10; border-left: 3px solid #888; }
+.ph-savelist li.ok { border-left-color: #4caf6a; }
+.ph-savelist li.ko { border-left-color: #e05a4f; }
+.save-table { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.save-table li { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; }
+.save-table .save-btns { display: flex; gap: 4px; }
+.save-table .save-btns button { padding: 2px 8px; font-size: 0.8rem; }
+.save-table button.suggested { outline: 2px solid #fff; }
+.states-grid { grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.states-grid .tool-btn { font-size: 0.7rem; padding: 5px 2px; }
+.states-grid .tool-btn .tool-icon { font-size: 1.1rem; }

@@ -18,9 +18,14 @@ export function tokenCenter(scene: Scene, t: Token): { x: number; y: number } {
 
 /** Le pion est-il visible à travers le brouillard (son centre dans une zone révélée) ? */
 export function visibleThroughFog(scene: Scene, t: Token): boolean {
-  if (!scene.fog.enabled) return true;
   const c = tokenCenter(scene, t);
-  return scene.fog.zones.some((z) => z.revealed && pointInPolygon(c.x, c.y, z.points));
+  return pointVisibleThroughFog(scene, c.x, c.y);
+}
+
+/** Le point (pixels de la carte) est-il visible à travers le brouillard (dans une zone révélée) ? */
+export function pointVisibleThroughFog(scene: Scene, x: number, y: number): boolean {
+  if (!scene.fog.enabled) return true;
+  return scene.fog.zones.some((z) => z.revealed && pointInPolygon(x, y, z.points));
 }
 
 /** Rectangle (x, y, largeur, hauteur) → 4 coins. */

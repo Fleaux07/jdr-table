@@ -60,12 +60,13 @@ export function SettingsModal({
               <label className="check">
                 <input type="checkbox" checked={settings.autoAc} onChange={(e) => set({ autoAc: e.target.checked })} />
                 <span>
-                  <b>Vérification automatique de la CA</b>
+                  <b>Vérification automatique (CA et jets de sauvegarde)</b>
                   <br />
                   <span className="muted small">
-                    Coché : l'appli compare le jet à la CA de la cible et lance l'animation toute seule (tu peux encore
-                    corriger juste après). Décoché : tu valides chaque attaque (« ✔ Touché » / « ✘ Raté »). Une cible
-                    sans CA connue te demande toujours de trancher.
+                    Coché : l'appli compare le jet à la CA de la cible, et lance elle-même les jets de sauvegarde des
+                    monstres ; l'animation part toute seule (tu peux encore corriger juste après). Décoché : tu valides
+                    chaque attaque (« ✔ Touché » / « ✘ Raté ») et chaque sauvegarde (« Réussi » / « Raté », ou « 🎲 Lancer
+                    pour moi »). Une cible sans CA ou sans fiche, ou un personnage joueur, te demande toujours de trancher.
                   </span>
                 </span>
               </label>

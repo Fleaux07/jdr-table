@@ -18,7 +18,9 @@ import type {
 } from '../src/shared/types.js';
 import type { Db } from './db.js';
 import { CastManager } from './cast.js';
+import { SPELL_FX } from '../src/shared/types.js';
 import { SceneStore, toPlayerView } from './state.js';
+import { pointVisibleThroughFog } from '../src/shared/geometry.js';
 
 export interface ServerOptions {
   db: Db; // la base de données (scènes, images, bestiaire)
@@ -97,6 +99,20 @@ export async function startServer(opts: ServerOptions) {
     } catch {}
     const asset = db.registerAsset(req.body, ext, name, kind as AssetKind);
     res.json(asset);
+  });
+
+  // --- Bibliothèque « Mes décors » (flaques de sang, brûlures…) ---
+  app.get('/api/decals', gmOnly, (_req, res) => res.json(db.listDecalImages()));
+  app.post('/api/decals', gmOnly, express.json(), (req, res) => {
+    const url = typeof req.body?.url === 'string' ? req.body.url : '';
+    const name = typeof req.body?.name === 'string' ? req.body.name : '';
+    const img = db.addDecalImage(url, name);
+    if (!img) res.status(400).send('Image introuvable');
+    else res.json(img);
+  });
+  app.delete('/api/decals/:id', gmOnly, (req, res) => {
+    db.deleteDecalImage(String(req.params.id));
+    res.json({ ok: true });
   });
 
   app.post('/api/open-data-folder', gmOnly, (_req, res) => {
@@ -256,7 +272,7 @@ export async function startServer(opts: ServerOptions) {
   // Effet visuel + son d'un sort au lancement
   app.put('/api/spells/:id/fx', gmOnly, express.json(), (req, res) => {
     const b = req.body ?? {};
-    const fx = b.fx === 'halo' || b.fx === 'rayon' ? b.fx : '';
+    const fx = (SPELL_FX as readonly string[]).includes(b.fx) ? b.fx : '';
     const fxColor = typeof b.fxColor === 'string' && /^#[0-9a-f]{6}$/i.test(b.fxColor) ? b.fxColor : '';
     const soundId = typeof b.soundId === 'string' ? b.soundId : null;
     const soundImpactId = typeof b.soundImpactId === 'string' ? b.soundImpactId : null;
@@ -530,8 +546,12 @@ export async function startServer(opts: ServerOptions) {
       } else if (msg.type === 'fx' && client?.role === 'gm') {
         // Effet lancé par le MJ : relayé aux autres écrans. Une cible invisible pour les joueurs
         // (cachée ou dans le brouillard) n'est jamais montrée à la télé.
+        // Effet posé à un endroit (explosion) : visible à la télé seulement si l'endroit est révélé.
         const target = store.scene.tokens.find((t) => t.id === msg.fx.tokenId);
-        const visible = !!target && toPlayerView(store.scene).tokens.some((t) => t.id === target.id);
+        const at = msg.fx.at;
+        const visible = at
+          ? Number.isFinite(at.x) && Number.isFinite(at.y) && pointVisibleThroughFog(store.scene, at.x, at.y)
+          : !!target && toPlayerView(store.scene).tokens.some((t) => t.id === target.id);
         for (const [other, c] of clients) {
           if (other === ws) continue;
           if (c.role === 'gm' || (c.role === 'player' && msg.shared && visible)) send(other, { type: 'fx', fx: msg.fx });
@@ -548,11 +568,15 @@ export async function startServer(opts: ServerOptions) {
           const character = db.getCharacter(id);
           if (character && typeof msg.attackId === 'string') casts.startAttack(character, msg.attackId);
         } else if (msg.type === 'cast/target' && typeof msg.letter === 'string') casts.target(id, msg.letter);
+        else if (msg.type === 'cast/slot') casts.slot(id, Number(msg.level));
         else if (msg.type === 'cast/attack') casts.attack(id, Number(msg.d20), Number(msg.bonus) || 0);
         else if (msg.type === 'cast/damage') casts.damage(id, Number(msg.total));
         else if (msg.type === 'cast/cancel') casts.cancel(id);
       } else if (client?.role === 'gm' && msg.type.startsWith('cast/')) {
         if (msg.type === 'cast/resolve') casts.resolve(String(msg.castId), msg.hit === true);
+        else if (msg.type === 'cast/save') casts.resolveSave(String(msg.castId), String(msg.tokenId), msg.success === true);
+        else if (msg.type === 'cast/save-remove') casts.removeSaveTarget(String(msg.castId), String(msg.tokenId));
+        else if (msg.type === 'cast/save-roll') casts.rollSave(String(msg.castId));
         else if (msg.type === 'cast/undo') casts.undo(String(msg.castId));
         else if (msg.type === 'cast/dismiss') casts.dismiss(String(msg.castId));
         else if (msg.type === 'cast/cancel' && msg.castId) casts.cancel(null, String(msg.castId));

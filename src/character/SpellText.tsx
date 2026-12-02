@@ -8,7 +8,7 @@ export function spellLevelLine(sp: Spell): string {
 
 /** « Emplacement de niveau supérieur. Vous pouvez… » → l'intitulé du texte ; sinon « Aux niveaux supérieurs. » */
 function splitHigherLevels(text: string): { label: string; body: string } {
-  const m = /^(Emplacement de niveau supérieur|Emplacements de niveau supérieur|Aux niveaux supérieurs)\.\s*/i.exec(text);
+  const m = /^(Emplacement de niveau supérieur|Emplacements de niveau supérieur|Aux niveaux supérieurs|Amélioration de sort mineur)\.\s*/i.exec(text);
   return m ? { label: m[1] + '.', body: text.slice(m[0].length) } : { label: 'Aux niveaux supérieurs.', body: text };
 }
 

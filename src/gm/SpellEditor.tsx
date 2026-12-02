@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { EMPTY_SPELL, parseRangeM, parseSpellText, raysToText, textToRays } from '../character/spellParser';
 import { SpellText, spellLevelLine } from '../character/SpellText';
+import { scalingSummary } from '../shared/spellScaling';
 import { soundsApi, spellsApi } from '../net/useSync';
-import type { Sound, Spell, SpellInput } from '../shared/types';
+import { FX_LABELS, SPELL_FX, type Sound, type Spell, type SpellInput } from '../shared/types';
 
 const RESOLUTIONS: { value: SpellInput['resolution']; label: string }[] = [
   { value: '', label: 'Aucun (pas de bouton Lancer)' },
   { value: 'attaque_distance', label: 'Attaque de sort à distance' },
-  { value: 'automatique', label: 'Jet de dé seulement (ex. Soins)' },
+  { value: 'attaque_cac', label: 'Attaque de sort au corps à corps' },
+  { value: 'automatique', label: 'Sans jet d\'attaque : dés seuls (Soins) ou effet seul (Aide)' },
   { value: 'sauvegarde', label: 'Jet de sauvegarde de la cible' },
 ];
 const ABILITIES: { value: SpellInput['saveAbility']; label: string }[] = [
@@ -274,15 +276,32 @@ export function SpellEditor({
                   </select>
                 </F>
                 {form.resolution === 'sauvegarde' && (
-                  <F label="Sauvegarde de" guessed={g('saveAbility')}>
-                    <select value={form.saveAbility} onChange={(e) => set('saveAbility', e.target.value as SpellInput['saveAbility'])}>
-                      {ABILITIES.map((a) => (
-                        <option key={a.value} value={a.value}>
-                          {a.label}
-                        </option>
-                      ))}
-                    </select>
-                  </F>
+                  <>
+                    <F label="Sauvegarde de" guessed={g('saveAbility')}>
+                      <select value={form.saveAbility} onChange={(e) => set('saveAbility', e.target.value as SpellInput['saveAbility'])}>
+                        {ABILITIES.map((a) => (
+                          <option key={a.value} value={a.value}>
+                            {a.label}
+                          </option>
+                        ))}
+                      </select>
+                    </F>
+                    <F label="Si la cible réussit" guessed={g('saveSuccess')}>
+                      <select value={form.saveSuccess} onChange={(e) => set('saveSuccess', e.target.value as SpellInput['saveSuccess'])}>
+                        <option value="moitie">moitié des dégâts</option>
+                        <option value="aucun">aucun dégât</option>
+                      </select>
+                    </F>
+                    <F label="Zone : rayon en m (vide = une cible)" guessed={g('areaRadiusM')}>
+                      <input
+                        type="number"
+                        min={0}
+                        step={1.5}
+                        value={form.areaRadiusM ?? ''}
+                        onChange={(e) => set('areaRadiusM', e.target.value === '' ? null : Number(e.target.value))}
+                      />
+                    </F>
+                  </>
                 )}
                 <F label={form.rollEffect === 'soins' ? 'Dés de soin (ex. « 1d8 »)' : 'Dégâts (ex. « 2d12 foudre »)'} guessed={g('damage')}>
                   <input value={form.damage} onChange={(e) => set('damage', e.target.value)} />
@@ -312,8 +331,8 @@ export function SpellEditor({
                     onChange={(e) => set('rangeM', e.target.value === '' ? null : Number(e.target.value))}
                   />
                 </F>
-                {form.resolution === 'attaque_distance' && (
-                  <F label="Rayons en plus selon le niveau (niveau:rayons)">
+                {form.resolution !== '' && form.resolution !== 'attaque_cac' && (
+                  <F label={form.resolution === 'attaque_distance' ? 'Rayons selon le niveau (niveau:rayons)' : 'Cibles selon le niveau (niveau:cibles, ex. « 1:3 »)'}>
                     <input
                       value={raysText}
                       placeholder="5:2, 11:3, 17:4"
@@ -325,15 +344,29 @@ export function SpellEditor({
                   </F>
                 )}
               </div>
+              {form.resolution && scalingSummary(form.level, form.higherLevels) && (
+                <p className="muted small">
+                  📈 Lu dans « {form.level === 0 ? 'Amélioration de sort mineur' : 'Emplacement de niveau supérieur'} » :{' '}
+                  {scalingSummary(form.level, form.higherLevels)}.
+                </p>
+              )}
               {form.resolution === 'automatique' && (
                 <p className="muted small">
-                  Sur le téléphone : Lancer → choix de la cible (le lanceur compris) → le joueur lance ses dés et touche le total.
-                  {form.rollEffect === 'soins' ? ' Les PV de la cible remontent (sans dépasser le maximum).' : ' Les PV de la cible baissent.'}
+                  {form.damage.trim() ? (
+                    <>
+                      Sur le téléphone : Lancer → choix de la cible (le lanceur compris) → le joueur lance ses dés et touche le total.
+                      {form.rollEffect === 'soins' ? ' Les PV de la cible remontent (sans dépasser le maximum).' : ' Les PV de la cible baissent.'}
+                    </>
+                  ) : (
+                    'Sans dés : sur le téléphone, Lancer → choix de la (des) cible(s), le lanceur compris → l\'effet part sur la cible. Tu appliques le reste (bonus, CA…).'
+                  )}
                 </p>
               )}
               {form.resolution === 'sauvegarde' && (
                 <p className="muted small">
-                  Enregistré pour plus tard : les sorts à jet de sauvegarde n'ont pas encore de bouton Lancer sur le téléphone.
+                  Sur le téléphone : Lancer → choix de la cible → la cible fait son jet de sauvegarde (tu cliques « Réussi » /
+                  « Raté », ou l'appli le lance) → le joueur lance ses dés de dégâts
+                  {form.saveSuccess === 'moitie' ? ' (moitié en cas de réussite).' : ' (aucun dégât en cas de réussite).'}
                 </p>
               )}
 
@@ -342,8 +375,11 @@ export function SpellEditor({
                 <F label="Effet">
                   <select value={form.fx} onChange={(e) => set('fx', e.target.value as SpellInput['fx'])}>
                     <option value="">Aucun</option>
-                    <option value="halo">Halo (soin, bénédiction…)</option>
-                    <option value="rayon">Rayon (du lanceur vers la cible)</option>
+                    {SPELL_FX.map((k) => (
+                      <option key={k} value={k}>
+                        {FX_LABELS[k]}
+                      </option>
+                    ))}
                   </select>
                 </F>
                 <F label="Couleur">

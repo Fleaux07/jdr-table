@@ -6,7 +6,8 @@ import { DraftLayer, FogLayer, ZoneOutlines } from './FogLayers';
 import { RulerLayer } from './RulerLayer';
 import { FxLayer, type ActiveFx } from './FxLayer';
 import { CastLayer } from './CastLayer';
-import { isDead, sceneSize, type CastVisual, type Cell, type FogZone, type Grid, type Ruler, type Scene, type ScreenSize, type Token } from '../shared/types';
+import { Decals, type DecalEditing } from './Decals';
+import { isDead, stateIcon, sceneSize, type CastVisual, type Cell, type FogZone, type Grid, type Ruler, type Scene, type ScreenSize, type Token } from '../shared/types';
 
 /** Outil du brouillard actif sur l'écran MJ. */
 export type FogTool = 'none' | 'rect' | 'polygon' | 'toggle';
@@ -51,6 +52,14 @@ interface BoardProps {
     // Lancer un sort : on attend le clic sur la cible
     targeting: boolean;
     onTokenTarget: (tokenId: string) => void;
+    // Décors (sang, brûlures…) : outil actif, sélection, pose d'un décor au clic
+    decalTool: boolean;
+    decalEditing: DecalEditing;
+    onDecalDeselect: () => void;
+    onDecalPlace: (x: number, y: number) => void;
+    // Explosion armée (outil Effets) : le prochain clic sur la carte la déclenche
+    fxArmed: boolean;
+    onFxPlace: (x: number, y: number) => void;
   };
 }
 
@@ -86,6 +95,7 @@ export function Board({ scene, width, height, transform, ruler, effects = [], ca
   const tool: FogTool = gm?.fogTool ?? 'none';
   const drawing = tool === 'rect' || tool === 'polygon';
   const rulerActive = !!gm?.rulerActive;
+  const decalTool = !!gm?.decalTool;
   const busy = drawing || rulerActive; // un outil utilise la souris : pas de déplacement de carte ni de pion
   const [draft, setDraft] = useState<Draft | null>(null);
 
@@ -257,7 +267,7 @@ export function Board({ scene, width, height, transform, ruler, effects = [], ca
       onPointerMove={(e) => (drawing ? onDrawMove(e) : rulerMove(e))}
       onPointerUp={(e) => (drawing ? onDrawUp(e) : rulerUp(e))}
       onContextMenu={(e) => gm && e.evt.preventDefault()}
-      style={{ cursor: busy || gm?.targeting ? 'crosshair' : undefined }}
+      style={{ cursor: busy || gm?.targeting || decalTool || gm?.fxArmed ? 'crosshair' : undefined }}
       onDragEnd={(e) => {
         if (gm && e.target === e.target.getStage()) {
           gm.onTransformChange({ ...transform, x: e.target.x(), y: e.target.y() });
@@ -267,7 +277,24 @@ export function Board({ scene, width, height, transform, ruler, effects = [], ca
         // Clic droit pendant une mesure = point de passage (comme dans Foundry).
         if (rulerActive && e.evt.button === 2) return addWaypoint();
         if (busy) return;
-        if (gm && (e.target === e.target.getStage() || e.target.name() === 'map')) gm.onSelect(null);
+        if (gm && (e.target === e.target.getStage() || e.target.name() === 'map')) {
+          gm.onSelect(null);
+          if (decalTool) gm.onDecalDeselect();
+        }
+      }}
+      onClick={(e) => {
+        if (!gm || busy || e.evt.button !== 0) return;
+        // Explosion armée : n'importe où, même sur un pion.
+        if (gm.fxArmed) {
+          const p = e.target.getStage()!.getRelativePointerPosition();
+          if (p) gm.onFxPlace(p.x, p.y);
+          return;
+        }
+        // Outil Décors : un clic sur la carte (pas un glisser) pose le décor choisi.
+        if (!decalTool) return;
+        if (e.target !== e.target.getStage() && e.target.name() !== 'map') return;
+        const p = e.target.getStage()!.getRelativePointerPosition();
+        if (p) gm.onDecalPlace(p.x, p.y);
       }}
     >
       <Layer>
@@ -277,8 +304,15 @@ export function Board({ scene, width, height, transform, ruler, effects = [], ca
           <Rect name="map" width={mapW} height={mapH} fill="#3a3f35" />
         )}
         {grid.visible && <GridLines grid={grid} width={mapW} height={mapH} thick={!gm} />}
+        <Decals
+          decals={scene.decals ?? []}
+          grid={grid}
+          scale={transform.scale}
+          editing={decalTool && !busy ? gm?.decalEditing : undefined}
+        />
       </Layer>
-      <Layer listening={!busy}>
+      {/* Outil Décors : les pions laissent passer les clics (on peut attraper une flaque sous un pion). */}
+      <Layer listening={!busy && !decalTool}>
         {scene.tokens.map((t) => (
           <TokenView
             key={t.id}
@@ -428,6 +462,7 @@ function TokenView({
         </Group>
       )}
       {dead && <DeadMark size={s} r={r} />}
+      <StateBadges token={token} size={s} scale={scale} />
       {!img && !dead && (
         <Text
           text={token.name.slice(0, 2).toUpperCase()}
@@ -594,6 +629,30 @@ function HpBar({ token, width, scale }: { token: Token; width: number; scale: nu
         strokeWidth={font * 0.12}
         fillAfterStrokeEnabled
       />
+    </Group>
+  );
+}
+
+/** États du pion (à terre, charmé…) : petites pastilles en bas du pion, ici et à la télé. */
+function StateBadges({ token, size, scale }: { token: Token; size: number; scale: number }) {
+  const icons = (token.states ?? token.conditions ?? []).map(stateIcon).filter((i): i is NonNullable<typeof i> => !!i && i !== '💀');
+  if (icons.length === 0) return null;
+  const b = Math.max(size * 0.3, 14 / scale); // diamètre d'une pastille
+  const perRow = Math.max(1, Math.floor((size * 1.2) / b));
+  return (
+    <Group listening={false}>
+      {icons.map((icon, i) => {
+        const row = Math.floor(i / perRow);
+        const inRow = Math.min(perRow, icons.length - row * perRow);
+        const cx = size / 2 + (i % perRow - (inRow - 1) / 2) * b;
+        const cy = size - b * 0.35 + row * b;
+        return (
+          <Group key={i} x={cx} y={cy}>
+            <Circle radius={b / 2} fill="#1b1b1fdd" stroke="#ffffff" strokeWidth={Math.max(1, b * 0.06)} />
+            <Text text={icon} x={-b / 2} y={-b * 0.32} width={b} align="center" fontSize={b * 0.62} />
+          </Group>
+        );
+      })}
     </Group>
   );
 }

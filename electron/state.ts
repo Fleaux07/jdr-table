@@ -1,5 +1,5 @@
-import { visibleThroughFog } from '../src/shared/geometry.js';
-import { isDead, LINKED_TOKEN_FIELDS, type Action, type Character, type Fog, type LinkedTokenField, type Scene, type Token, type TokenTemplate } from '../src/shared/types.js';
+import { pointVisibleThroughFog, visibleThroughFog } from '../src/shared/geometry.js';
+import { isDead, LINKED_TOKEN_FIELDS, TOKEN_EFFECTS, type Action, type Character, type Fog, type LinkedTokenField, type Scene, type Token, type TokenTemplate } from '../src/shared/types.js';
 import type { Db } from './db.js';
 
 /** Applique une action du MJ à la scène et renvoie la nouvelle scène. */
@@ -35,6 +35,14 @@ export function reduce(scene: Scene, action: Action): Scene {
       return withFog(scene, { ...scene.fog, zones: scene.fog.zones.filter((z) => z.id !== action.id) });
     case 'fog/reveal-all':
       return withFog(scene, { ...scene.fog, zones: scene.fog.zones.map((z) => ({ ...z, revealed: action.revealed })) });
+    case 'decal/add':
+      return { ...scene, decals: [...scene.decals, action.decal] };
+    case 'decal/update':
+      return { ...scene, decals: scene.decals.map((d) => (d.id === action.id ? { ...d, ...action.patch } : d)) };
+    case 'decal/remove':
+      return { ...scene, decals: scene.decals.filter((d) => d.id !== action.id) };
+    case 'decal/clear':
+      return { ...scene, decals: [] };
     default:
       return scene;
   }
@@ -55,6 +63,8 @@ function publicToken(t: Token): Token {
     hidden: false,
     // Marqué « mort » par le MJ : visible de tous (voile + tête de mort), sans envoyer les autres états.
     ...(isDead(t) && { dead: true }),
+    // États du jeu (à terre, charmé…) : la télé les montre ; les autres notes du MJ ne partent pas.
+    states: (t.conditions ?? []).filter((c) => c !== 'mort' && TOKEN_EFFECTS.some((e) => e.key === c)),
   };
 }
 
@@ -78,6 +88,8 @@ export function toPlayerView(scene: Scene): Scene {
     name: '',
     fog,
     tokens: scene.tokens.filter((t) => !t.hidden && visibleThroughFog(scene, t)).map(publicToken),
+    // Une flaque de sang dans le noir trahirait un combat : seuls les décors des zones révélées partent.
+    decals: scene.decals.filter((d) => pointVisibleThroughFog(scene, d.x, d.y)),
   };
 }
 

@@ -1,12 +1,18 @@
 import crypto from 'node:crypto';
 import { tokenDistanceCells } from '../src/shared/geometry.js';
+import { cantripDice, upcastDice } from '../src/shared/spellScaling.js';
+import { abilityMod } from '../src/shared/types.js';
 import type {
+  Ability,
   CastCandidate,
   CastRayResult,
+  CastSave,
+  GmSaveTarget,
   CastStep,
   CastVisual,
   Character,
   FxEvent,
+  FxKind,
   GmCast,
   PhoneCast,
   SpriteSheet,
@@ -28,7 +34,7 @@ interface CastSource {
   icon: string;
   rangeM: number;
   damage: string; // « 1d10 force », « 1d4+1 perforant »
-  fx: 'halo' | 'rayon' | 'epee';
+  fx: FxKind;
   color: string;
   startSoundUrl: string | null; // à l'ouverture du cercle de portée
   impactSoundUrl: string | null; // à la validation du d20
@@ -37,12 +43,54 @@ interface CastSource {
   auto: boolean; // jet de dé seulement : pas de jet d'attaque (ex. Soins)
   heals: boolean; // le jet rend des PV au lieu d'en retirer
   extraBonus: number; // ajouté au jet de dés (modificateur d'incantation)
+  /** Sort à jet de sauvegarde de la cible (null = attaque ou jet de dé seulement). */
+  save: { ability: Ability; dc: number; onSuccess: 'moitie' | 'aucun'; areaRadiusM: number | null } | null;
+  level: number; // niveau du sort (0 = sort mineur, ou arme)
+  higherLevels: string; // « Emplacement de niveau supérieur » / « Amélioration de sort mineur » (texte du sort)
+  casterLevel: number; // niveau du personnage (sorts mineurs)
+  slotChoices: number[]; // niveaux d'emplacement possibles (vide = sort mineur ou arme)
 }
 
-/** Dés du sort ou de l'arme, avec le modificateur d'incantation s'il s'ajoute. */
-function diceOf(src: CastSource) {
+/** Une créature qui fait son jet de sauvegarde (ses PV sont lus au moment d'afficher). */
+type SaveTarget = Omit<GmSaveTarget, 'hp'>;
+/** Le jet de sauvegarde en cours : une seule cible, ou toutes les créatures de la zone. */
+type SessionSave = Omit<CastSave, 'targets'> & { targets: SaveTarget[] };
+
+const ABILITY_NAMES: Record<Ability, string> = {
+  str: 'Force', dex: 'Dextérité', con: 'Constitution', int: 'Intelligence', wis: 'Sagesse', cha: 'Charisme',
+};
+
+/** Dés du sort ou de l'arme (sort mineur et niveau d'emplacement compris), avec le modificateur s'il s'ajoute. */
+function diceOf(src: CastSource, slotLevel: number | null) {
   const d = parseDice(src.damage);
+  if (d.sides && src.level === 0) {
+    // Sort mineur : les dés montent avec le niveau du personnage, comme écrit dans le sort (MdJ 2024 p. 246, 340).
+    const c = cantripDice(src.higherLevels, src.casterLevel);
+    if (c) Object.assign(d, c);
+  }
+  const up = upcastDice(src.higherLevels);
+  if (d.sides && up && up.sides === d.sides && slotLevel != null && slotLevel > src.level) {
+    // Emplacement de niveau supérieur : le sort est de ce niveau et gagne les dés écrits dans sa description
+    // (MdJ 2024 p. 236).
+    d.count += up.count * (slotLevel - src.level);
+  }
   return { ...d, bonus: d.bonus + src.extraBonus };
+}
+
+/**
+ * Niveaux d'emplacement possibles : ceux de la fiche, au moins égaux au niveau du sort (MdJ 2024 p. 235).
+ * Fiche sans emplacement de ce niveau ou plus : le niveau du sort seul.
+ */
+function slotLevelsFor(character: Character, spellLevel: number): number[] {
+  const own = character.spellSlots.filter((x) => x.max > 0 && x.level >= spellLevel && x.level <= 9).map((x) => x.level);
+  const levels = [...new Set(own)].sort((a, b) => a - b);
+  return levels.length ? levels : [spellLevel];
+}
+
+/** « 3d10 foudre », « 2d8 + 3 » */
+function diceText(d: { count: number; sides: number; bonus: number; type: string }) {
+  if (!d.sides) return d.type || '—';
+  return `${d.count}d${d.sides}${d.bonus ? ` ${d.bonus > 0 ? '+' : '−'} ${Math.abs(d.bonus)}` : ''}${d.type ? ` ${d.type}` : ''}`;
 }
 
 /** Allonge d'une arme de corps à corps (5e) : 1,50 m, les cases adjacentes. */
@@ -74,6 +122,10 @@ interface Session {
   undo: { tokenId: string; hpCurrent: number | null | undefined; hpTemp: number | undefined }[];
   phoneClosed: boolean;
   timer: NodeJS.Timeout | null;
+  save: SessionSave | null; // jet de sauvegarde en cours (sorts « sauvegarde »)
+  saveFxDone: boolean; // l'effet du sort est parti (une fois les jets de sauvegarde tous tranchés)
+  rayResultsStart: number; // résultats déjà notés avant ce rayon (pour corriger)
+  slotLevel: number | null; // niveau de l'emplacement dépensé (null = sort mineur ou arme)
 }
 
 /** « 1d10 force » → 1d10 ; « 1d4+1 perforant » → 1d4, +1 ajouté, type « perforant ». */
@@ -135,6 +187,17 @@ export class CastManager {
       damageDice: s.dice,
       results: s.results,
       rangeM: s.spell.rangeM ?? 0,
+      // Le téléphone ne voit pas le bonus des cibles.
+      save: s.save
+        ? {
+            ability: s.save.ability, dc: s.save.dc, onSuccess: s.save.onSuccess, areaRadiusM: s.save.areaRadiusM,
+            targets: s.save.targets.map((x) => ({ tokenId: x.tokenId, name: x.name, success: x.success })),
+          }
+        : null,
+      spellLevel: s.spell.level,
+      slotLevel: s.slotLevel,
+      // Choix de l'emplacement : avant la première cible seulement.
+      slotChoices: s.step === 'target' && s.rayIndex === 0 && s.spell.slotChoices.length > 1 ? s.spell.slotChoices : [],
     };
   }
 
@@ -153,7 +216,7 @@ export class CastManager {
         rays: s.rays,
         rayIndex: s.rayIndex,
         targetName: s.targetName,
-        targetHp: t && t.hpMax != null ? `${t.hpCurrent ?? t.hpMax}/${t.hpMax}${t.hpTemp ? ` +${t.hpTemp}` : ''}` : null,
+        targetHp: t ? this.hpText(t.id) : null,
         ac: s.ac,
         d20: s.d20,
         bonus: s.bonus,
@@ -163,6 +226,9 @@ export class CastManager {
         results: s.results,
         canUndo: s.undo.length > 0,
         damageType: s.dice.type,
+        save: s.save ? { ...s.save, targets: s.save.targets.map((x) => ({ ...x, hp: this.hpText(x.tokenId) })) } : null,
+        slotLevel: s.slotLevel,
+        dice: diceText(s.dice),
       };
     });
   }
@@ -172,7 +238,7 @@ export class CastManager {
     const visible = forPlayers ? new Set(toPlayerView(this.store.scene).tokens.map((t) => t.id)) : null;
     const out: CastVisual[] = [];
     for (const s of this.sessions.values()) {
-      if (!['target', 'attack', 'validate', 'damage'].includes(s.step)) continue;
+      if (!['target', 'attack', 'validate', 'save', 'damage'].includes(s.step)) continue;
       if (visible && !visible.has(s.casterTokenId)) continue;
       const cellDistance = this.store.scene.grid.cellDistance || 1.5;
       const aim = s.step === 'target' ? null : s.targetTokenId;
@@ -186,16 +252,24 @@ export class CastManager {
             ? s.candidates.filter((c) => !visible || visible.has(c.tokenId)).map((c) => ({ letter: c.letter, tokenId: c.tokenId }))
             : [],
         aimTokenId: aim && (!visible || visible.has(aim)) ? aim : null,
+        zone:
+          s.save?.areaRadiusM && s.targetTokenId && ['save', 'damage'].includes(s.step) && (!visible || visible.has(s.targetTokenId))
+            ? { centerTokenId: s.targetTokenId, radiusCells: s.save.areaRadiusM / cellDistance }
+            : null,
         preloadUrl: s.spell.sprite?.url ?? null,
         banner:
           s.step === 'target'
             ? s.spell.kind === 'weapon'
               ? `⚔️ ${s.characterName} attaque avec ${s.spell.name}`
-              : `✨ ${s.characterName} lance ${s.spell.name}${s.rays > 1 ? ` (rayon ${s.rayIndex + 1}/${s.rays})` : ''}`
+              : `✨ ${s.characterName} lance ${s.spell.name}${s.rays > 1 ? ` (${s.spell.auto ? 'cible' : 'rayon'} ${s.rayIndex + 1}/${s.rays})` : ''}`
             : s.step === 'attack'
               ? `🎲 ${s.characterName} lance son d20 !`
               : s.step === 'validate'
                 ? `🎲 ${s.characterName} : ${s.total} !`
+                : s.step === 'save' && s.save
+                  ? s.save.targets.length > 1
+                    ? `🛡️ ${s.save.targets.length} créatures : jet de sauvegarde de ${ABILITY_NAMES[s.save.ability]} (DD ${s.save.dc})`
+                    : `🛡️ ${s.targetName ?? 'La cible'} : jet de sauvegarde de ${ABILITY_NAMES[s.save.ability]} (DD ${s.save.dc})`
                 : s.spell.heals
                   ? `💚 ${s.characterName} lance ses dés de soin !`
                   : s.spell.auto
@@ -213,6 +287,48 @@ export class CastManager {
 
   private changed() {
     this.onChange?.();
+  }
+
+  /** « 9/9 », « 9/9 +3 » (PV temporaires) ; null si le pion n'a pas de PV. */
+  private hpText(tokenId: string): string | null {
+    const t = this.token(tokenId);
+    return t && t.hpMax != null ? `${t.hpCurrent ?? t.hpMax}/${t.hpMax}${t.hpTemp ? ` +${t.hpTemp}` : ''}` : null;
+  }
+
+  /**
+   * Créatures prises dans une zone centrée sur un pion (Sphère, ou « dans un rayon de … de ce point »).
+   * MdJ 2024 p. 375 : la Sphère s'étend dans toutes les directions depuis son point d'origine, qui est dans la zone.
+   * Interprétation (pas dans le livre) : une créature est dans la zone si une partie de sa case l'est ;
+   * seules les créatures visibles à la télé sont comptées (le MJ peut retirer une créature de la liste).
+   * Le lanceur est compris s'il est dans la zone.
+   */
+  private tokensInZone(center: Token, radiusM: number): Token[] {
+    const scene = this.store.scene;
+    const g = scene.grid;
+    const r = (radiusM / (g.cellDistance || 1.5)) * g.size;
+    const cx = g.offsetX + (center.col + center.size / 2) * g.size;
+    const cy = g.offsetY + (center.row + center.size / 2) * g.size;
+    const visibleIds = new Set(toPlayerView(scene).tokens.map((t) => t.id));
+    return scene.tokens
+      .filter((t) => visibleIds.has(t.id))
+      .filter((t) => {
+        const x0 = g.offsetX + t.col * g.size, y0 = g.offsetY + t.row * g.size;
+        const x1 = x0 + t.size * g.size, y1 = y0 + t.size * g.size;
+        const nx = Math.max(x0, Math.min(cx, x1)), ny = Math.max(y0, Math.min(cy, y1)); // point de la case le plus proche
+        return Math.hypot(nx - cx, ny - cy) <= r + 0.01;
+      })
+      .sort((a, b) => (a.id === center.id ? -1 : b.id === center.id ? 1 : 0));
+  }
+
+  private saveTarget(t: Token, ab: Ability): SaveTarget {
+    return { tokenId: t.id, name: t.name, success: null, bonus: this.saveBonusOf(t, ab), d20: null, total: null, isPc: !!t.characterId };
+  }
+
+  /** Jet de sauvegarde lancé par l'appli : d20 + bonus ; réussi si le total égale ou dépasse le DD (MdJ 2024 p. 10). */
+  private rollFor(x: SaveTarget, dc: number) {
+    x.d20 = crypto.randomInt(1, 21);
+    x.total = x.d20 + (x.bonus ?? 0);
+    x.success = x.total >= dc;
   }
 
   /** Cibles possibles : visibles à la télé, à portée, hors lanceur ; la plus proche = A. */
@@ -244,6 +360,16 @@ export class CastManager {
     return null;
   }
 
+  /** Bonus au jet de sauvegarde de la cible (sa fiche : bestiaire ou personnage). null = inconnu. */
+  private saveBonusOf(t: Token, ab: Ability): number | null {
+    if (t.creatureId) {
+      const c = this.db.getCreature(t.creatureId);
+      return c ? (c.saves[ab] ?? abilityMod(c.abilities[ab])) : null;
+    }
+    if (t.characterId) return this.db.getCharacter(t.characterId)?.derived.saves[ab] ?? null;
+    return null;
+  }
+
   private clearTimer(s: Session) {
     if (s.timer) clearTimeout(s.timer);
     s.timer = null;
@@ -255,13 +381,18 @@ export class CastManager {
     const spell = known && this.db.getSpell(spellId);
     if (!spell || !known?.castable) return this.onNotice?.(character.id, "Ce sort ne peut pas encore être lancé depuis le téléphone.");
     if (!spell.rangeM) return this.onNotice?.(character.id, "La portée de ce sort n'est pas renseignée.");
+    const isSave = spell.resolution === 'sauvegarde' && !!spell.saveAbility;
+    if (isSave && character.derived.spellSaveDc == null) {
+      return this.onNotice?.(character.id, "Ton DD de sauvegarde des sorts est inconnu : choisis ta caractéristique d'incantation sur ta fiche.");
+    }
     this.begin(character, character.derived.spellAttack ?? 0, {
       kind: 'spell',
       name: spell.name,
       icon: '✨',
       rangeM: spell.rangeM,
       damage: spell.damage,
-      fx: spell.fx === 'halo' ? 'halo' : spell.fx === 'epee' ? 'epee' : 'rayon',
+      // Effet choisi pour le sort ; sinon un rayon pour une attaque, un halo sur la cible pour le reste.
+      fx: spell.fx || (isSave || spell.resolution === 'automatique' ? 'halo' : 'rayon'),
       color: spell.fxColor || '#a259ff',
       startSoundUrl: spell.soundUrl ?? null,
       impactSoundUrl: spell.soundImpactUrl ?? null,
@@ -270,6 +401,14 @@ export class CastManager {
       auto: spell.resolution === 'automatique',
       heals: spell.rollEffect === 'soins',
       extraBonus: spell.addAbilityMod && character.derived.spellAbility ? character.derived.mods[character.derived.spellAbility] : 0,
+      save: isSave
+        ? { ability: spell.saveAbility as Ability, dc: character.derived.spellSaveDc!, onSuccess: spell.saveSuccess, areaRadiusM: spell.areaRadiusM }
+        : null,
+      level: spell.level,
+      higherLevels: spell.higherLevels,
+      casterLevel: character.derived.level,
+      // On dépense un emplacement au moins égal au niveau du sort (MdJ 2024 p. 235) : ceux de la fiche.
+      slotChoices: spell.level === 0 ? [] : slotLevelsFor(character, spell.level),
     });
   }
 
@@ -295,6 +434,11 @@ export class CastManager {
       auto: false,
       heals: false,
       extraBonus: 0,
+      save: null,
+      level: 0,
+      higherLevels: '',
+      casterLevel: character.derived.level,
+      slotChoices: [],
     });
   }
 
@@ -327,11 +471,15 @@ export class CastManager {
       ac: null,
       suggestion: null,
       crit: false,
-      dice: diceOf(spell),
+      dice: diceOf(spell, spell.slotChoices[0] ?? null),
       results: [],
       undo: [],
       phoneClosed: false,
       timer: null,
+      save: null,
+      saveFxDone: false,
+      rayResultsStart: 0,
+      slotLevel: spell.slotChoices[0] ?? null,
     };
     s.candidates = this.computeCandidates(s);
     this.sessions.set(s.id, s);
@@ -339,6 +487,15 @@ export class CastManager {
     if (spell.startSoundUrl) {
       this.onFx?.({ id: crypto.randomUUID(), kind: '', color: s.color, tokenId: caster.id, soundUrl: spell.startSoundUrl }, 'visual');
     }
+    this.changed();
+  }
+
+  /** Niveau de l'emplacement dépensé (avant la première cible). */
+  slot(characterId: string, level: number) {
+    const s = this.session(characterId);
+    if (!s || s.step !== 'target' || s.rayIndex !== 0 || !s.spell.slotChoices.includes(level)) return;
+    s.slotLevel = level;
+    s.dice = diceOf(s.spell, s.slotLevel);
     this.changed();
   }
 
@@ -357,6 +514,38 @@ export class CastManager {
     s.targetName = c.name;
     const t = this.token(c.tokenId);
     s.ac = t ? this.acOf(t) : null;
+    // Sort à jet de sauvegarde : c'est la cible qui lance (le MJ tranche, ou l'appli lance pour lui).
+    if (s.spell.save && t) {
+      const sv = s.spell.save;
+      const inZone = sv.areaRadiusM ? this.tokensInZone(t, sv.areaRadiusM) : [t];
+      s.save = { ...sv, targets: inZone.map((x) => this.saveTarget(x, sv.ability)) };
+      s.saveFxDone = false;
+      s.rayResultsStart = s.results.length;
+      s.step = 'save';
+      // Réglage « automatique » : l'appli lance le jet des monstres (un personnage joueur lance lui-même).
+      if (this.db.getGmSettings().autoAc) {
+        for (const x of s.save.targets) if (x.bonus != null && !x.isPc) this.rollFor(x, sv.dc);
+      }
+      return this.afterSave(s);
+    }
+    // Sort sans dés (ex. Aide, Armure du mage) : l'effet part sur la cible, rien à lancer.
+    if (s.spell.auto && !s.spell.damage.trim() && t) {
+      this.onFx?.(
+        {
+          id: crypto.randomUUID(),
+          kind: s.spell.fx === 'epee' ? 'halo' : s.spell.fx,
+          color: s.color,
+          tokenId: t.id,
+          fromTokenId: s.casterTokenId !== t.id ? s.casterTokenId : undefined,
+          outcome: 'hit',
+          label: s.spell.name,
+          soundUrl: s.spell.impactSoundUrl ?? s.spell.startSoundUrl,
+        },
+        'visual',
+      );
+      s.results.push({ letter: s.letter ?? '?', targetName: s.targetName ?? '?', d20: 0, total: 0, hit: true, crit: false, damage: null, applied: true });
+      return this.nextRay(s);
+    }
     // Jet de dé seulement (ex. Soins) : pas de jet d'attaque, on passe directement aux dés.
     s.step = s.spell.auto ? 'damage' : 'attack';
     this.changed();
@@ -387,6 +576,7 @@ export class CastManager {
       return this.onNotice?.(characterId, s.dice.sides ? `Avec ${s.dice.count}d${s.dice.sides}, le total va de ${min} à ${max}.` : "Valeur de dégâts invalide.");
     }
     const total = Math.max(0, rolled + s.dice.bonus);
+    if (s.save) return this.saveDamage(s, total);
     const t = s.targetTokenId ? this.token(s.targetTokenId) : undefined;
     if (s.spell.auto && t) {
       // Pas de jet d'attaque : l'effet du sort (halo…) et son son partent quand les dés sont validés.
@@ -443,6 +633,46 @@ export class CastManager {
     this.nextRay(s);
   }
 
+  /** Une cible prend-elle des dégâts ? Pas si elle a réussi et que la réussite annule tout (ou si le sort n'a pas de dés). */
+  private takesDamage(s: Session, x: SaveTarget) {
+    return !(x.success && (s.save!.onSuccess === 'aucun' || !s.spell.damage.trim()));
+  }
+
+  /**
+   * Dégâts d'un sort à jet de sauvegarde : un seul jet pour toutes les cibles (MdJ 2024 p. 28, « Dégâts contre
+   * plusieurs cibles ») ; une cible qui a réussi subit la moitié, arrondie à l'inférieur (p. 28, « Réduction de moitié »).
+   */
+  private saveDamage(s: Session, full: number) {
+    const sv = s.save!;
+    for (const x of sv.targets) {
+      if (!this.takesDamage(s, x)) continue;
+      const dmg = x.success ? Math.floor(full / 2) : full;
+      const t = this.token(x.tokenId);
+      if (t && t.hpMax != null) {
+        // Comme le bouton « − Dégâts » : les PV temporaires absorbent d'abord.
+        s.undo.push({ tokenId: t.id, hpCurrent: t.hpCurrent, hpTemp: t.hpTemp });
+        const cur = t.hpCurrent ?? t.hpMax;
+        const temp = t.hpTemp ?? 0;
+        const absorbed = Math.min(temp, dmg);
+        this.store.apply({ type: 'token/update', id: t.id, patch: { hpTemp: temp - absorbed, hpCurrent: Math.max(0, cur - (dmg - absorbed)) } });
+      }
+      if (t) this.onFx?.({ id: crypto.randomUUID(), kind: 'degats', color: '#ff5252', tokenId: t.id, label: `−${dmg}` }, 'damage');
+      s.results.push(this.saveResult(s, x, dmg));
+    }
+    for (const x of sv.targets) if (!this.takesDamage(s, x)) s.results.push(this.saveResult(s, x, null));
+    this.onStateChanged?.();
+    this.nextRay(s);
+  }
+
+  private saveResult(s: Session, x: SaveTarget, damage: number | null): CastRayResult {
+    const sv = s.save!;
+    return {
+      letter: x.tokenId === s.targetTokenId ? (s.letter ?? '?') : '', targetName: x.name, d20: 0, total: 0,
+      hit: !x.success, crit: false, damage,
+      save: { ability: sv.ability, dc: sv.dc, total: x.total, success: !!x.success },
+    };
+  }
+
   /** Téléphone : annuler (avant le jet) ou fermer l'écran de fin. MJ : annuler n'importe quel sort. */
   cancel(characterId: string | null, castId?: string) {
     const s = castId ? this.sessions.get(castId) : characterId ? this.session(characterId) : undefined;
@@ -450,7 +680,7 @@ export class CastManager {
     if (characterId && s.characterId !== characterId) return;
     if (s.step === 'done' && characterId) {
       s.phoneClosed = true; // le joueur a fermé ; la carte reste chez le MJ (annuler les dégâts…)
-    } else if (characterId && !['target', 'attack'].includes(s.step) && !(s.spell.auto && s.step === 'damage')) {
+    } else if (characterId && !['target', 'attack', 'save'].includes(s.step) && !(s.spell.auto && s.step === 'damage')) {
       return; // après le jet, seul le MJ peut annuler
     } else this.remove(s);
     this.changed();
@@ -460,7 +690,7 @@ export class CastManager {
   /** Valider (ou corriger) : touché ou raté. */
   resolve(castId: string, hit: boolean) {
     const s = this.sessions.get(castId);
-    if (!s || s.spell.auto) return;
+    if (!s || s.spell.auto || s.spell.save) return;
     if (s.step === 'validate') return this.applyResult(s, hit, true);
     // Correction : un « touché » pas encore jeté en dégâts → raté ; un « raté » encore affiché → touché.
     if ((s.step === 'damage' && !hit) || (s.step === 'missed' && hit)) {
@@ -468,6 +698,83 @@ export class CastManager {
       if (s.step === 'missed') s.results.pop();
       this.applyResult(s, hit, false);
     }
+  }
+
+  /** L'appli lance les jets de sauvegarde encore en attente (bonus inconnu : +0). */
+  rollSave(castId: string) {
+    const s = this.sessions.get(castId);
+    if (!s || s.step !== 'save' || !s.save) return;
+    for (const x of s.save.targets) if (x.success == null) this.rollFor(x, s.save.dc);
+    this.afterSave(s);
+  }
+
+  /** Le MJ tranche (ou corrige) le jet de sauvegarde d'une cible, tant que les dégâts ne sont pas jetés. */
+  resolveSave(castId: string, tokenId: string, success: boolean) {
+    const s = this.sessions.get(castId);
+    const x = s?.save?.targets.find((t) => t.tokenId === tokenId);
+    if (!s || !x || !['save', 'damage', 'missed'].includes(s.step)) return;
+    x.success = success;
+    if (s.step === 'missed') {
+      // Toutes les cibles avaient réussi : on revient sur ce rayon.
+      this.clearTimer(s);
+      s.results.length = s.rayResultsStart;
+    }
+    this.afterSave(s);
+  }
+
+  /** Retirer une créature de la zone (avant les jets : le MJ juge qu'elle n'y est pas). */
+  removeSaveTarget(castId: string, tokenId: string) {
+    const s = this.sessions.get(castId);
+    if (!s?.save || s.step !== 'save' || s.save.targets.length < 2) return;
+    s.save.targets = s.save.targets.filter((x) => x.tokenId !== tokenId);
+    this.afterSave(s);
+  }
+
+  /** Après chaque jet tranché : tant qu'il en manque, on attend ; ensuite l'effet part et on passe aux dégâts. */
+  private afterSave(s: Session) {
+    const sv = s.save;
+    if (!sv) return;
+    if (sv.targets.some((x) => x.success == null)) return this.changed();
+    if (!s.saveFxDone) {
+      // L'effet du sort part sur chaque cible : il « touche » sauf si sa réussite annule tout.
+      s.saveFxDone = true;
+      sv.targets.forEach((x, i) =>
+        this.onFx?.(
+          {
+            id: crypto.randomUUID(),
+            kind: s.spell.fx,
+            color: s.color,
+            tokenId: x.tokenId,
+            fromTokenId: this.token(s.casterTokenId)?.id,
+            outcome: this.takesDamage(s, x) ? 'hit' : 'miss',
+            label: i === 0 ? s.spell.name : undefined,
+            soundUrl: i === 0 ? s.spell.impactSoundUrl : null,
+          },
+          'visual',
+        ),
+      );
+    }
+    this.clearTimer(s);
+    s.results.length = s.rayResultsStart;
+    if (!s.spell.damage.trim()) {
+      // Sort sans dés (ex. Injonction) : seule la sauvegarde compte ; le MJ applique l'effet.
+      for (const x of sv.targets) s.results.push(this.saveResult(s, x, null));
+      return this.nextRay(s);
+    }
+    if (!sv.targets.some((x) => this.takesDamage(s, x))) {
+      // Tout le monde a réussi et la réussite annule tout : pause (le MJ peut encore corriger), puis suite.
+      for (const x of sv.targets) s.results.push(this.saveResult(s, x, null));
+      s.step = 'missed';
+      this.changed();
+      s.timer = setTimeout(() => {
+        s.timer = null;
+        this.nextRay(s);
+      }, MISS_PAUSE_MS);
+      return;
+    }
+    s.dice = diceOf(s.spell, s.slotLevel);
+    s.step = 'damage';
+    this.changed();
   }
 
   undo(castId: string) {
@@ -523,7 +830,7 @@ export class CastManager {
     }
     if (hit) {
       s.crit = s.d20 === 20;
-      const base = diceOf(s.spell);
+      const base = diceOf(s.spell, s.slotLevel);
       s.dice = { ...base, count: base.count * (s.crit ? 2 : 1) }; // critique : on lance deux fois plus de dés
       s.step = 'damage';
       this.changed();
@@ -545,8 +852,8 @@ export class CastManager {
     this.clearTimer(s);
     if (s.rayIndex + 1 < s.rays) {
       s.rayIndex++;
-      Object.assign(s, { letter: null, targetTokenId: null, targetName: null, d20: null, bonus: 0, total: null, ac: null, suggestion: null, crit: false });
-      s.dice = diceOf(s.spell);
+      Object.assign(s, { letter: null, targetTokenId: null, targetName: null, d20: null, bonus: 0, total: null, ac: null, suggestion: null, crit: false, save: null });
+      s.dice = diceOf(s.spell, s.slotLevel);
       s.step = 'target';
       s.candidates = this.computeCandidates(s);
     } else {

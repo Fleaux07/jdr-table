@@ -1,6 +1,16 @@
 import { useEffect, useState } from 'react';
-import { signed } from '../character/common';
-import type { ClientMessage, PhoneCast } from '../shared/types';
+import { ABILITY_LIST, signed } from '../character/common';
+import type { Ability, CastRayResult, CastSaveTarget, ClientMessage, PhoneCast } from '../shared/types';
+
+const abilityName = (a: Ability) => ABILITY_LIST.find((x) => x.key === a)?.name ?? a;
+const abilityShortName = (a: Ability) => ABILITY_LIST.find((x) => x.key === a)?.short ?? a;
+
+/** « JS DEX 14 / DD 13 → réussi » (sorts à jet de sauvegarde). */
+export function saveResultText(r: CastRayResult) {
+  if (!r.save) return '';
+  const total = r.save.total != null ? ` ${r.save.total}` : '';
+  return `JS ${abilityShortName(r.save.ability)}${total} / DD ${r.save.dc} → ${r.save.success ? 'réussi' : 'raté'}`;
+}
 
 /** Grille de chiffres à toucher (le résultat du dé physique). */
 function NumberGrid({ min, max, value, onPick, cols }: { min: number; max: number; value: number | null; onPick: (n: number) => void; cols: number }) {
@@ -12,6 +22,24 @@ function NumberGrid({ min, max, value, onPick, cols }: { min: number; max: numbe
         </button>
       ))}
     </div>
+  );
+}
+
+/** Les créatures de la zone et leur jet de sauvegarde. */
+function SaveList({ targets, onSuccess }: { targets: CastSaveTarget[]; onSuccess?: 'moitie' | 'aucun' }) {
+  return (
+    <ul className="ph-savelist">
+      {targets.map((t) => (
+        <li key={t.tokenId} className={t.success == null ? '' : t.success ? 'ko' : 'ok'}>
+          {t.name} :{' '}
+          {t.success == null
+            ? '⏳'
+            : t.success
+              ? `réussi${onSuccess ? (onSuccess === 'moitie' ? ' (moitié)' : ' (rien)') : ''}`
+              : `raté${onSuccess ? ' (dégâts complets)' : ''}`}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -34,13 +62,15 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
   }, [cast.step, cast.rayIndex]);
 
   const cancel = () => send({ type: 'cast/cancel' });
-  const ray = cast.rays > 1 ? ` · rayon ${Math.min(cast.rayIndex + 1, cast.rays)}/${cast.rays}` : '';
+  const ray = cast.rays > 1 ? ` · ${cast.auto ? 'cible' : 'rayon'} ${Math.min(cast.rayIndex + 1, cast.rays)}/${cast.rays}` : '';
   const target = cast.letter;
   const dice = cast.damageDice;
   // Total possible des dés de dégâts (ex. 4d12 : 4 à 48 ; dés inconnus : 0 à 999)
   const dmgMin = dice.sides ? dice.count : 0;
   const dmgMax = dice.sides ? dice.count * dice.sides : 999;
   const dmgOk = dmg != null && Number.isInteger(dmg) && dmg >= dmgMin && dmg <= dmgMax;
+  // Une seule cible, qui a réussi : moitié des dégâts (MdJ 2024 p. 28)
+  const allHalf = !!cast.save && cast.save.targets.length === 1 && cast.save.targets[0].success === true;
 
   return (
     <div className="ph-cast" style={{ ['--spell' as string]: cast.color }}>
@@ -57,9 +87,23 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
 
       {cast.step === 'target' && (
         <>
+          {cast.slotChoices.length > 0 && (
+            <div className="ph-slots">
+              <span>Emplacement</span>
+              {cast.slotChoices.map((l) => (
+                <button key={l} className={cast.slotLevel === l ? 'picked' : ''} onClick={() => send({ type: 'cast/slot', level: l })}>
+                  niv. {l}
+                </button>
+              ))}
+              <small>
+                {dice.sides ? `→ ${dice.count}d${dice.sides}` : ''}
+              </small>
+            </div>
+          )}
           <p className="ph-cast-hint">
-            Choisis ta cible : regarde les lettres sur la télé (portée {cast.rangeM.toLocaleString('fr-FR')} m
-            {cast.icon === '⚔️' ? ', au contact' : ''}).
+            {cast.save?.areaRadiusM
+              ? `Zone de ${cast.save.areaRadiusM.toLocaleString('fr-FR')} m de rayon : choisis la créature au centre (toutes celles prises dedans, toi compris, font leur jet). Portée ${cast.rangeM.toLocaleString('fr-FR')} m.`
+              : `Choisis ta cible : regarde les lettres sur la télé (portée ${cast.rangeM.toLocaleString('fr-FR')} m${cast.icon === '⚔️' ? ', au contact' : ''}).`}
           </p>
           {cast.candidates.length === 0 ? (
             <p className="ph-cast-hint">
@@ -116,16 +160,43 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
         </div>
       )}
 
+      {cast.step === 'save' && cast.save && (
+        <div className="ph-wait">
+          <p className="ph-cast-big">🛡️</p>
+          <p>
+            {cast.save.targets.length > 1 ? `${cast.save.targets.length} créatures font` : 'La cible fait'} un jet de sauvegarde de{' '}
+            <b>{abilityName(cast.save.ability)}</b> contre ton DD de <b>{cast.save.dc}</b>…
+          </p>
+          {cast.save.targets.length > 1 && <SaveList targets={cast.save.targets} />}
+          <button className="ph-cancel" onClick={cancel}>
+            Annuler
+          </button>
+        </div>
+      )}
+
       {cast.step === 'damage' && (
         <>
-          <p className="ph-cast-big ok">
-            {cast.auto ? (cast.heals ? '💚 Jet de soin' : '🎲 Jet de dés') : cast.crit ? '💥 Critique !' : '✔ Touché !'}
+          <p className={allHalf ? 'ph-cast-big' : 'ph-cast-big ok'}>
+            {cast.save
+              ? cast.save.targets.length > 1
+                ? '🎲 Jet de dégâts'
+                : allHalf
+                  ? '🛡️ Sauvegarde réussie : moitié des dégâts'
+                  : '✔ Sauvegarde ratée !'
+              : cast.auto
+                ? cast.heals
+                  ? '💚 Jet de soin'
+                  : '🎲 Jet de dés'
+                : cast.crit
+                  ? '💥 Critique !'
+                  : '✔ Touché !'}
           </p>
           <p className="ph-cast-hint">
             Lance {dice.sides ? `${dice.count}d${dice.sides}` : 'tes dés de dégâts'} et touche le total des dés
             {dice.bonus ? ` (le ${signed(dice.bonus)} est ajouté tout seul)` : ''}
             {cast.heals ? ' — PV rendus à la cible' : dice.type && ` — dégâts ${dice.type}`}.
           </p>
+          {cast.save && cast.save.targets.length > 1 && <SaveList targets={cast.save.targets} onSuccess={cast.save.onSuccess} />}
           {dice.sides && dice.count * dice.sides <= 40 ? (
             <NumberGrid min={dice.count} max={dice.count * dice.sides} value={dmg} onPick={setDmg} cols={5} />
           ) : (
@@ -153,7 +224,9 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
               ? 'Choisis le total'
               : !dmgOk
                 ? `${dmg} est impossible avec ${dice.count}d${dice.sides}`
-                : `Valider : ${dice.bonus ? `${dmg} ${signed(dice.bonus)} = ${Math.max(0, dmg + dice.bonus)}` : dmg} ${cast.heals ? 'PV soignés' : 'dégâts'}`}
+                : allHalf
+                  ? `Valider : ${Math.max(0, dmg + dice.bonus)} ÷ 2 = ${Math.floor(Math.max(0, dmg + dice.bonus) / 2)} dégâts`
+                  : `Valider : ${dice.bonus ? `${dmg} ${signed(dice.bonus)} = ${Math.max(0, dmg + dice.bonus)}` : dmg} ${cast.heals ? 'PV soignés' : 'dégâts'}`}
           </button>
           {cast.auto && (
             <button className="ph-cancel" onClick={cancel}>
@@ -165,7 +238,14 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
 
       {cast.step === 'missed' && (
         <div className="ph-wait">
-          <p className="ph-cast-big ko">✘ Raté…</p>
+          {cast.save ? (
+            <>
+              <p className="ph-cast-big ko">🛡️ Sauvegarde réussie</p>
+              <p>{cast.save.targets.length > 1 ? 'Toutes les créatures ont réussi : aucun dégât.' : 'La cible ne subit aucun dégât.'}</p>
+            </>
+          ) : (
+            <p className="ph-cast-big ko">✘ Raté…</p>
+          )}
           {cast.rayIndex + 1 < cast.rays && <p>Rayon suivant dans un instant…</p>}
         </div>
       )}
@@ -175,10 +255,17 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
           <ul className="ph-results">
             {cast.results.map((r, i) => (
               <li key={i} className={r.hit ? 'ok' : 'ko'}>
-                <b>{r.letter}</b> {r.targetName}
-                {r.heal ? ' : ' : ` : ${r.total} → `}
-                {r.heal ? (
+                {r.letter && <b>{r.letter} </b>}{r.targetName}
+                {r.heal || r.save || r.applied ? ' : ' : ` : ${r.total} → `}
+                {r.applied ? (
+                  <span>✨ effet posé</span>
+                ) : r.heal ? (
                   <span>+{r.damage} PV</span>
+                ) : r.save ? (
+                  <>
+                    {saveResultText(r)}
+                    {r.damage != null && <span> · {r.damage} dégâts</span>}
+                  </>
                 ) : (
                   <>
                     {r.hit ? (r.crit ? 'critique !' : 'touché') : 'raté'}

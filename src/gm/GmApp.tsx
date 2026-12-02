@@ -14,6 +14,9 @@ import { SpellCompendium } from './SpellCompendium';
 import { TokenLibrary } from './TokenLibrary';
 import { StatSheet } from './StatSheet';
 import { Toolbox, type GmTool } from './Toolbox';
+import { DecalPanel, type DecalBrush } from './DecalPanel';
+import { ExplosionPanel, type ExplosionBrush } from './ExplosionPanel';
+import { EXPLOSION_SPRITE } from '../shared/types';
 
 const DEFAULT_TV: ScreenSize = { w: 1920, h: 1080 };
 
@@ -96,6 +99,7 @@ export function GmApp() {
   const [tool, setToolState] = useState<GmTool>('select');
   const setTool = (t: GmTool) => {
     setToolState(t);
+    if (t !== 'effects') setExplosion((b) => ({ ...b, armed: false }));
     if (t !== 'select') setFogToolState('none');
   };
   const setFogTool = (t: FogTool) => {
@@ -117,6 +121,43 @@ export function GmApp() {
         sendRuler(null, rulerShared);
       }, 3000);
     }
+  };
+  // Explosion posée par le MJ (outil Effets)
+  const [explosion, setExplosion] = useState<ExplosionBrush>({ armed: false, size: 3, shared: true });
+  const explodeAt = (x: number, y: number) =>
+    castFx(
+      {
+        id: crypto.randomUUID?.() ?? Math.random().toString(36).slice(2),
+        kind: 'explosion',
+        color: '#ff8a3d',
+        tokenId: '',
+        at: { x, y },
+        size: explosion.size,
+        sprite: EXPLOSION_SPRITE,
+      },
+      explosion.shared,
+    );
+  // Décors (sang, brûlures…) : image choisie, taille, décor sélectionné
+  const [decalBrush, setDecalBrush] = useState<DecalBrush>({ image: null, size: 2, randomRotation: true });
+  const [selectedDecalId, setSelectedDecalId] = useState<string | null>(null);
+  const placeDecal = (x: number, y: number) => {
+    const img = decalBrush.image;
+    if (!img) return;
+    const id = crypto.randomUUID?.() ?? Math.random().toString(36).slice(2);
+    dispatch({
+      type: 'decal/add',
+      decal: {
+        id,
+        imageUrl: img.url,
+        x,
+        y,
+        size: decalBrush.size,
+        rotation: decalBrush.randomRotation ? Math.round(Math.random() * 360) : 0,
+        opacity: 1,
+        blend: 'multiply',
+      },
+    });
+    setSelectedDecalId(id);
   };
   const [fogSnap, setFogSnap] = useState(true);
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
@@ -155,6 +196,7 @@ export function GmApp() {
   useEffect(() => {
     setSelectedId(null);
     setSelectedZoneId(null);
+    setSelectedDecalId(null);
     setFogToolState('none');
     setRuler(null);
   }, [sceneId]);
@@ -202,13 +244,20 @@ export function GmApp() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (!e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'r') setTool(tool === 'ruler' ? 'select' : 'ruler');
       if (!e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'e') setTool(tool === 'effects' ? 'select' : 'effects');
+      if (!e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'd') setTool(tool === 'decals' ? 'select' : 'decals');
       if (!e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'v') setTool('select');
       if (e.key === 'Escape') {
-        if (casting) setCasting(null);
+        if (explosion.armed) setExplosion({ ...explosion, armed: false });
+        else if (casting) setCasting(null);
         else {
           setSheetTokenId(null);
           setSheetCharacterId(null);
         }
+      }
+      if (e.key === 'Delete' && tool === 'decals' && selectedDecalId) {
+        dispatch({ type: 'decal/remove', id: selectedDecalId });
+        setSelectedDecalId(null);
+        return;
       }
       if (e.key === 'Delete' && selectedId) {
         dispatch({ type: 'token/remove', id: selectedId });
@@ -218,7 +267,7 @@ export function GmApp() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, dispatch, saveNow, tool, casting]);
+  }, [selectedId, selectedDecalId, dispatch, saveNow, tool, casting, explosion]);
 
   /** Centre de la vue MJ, en pixels de la carte (pour placer les nouveaux pions). */
   const viewCenter = () => {
@@ -328,6 +377,16 @@ export function GmApp() {
               onOpenSheet: openSheet,
               targeting: !!casting,
               onTokenTarget: castOn,
+              decalTool: tool === 'decals',
+              decalEditing: {
+                selectedId: selectedDecalId,
+                onSelect: setSelectedDecalId,
+                onChange: (id, patch) => dispatch({ type: 'decal/update', id, patch }),
+              },
+              onDecalDeselect: () => setSelectedDecalId(null),
+              onDecalPlace: placeDecal,
+              fxArmed: tool === 'effects' && explosion.armed,
+              onFxPlace: explodeAt,
             }}
           />
         )}
@@ -371,6 +430,17 @@ export function GmApp() {
           onRulerShared={setRulerShared}
           selected={scene.tokens.find((t) => t.id === selectedId) ?? null}
           onOpenCompendium={() => setCompendiumOpen(true)}
+          explosionPanel={<ExplosionPanel brush={explosion} onBrush={setExplosion} />}
+          decalPanel={
+            <DecalPanel
+              brush={decalBrush}
+              onBrush={setDecalBrush}
+              selected={scene.decals?.find((d) => d.id === selectedDecalId) ?? null}
+              decalCount={scene.decals?.length ?? 0}
+              dispatch={dispatch}
+              onDeselect={() => setSelectedDecalId(null)}
+            />
+          }
         >
           <CharactersPanel
             openId={sheetCharacterId}

@@ -52,6 +52,24 @@ export function CastLayer({ visuals, tokens, grid, scale }: { visuals: CastVisua
               />
             )}
             {a && <Circle x={a.x} y={a.y} radius={a.r * 1.05} stroke={v.color} strokeWidth={Math.max(2, 3 / scale)} dash={[8 / scale, 6 / scale]} />}
+            {/* Sort de zone : la Sphère autour de la créature visée (MdJ 2024 p. 375) */}
+            {(() => {
+              const zc = v.zone ? tokens.find((t) => t.id === v.zone!.centerTokenId) : null;
+              if (!zc || !v.zone) return null;
+              const z = center(zc, grid);
+              return (
+                <Circle
+                  x={z.x}
+                  y={z.y}
+                  radius={v.zone.radiusCells * grid.size}
+                  fill={v.color + '33'}
+                  stroke={v.color}
+                  strokeWidth={Math.max(2, 3 / scale)}
+                  shadowColor={v.color}
+                  shadowBlur={16 / scale}
+                />
+              );
+            })()}
             {v.candidates.map((cand) => {
               const t = tokens.find((x) => x.id === cand.tokenId);
               if (!t) return null;

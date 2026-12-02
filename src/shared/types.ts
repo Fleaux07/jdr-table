@@ -47,10 +47,32 @@ export interface Token {
   initiative?: number | null;
   /** Monstre mort (calculé pour la télé, qui ne reçoit pas les PV). */
   dead?: boolean;
+  /** États visibles de tous (télé) : seulement ceux de la liste TOKEN_EFFECTS, hors « mort ». */
+  states?: string[];
 }
 
 /** Effets que le MJ pose lui-même sur un pion (onglet ✨ Effets). Enregistrés dans tokens.conditions. */
-export const TOKEN_EFFECTS = [{ key: 'mort', icon: '💀', label: 'Mort' }] as const;
+export const TOKEN_EFFECTS = [
+  { key: 'mort', icon: '💀', label: 'Mort' },
+  // Les 15 états du jeu (MdJ 2024 p. 29 ; définitions dans le glossaire de règles)
+  { key: 'à terre', icon: '🛌', label: 'À terre' },
+  { key: 'agrippé', icon: '🤼', label: 'Agrippé' },
+  { key: 'assourdi', icon: '🔇', label: 'Assourdi' },
+  { key: 'aveuglé', icon: '🙈', label: 'Aveuglé' },
+  { key: 'charmé', icon: '💕', label: 'Charmé' },
+  { key: 'effrayé', icon: '😱', label: 'Effrayé' },
+  { key: 'empoisonné', icon: '🤢', label: 'Empoisonné' },
+  { key: 'entravé', icon: '⛓️', label: 'Entravé' },
+  { key: 'épuisement', icon: '😩', label: 'Épuisement' },
+  { key: 'étourdi', icon: '💫', label: 'Étourdi' },
+  { key: 'inconscient', icon: '😵', label: 'Inconscient' },
+  { key: 'invisible', icon: '👻', label: 'Invisible' },
+  { key: 'neutralisé', icon: '🚫', label: 'Neutralisé' },
+  { key: 'paralysé', icon: '⚡', label: 'Paralysé' },
+  { key: 'pétrifié', icon: '🗿', label: 'Pétrifié' },
+] as const;
+/** Icône d'un état (les états inconnus, ex. notes libres, n'en ont pas). */
+export const stateIcon = (key: string) => TOKEN_EFFECTS.find((e) => e.key === key)?.icon;
 export type TokenEffect = (typeof TOKEN_EFFECTS)[number]['key'];
 
 /**
@@ -112,6 +134,35 @@ export interface Scene {
   tokens: Token[];
   view: PlayerView;
   fog: Fog;
+  decals: Decal[];
+}
+
+/**
+ * Un décor posé sur la carte (flaque de sang, brûlure…) : une image importée, posée sous les pions.
+ * Enregistré avec la carte.
+ */
+export interface Decal {
+  id: string;
+  imageUrl: string;
+  x: number; // centre, en pixels de la carte
+  y: number;
+  size: number; // largeur, en cases (la hauteur suit les proportions de l'image)
+  rotation: number; // degrés
+  opacity: number; // 0..1
+  /**
+   * 'multiply' : l'image « teinte » la carte (le blanc disparaît, la texture du sol reste visible) ;
+   * 'normal' : l'image est posée telle quelle (PNG transparent).
+   */
+  blend: 'multiply' | 'normal';
+}
+
+/** Une image de la bibliothèque « Mes décors ». */
+export interface DecalImage {
+  id: string;
+  name: string;
+  url: string;
+  width: number;
+  height: number;
 }
 
 export type Action =
@@ -126,7 +177,11 @@ export type Action =
   | { type: 'fog/zone-add'; zone: FogZone }
   | { type: 'fog/zone-update'; id: string; patch: Partial<Omit<FogZone, 'id'>> }
   | { type: 'fog/zone-remove'; id: string }
-  | { type: 'fog/reveal-all'; revealed: boolean };
+  | { type: 'fog/reveal-all'; revealed: boolean }
+  | { type: 'decal/add'; decal: Decal }
+  | { type: 'decal/update'; id: string; patch: Partial<Omit<Decal, 'id'>> }
+  | { type: 'decal/remove'; id: string }
+  | { type: 'decal/clear' };
 
 /** Une carte enregistrée, telle qu'affichée dans la recherche. */
 export interface SceneSummary {
@@ -164,11 +219,15 @@ export type ClientMessage =
   | { type: 'cast/start'; spellId: string }
   | { type: 'attack/start'; attackId: string } // attaque au corps à corps (ligne « Attaques » de la fiche)
   | { type: 'cast/target'; letter: string }
+  | { type: 'cast/slot'; level: number } // niveau de l'emplacement dépensé (sort du 1er niveau ou plus)
   | { type: 'cast/attack'; d20: number; bonus: number }
   | { type: 'cast/damage'; total: number }
   | { type: 'cast/cancel'; castId?: string } // téléphone (son sort) ou MJ (n'importe lequel)
   // MJ
   | { type: 'cast/resolve'; castId: string; hit: boolean } // valider / corriger : touché ou raté
+  | { type: 'cast/save'; castId: string; tokenId: string; success: boolean } // jet de sauvegarde d'une cible : réussi ou raté (ou correction)
+  | { type: 'cast/save-roll'; castId: string } // l'appli lance les jets de sauvegarde encore en attente
+  | { type: 'cast/save-remove'; castId: string; tokenId: string } // retirer une créature de la zone (avant les jets)
   | { type: 'cast/undo'; castId: string } // annuler les derniers dégâts
   | { type: 'cast/dismiss'; castId: string }; // fermer la carte d'un sort terminé
 
@@ -218,6 +277,7 @@ export const DEFAULT_SCENE: Scene = {
   tokens: [],
   view: { cx: 1050, cy: 700, zoom: 1 },
   fog: { enabled: false, gmOpacity: 0.5, zones: [] },
+  decals: [],
 };
 
 /** Taille de la zone de jeu (carte, ou zone par défaut si pas de carte). */
@@ -352,6 +412,8 @@ export interface Spell {
   // Pour lancer le sort avec son jet de dé (vides tant que le sort n'est pas renseigné) :
   resolution: SpellResolution;
   saveAbility: Ability | ''; // caractéristique du jet de sauvegarde
+  saveSuccess: 'moitie' | 'aucun'; // jet de sauvegarde réussi : la cible subit la moitié des dégâts, ou aucun
+  areaRadiusM: number | null; // zone : rayon (m) autour du point visé (Sphère, ou « dans un rayon de… de ce point »)
   damage: string; // « 1d10 force »
   rangeM: number | null; // portée en mètres (pour proposer les cibles à portée)
   rays: Record<string, number> | null; // nombre de rayons selon le niveau du personnage : { "1": 1, "5": 2 }
@@ -378,7 +440,7 @@ export interface SpellSummary {
 /** Le contenu d'un sort tel qu'on le saisit (sans l'effet ni le son, réglés dans l'appli). */
 export type SpellData = Omit<
   Spell,
-  | 'id' | 'fx' | 'fxColor' | 'soundId' | 'soundUrl' | 'soundName' | 'resolution' | 'saveAbility' | 'damage' | 'rangeM'
+  | 'id' | 'fx' | 'fxColor' | 'soundId' | 'soundUrl' | 'soundName' | 'resolution' | 'saveAbility' | 'saveSuccess' | 'areaRadiusM' | 'damage' | 'rangeM'
   | 'rays' | 'soundImpactId' | 'soundImpactUrl' | 'soundImpactName' | 'rollEffect' | 'addAbilityMod'
 >;
 
@@ -395,15 +457,33 @@ export interface SpellUsage {
 
 /** Ce qu'il faut pour lancer un sort avec un jet de dé (rempli d'après le texte du sort). */
 export type SpellMechanics = Pick<Spell, 'resolution' | 'saveAbility' | 'damage' | 'rangeM' | 'rays'> &
-  Partial<Pick<Spell, 'rollEffect' | 'addAbilityMod'>>;
+  Partial<Pick<Spell, 'rollEffect' | 'addAbilityMod' | 'saveSuccess' | 'areaRadiusM'>>;
 
 /** Effets visuels disponibles. */
-export type FxKind = 'halo' | 'rayon' | 'epee';
+export type FxKind = 'halo' | 'soin' | 'rayon' | 'epee' | 'explosion' | 'foudre' | 'acide' | 'occulte' | 'arc';
+/** Effets qu'on peut choisir pour un sort (le coup d'épée est réservé aux armes). */
+export const SPELL_FX = ['halo', 'soin', 'rayon', 'epee', 'explosion', 'foudre', 'acide', 'occulte', 'arc'] as const;
 export const FX_LABELS: Record<FxKind, string> = {
-  halo: 'Halo (soin, bénédiction…)',
+  halo: 'Halo (bénédiction, protection…)',
+  soin: 'Soin (particules qui montent)',
   rayon: 'Rayon (du lanceur vers la cible)',
-  epee: 'Coup d\'épée (vers la cible)',
+  epee: 'Coup d\'arme (arc tranchant sur la cible)',
+  explosion: 'Explosion (sur la cible)',
+  foudre: 'Foudre (éclair tombé du ciel)',
+  acide: 'Acide (bulle qui éclate)',
+  occulte: 'Rayon occulte (violet, ondulant)',
+  arc: 'Arc électrique (relie le lanceur et la cible)',
 };
+
+/**
+ * Explosion livrée avec l'appli (public/fx/explosion.webp) : 68 images de 220×220, boule de feu au centre.
+ * Fabriquée depuis une vidéo ProRes 4444 (fond transparent) avec ffmpeg :
+ *   ffmpeg -i explosion.mov -vf "trim=end_frame=68,crop=220:220:141:30,tile=9x8:color=0x00000000" -frames:v 1 explosion.png
+ *   ffmpeg -i explosion.png -c:v libwebp -quality 88 -pix_fmt yuva420p explosion.webp
+ */
+export const EXPLOSION_SPRITE: SpriteSheet = { url: '/fx/explosion.webp', cols: 9, rows: 8, frames: 68, fps: 30 };
+/** Part de l'image occupée par la boule de feu (pour qu'une explosion « de 3 cases » fasse bien 3 cases). */
+export const EXPLOSION_FIREBALL_RATIO = 0.42;
 
 /** Un son enregistré dans la base. */
 export interface Sound {
@@ -417,7 +497,9 @@ export interface FxEvent {
   id: string;
   kind: FxKind | '' | 'degats'; // '' = son seul ; 'degats' = nombre qui flotte au-dessus de la cible
   color: string;
-  tokenId: string; // pion ciblé
+  tokenId: string; // pion ciblé ('' : effet posé à un endroit de la carte, voir `at`)
+  at?: { x: number; y: number }; // effet posé sur la carte (pixels), sans pion
+  size?: number; // explosion : diamètre de la boule de feu, en cases
   fromTokenId?: string; // rayon, épée : pion du lanceur
   sprite?: SpriteSheet | null; // animation image par image (planche) jouée sur la cible
   outcome?: 'hit' | 'miss'; // rayon : touché ou raté
@@ -450,7 +532,32 @@ export interface SpriteSheet {
  * target (choix de la cible) → attack (jet de d20) → validate (le MJ tranche, si besoin)
  * → damage (jet de dégâts, si touché) ou missed → rayon suivant, ou done.
  */
-export type CastStep = 'target' | 'attack' | 'validate' | 'missed' | 'damage' | 'done';
+export type CastStep = 'target' | 'attack' | 'validate' | 'save' | 'missed' | 'damage' | 'done';
+
+/** Jet de sauvegarde de la cible (sorts « sauvegarde ») : vu par le téléphone (sans le bonus de la cible). */
+export interface CastSave {
+  ability: Ability;
+  dc: number; // DD de sauvegarde des sorts du lanceur
+  onSuccess: 'moitie' | 'aucun'; // en cas de réussite : moitié des dégâts, ou aucun
+  areaRadiusM: number | null; // sort de zone : rayon autour de la créature visée
+  targets: CastSaveTarget[]; // une seule cible, ou toutes les créatures de la zone
+}
+
+/** Une créature qui fait son jet de sauvegarde (vue du téléphone : jamais son bonus). */
+export interface CastSaveTarget {
+  tokenId: string;
+  name: string;
+  success: boolean | null; // null = pas encore tranché
+}
+
+/** Ce que le MJ voit en plus pour chaque créature. */
+export interface GmSaveTarget extends CastSaveTarget {
+  bonus: number | null; // bonus de sauvegarde (fiche) ; null = inconnu
+  d20: number | null; // jet lancé par l'appli
+  total: number | null;
+  isPc: boolean; // personnage joueur : il lance lui-même
+  hp: string | null; // « 9/9 »
+}
 
 /** Une cible possible : seulement ce que la télé montre déjà (lettre, nom, image). */
 export interface CastCandidate {
@@ -471,6 +578,8 @@ export interface CastRayResult {
   crit: boolean;
   damage: number | null;
   heal?: boolean; // « damage » = PV rendus (sort de soin)
+  save?: { ability: Ability; dc: number; total: number | null; success: boolean }; // sort à jet de sauvegarde
+  applied?: boolean; // sort sans dés (ex. Aide) : l'effet a été posé sur la cible
 }
 
 /** Ce que le téléphone du joueur voit du sort en cours (jamais la CA ni les PV de la cible). */
@@ -493,6 +602,10 @@ export interface PhoneCast {
   damageDice: { count: number; sides: number; bonus: number; type: string }; // « 1d4+1 perforant » (dés doublés en critique)
   results: CastRayResult[];
   rangeM: number;
+  save: CastSave | null; // sort à jet de sauvegarde
+  spellLevel: number; // 0 = sort mineur
+  slotLevel: number | null; // niveau de l'emplacement dépensé
+  slotChoices: number[]; // niveaux d'emplacement possibles (vide = pas de choix)
 }
 
 /** Ce que les écrans (télé et MJ) dessinent sur la carte pendant un sort. */
@@ -503,6 +616,7 @@ export interface CastVisual {
   rangeCells: number; // cercle de portée, en cases
   candidates: { letter: string; tokenId: string }[]; // pastilles A, B, C… (étape « cible »)
   aimTokenId: string | null; // ligne de visée vers la cible choisie
+  zone?: { centerTokenId: string; radiusCells: number } | null; // sort de zone : cercle autour de la créature visée
   banner: string | null; // « 🎲 Nalna lance son d20 ! »
   preloadUrl?: string | null; // planche d'animation à charger avant le coup
 }
@@ -530,6 +644,10 @@ export interface GmCast {
   results: CastRayResult[];
   canUndo: boolean; // des dégâts ont été appliqués et peuvent être annulés
   damageType: string;
+  /** Sort à jet de sauvegarde : + le bonus de la cible (null = inconnu), le jet lancé par l'appli, ce qu'il donne. */
+  save: (Omit<CastSave, 'targets'> & { targets: GmSaveTarget[] }) | null;
+  slotLevel: number | null; // niveau de l'emplacement dépensé (null = sort mineur)
+  dice: string; // « 3d10 foudre », dés lancés (niveau d'emplacement et sort mineur compris)
 }
 
 /** Modificateur de caractéristique : 14 → +2, 8 → -1. */

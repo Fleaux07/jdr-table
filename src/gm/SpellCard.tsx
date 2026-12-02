@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { soundsApi, spellsApi } from '../net/useSync';
-import { FX_LABELS, type FxKind, type Sound, type Spell } from '../shared/types';
+import { FX_LABELS, SPELL_FX, type FxKind, type Sound, type Spell } from '../shared/types';
 import { SpellText, spellLevelLine } from '../character/SpellText';
 import { SpellEditor } from './SpellEditor';
 
@@ -51,7 +51,7 @@ function CastSettings({ spell, onChange }: { spell: Spell; onChange: (s: Spell) 
           }}
         >
           <option value="">Aucun</option>
-          {(Object.keys(FX_LABELS) as FxKind[]).filter((k) => k !== 'epee').map((k) => (
+          {SPELL_FX.map((k) => (
             <option key={k} value={k}>
               {FX_LABELS[k]}
             </option>
