@@ -3,7 +3,7 @@ import { signed } from '../character/common';
 import type { ClientMessage, PhoneCast } from '../shared/types';
 
 /** Grille de chiffres à toucher (le résultat du dé physique). */
-function NumberGrid({ min, max, value, onPick, cols }: { min: number; max: number; value: number | null; onPick: (n: number) => void; cols: number }) {
+export function NumberGrid({ min, max, value, onPick, cols }: { min: number; max: number; value: number | null; onPick: (n: number) => void; cols: number }) {
   return (
     <div className="ph-numgrid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
       {Array.from({ length: max - min + 1 }, (_, i) => min + i).map((n) => (

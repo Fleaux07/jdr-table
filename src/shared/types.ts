@@ -112,6 +112,59 @@ export interface Scene {
   tokens: Token[];
   view: PlayerView;
   fog: Fog;
+  /** Combat en cours sur cette carte (null = pas de combat). Voir `electron/combat.ts`. */
+  combat: Combat | null;
+}
+
+// ------------------------------------------------------------------ Combat : initiative et tours
+
+/** Rappel écrit par le MJ, affiché au début ou à la fin du tour d'un combattant. */
+export interface TurnReminder {
+  id: string;
+  when: 'debut' | 'fin';
+  text: string; // ex. « Boule de feu à retardement : +1d6 »
+}
+
+/** Un participant au combat (un pion de la carte). */
+export interface Combatant {
+  tokenId: string;
+  initiative: number | null; // rang d'Initiative (null = pas encore lancé)
+  // --- Infos MJ (jamais envoyées à la télé) ---
+  bonus: number; // modificateur d'Initiative : Dex (+ bonus de la fiche du personnage)
+  surprised: boolean; // surpris : Désavantage au jet d'Initiative
+  dice?: number[]; // d20 lancés par l'appli (2 si surpris), pour info
+  concentration?: string; // sort sur lequel il se concentre (rappel du jet de sauvegarde)
+  reminders?: TurnReminder[];
+}
+
+export interface Combat {
+  phase: 'initiative' | 'combat'; // jets d'initiative, puis tours
+  round: number; // 1, 2, 3… (0 pendant les jets)
+  currentId: string | null; // pion dont c'est le tour
+  grouped: boolean; // un seul jet par groupe de créatures identiques
+  combatants: Combatant[]; // dans l'ordre d'Initiative
+}
+
+/** Alerte affichée au MJ : rappel de début / fin de tour, jet de Concentration. */
+export interface CombatAlert {
+  id: string;
+  kind: 'debut' | 'fin' | 'concentration';
+  tokenId: string;
+  name: string; // nom du pion
+  round: number;
+  text: string;
+}
+
+/** Téléphone : où en est le combat pour son personnage. */
+export interface PhoneTurn {
+  phase: Combat['phase'];
+  round: number;
+  needsInitiative: boolean; // son jet est attendu
+  surprised: boolean;
+  bonus: number;
+  initiative: number | null;
+  myTurn: boolean;
+  turnsUntil: number | null; // nombre de tours (visibles à la télé) avant le sien
 }
 
 export type Action =
@@ -126,7 +179,28 @@ export type Action =
   | { type: 'fog/zone-add'; zone: FogZone }
   | { type: 'fog/zone-update'; id: string; patch: Partial<Omit<FogZone, 'id'>> }
   | { type: 'fog/zone-remove'; id: string }
-  | { type: 'fog/reveal-all'; revealed: boolean };
+  | { type: 'fog/reveal-all'; revealed: boolean }
+  // Combat (le serveur complète bonus et jets : voir SceneStore.prepareCombat)
+  | { type: 'combat/start'; tokenIds: string[]; grouped: boolean; bonuses?: Record<string, number> }
+  | { type: 'combat/add'; tokenIds: string[]; bonuses?: Record<string, number> }
+  | { type: 'combat/remove'; tokenId: string }
+  | {
+      type: 'combat/update';
+      tokenId: string;
+      patch: Partial<Pick<Combatant, 'initiative' | 'surprised' | 'concentration' | 'reminders'>>;
+    }
+  | {
+      type: 'combat/roll';
+      tokenIds: string[];
+      mode: 'roll' | 'fixed'; // jet de d20, ou valeur d'Initiative fixe (MdJ 2024 p. 368)
+      results?: Record<string, { initiative: number; dice: number[] }>;
+    }
+  | { type: 'combat/grouped'; grouped: boolean }
+  | { type: 'combat/move'; tokenId: string; dir: -1 | 1 } // égalité : c'est le MJ (ou les joueurs) qui ordonne
+  | { type: 'combat/begin' } // fin des jets : round 1, premier tour
+  | { type: 'combat/next' } // tour suivant
+  | { type: 'combat/prev' } // revenir au tour précédent (correction)
+  | { type: 'combat/end' };
 
 /** Une carte enregistrée, telle qu'affichée dans la recherche. */
 export interface SceneSummary {
@@ -170,7 +244,10 @@ export type ClientMessage =
   // MJ
   | { type: 'cast/resolve'; castId: string; hit: boolean } // valider / corriger : touché ou raté
   | { type: 'cast/undo'; castId: string } // annuler les derniers dégâts
-  | { type: 'cast/dismiss'; castId: string }; // fermer la carte d'un sort terminé
+  | { type: 'cast/dismiss'; castId: string } // fermer la carte d'un sort terminé
+  | { type: 'alert/dismiss'; id: string | null } // fermer une alerte de combat (null = toutes)
+  // Téléphone : son jet d'Initiative (le chiffre du d20 physique ; le bonus est ajouté par le serveur)
+  | { type: 'initiative/roll'; d20: number };
 
 export type ServerMessage =
   | { type: 'state'; scene: Scene }
@@ -188,6 +265,8 @@ export type ServerMessage =
   | { type: 'casts'; casts: GmCast[] } // MJ : les sorts en cours
   | { type: 'cast-visuals'; visuals: CastVisual[] } // télé et MJ : cercle de portée, lettres, visée
   | { type: 'gm-settings'; settings: GmSettings } // MJ : ses réglages
+  | { type: 'combat-alerts'; alerts: CombatAlert[] } // MJ : rappels de tour, jets de Concentration
+  | { type: 'combat-turn'; turn: PhoneTurn | null } // téléphone : où en est le combat pour lui
   | { type: 'error'; message: string };
 
 /** QR code d'accès à une fiche, affiché sur la télé. */
@@ -218,6 +297,7 @@ export const DEFAULT_SCENE: Scene = {
   tokens: [],
   view: { cx: 1050, cy: 700, zoom: 1 },
   fog: { enabled: false, gmOpacity: 0.5, zones: [] },
+  combat: null,
 };
 
 /** Taille de la zone de jeu (carte, ou zone par défaut si pas de carte). */

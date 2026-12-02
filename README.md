@@ -90,6 +90,29 @@ la battlemap, la grille et les pions visibles. Rien d'autre.
   lignes, nombre d'images, vitesse. Sans planche : arc dessiné par l'appli. Le fichier est copié dans les données
   (jamais dans le code : les packs achetés ne doivent pas être redistribués).
 
+### Combat : initiative et tours (panneau ⚔️ Combat, à gauche)
+Règles du Manuel des joueurs 2024 : Initiative, Surprise, ordre et égalités p. 23 ; valeur d'Initiative fixe p. 368 ;
+Concentration p. 364.
+1. **⚔️ Lancer un combat** : coche les pions qui combattent (les pions 💀 morts sont décochés).
+   « Un seul jet par groupe de créatures identiques » : les pions d'une même fiche (ex. 4 gobelins) ont le même rang.
+2. **Jets d'initiative** : 🎲 par ligne, **🎲 Monstres et PNJ**, **🎲 Tous les manquants**, ou saisie à la main.
+   Bonus : Dex du statblock, ou Initiative de la fiche du personnage (bonus compris). **Surpris** = Désavantage
+   (deux d20, le plus faible). Menu « Valeur fixe » : 10 + Dex (−5 si surpris).
+   Le **téléphone** d'un joueur affiche « Lance ton d20 » : il touche le chiffre, son bonus est ajouté tout seul.
+3. Égalité : flèches ↑↓ (le MJ ordonne les monstres, les joueurs les PJ, le MJ tranche entre les deux).
+4. **▶ Commencer le combat** quand tout le monde a son initiative. Puis **Tour suivant ▶** (◀ pour corriger) :
+   le round augmente après le dernier. Un pion 💀 mort est sauté. Le pion qui joue est entouré en orange et sélectionné.
+5. Clic sur un nom : **🧠 Concentration** (à chaque dégât subi, une alerte donne le DD du jet de sauvegarde de
+   Constitution), **⏰ rappels** au début ou à la fin de son tour (ex. « Boule de feu à retardement +1d6 »),
+   retirer du combat. Les alertes s'affichent en bas à gauche du plateau.
+- **Télé** : bandeau en bas avec l'ordre des tours et le round. Un pion caché ou dans le brouillard n'y figure pas ;
+  les valeurs d'initiative ne sont jamais envoyées.
+- **Téléphone** : « C'est ton tour ! », « Tu es le prochain » ou « Encore N tours avant le tien » (sans compter les
+  monstres cachés).
+- Enregistré avec la carte (`scenes.combat`) : le combat reprend après un redémarrage.
+- **Pour les développeurs** : `store.combatEvents.on('turnEnd' | 'turnStart' | 'roundStart', …)` (`electron/combat.ts`)
+  est le point d'accroche des futurs effets de sorts qui dépendent des tours.
+
 ### Effets sur les pions (outils à droite → ✨ Effets, touche E)
 - Clique sur un pion, puis sur **💀 Mort** : voile sombre + tête de mort, sur ton écran et à la télé.
   Re-clic pour retirer. Rien d'automatique : c'est toi qui décides (un pion à 0 PV ne change pas tout seul).
@@ -175,7 +198,7 @@ Fichier : `%APPDATA%\jdr-table\campagne.db`.
 
 | Table | Contenu |
 |---|---|
-| `scenes` | les scènes : carte, grille, cadrage télé, notes |
+| `scenes` | les scènes : carte, grille, cadrage télé, notes, combat en cours (JSON) |
 | `tokens` | les pions de chaque scène, avec les infos MJ : PV actuels, états, initiative, statblock lié |
 | `creatures` | les statblocks D&D 5e (monstres, PNJ, PJ) |
 | `assets` | la fiche de chaque image du dossier `uploads/` (nom, type, taille) |

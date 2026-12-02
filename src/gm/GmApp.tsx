@@ -3,6 +3,8 @@ import { Board, type FogTool, type Transform } from '../board/Board';
 import { uploadImage, useSync } from '../net/useSync';
 import { DEFAULT_SCENE_NAME, sceneSize, type FogZone, type Ruler, type Scene, type ScreenSize, type Spell } from '../shared/types';
 import { CastCards } from './CastCards';
+import { CombatAlerts } from './CombatAlerts';
+import { CombatPanel } from './CombatPanel';
 import { CharacterSheet } from './CharacterSheet';
 import { CharactersPanel } from './CharactersPanel';
 import { FogPanel } from './FogPanel';
@@ -39,7 +41,7 @@ function fitTransform(scene: Scene, w: number, h: number): Transform {
 export function GmApp() {
   const {
     scene, info, templates, effects, qr, characterEvent, casts, castVisuals, gmSettings, setGmSettings,
-    connected, error, dispatch, saveState, saveNow, sendRuler, castFx, showQr, send,
+    combatAlerts, connected, error, dispatch, saveState, saveNow, sendRuler, castFx, showQr, send,
   } = useSync('gm');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [compendiumOpen, setCompendiumOpen] = useState(false);
@@ -151,6 +153,14 @@ export function GmApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapUrl, sceneId, boardSize.w > 0, !!scene]);
 
+  // Combat : à chaque nouveau tour, le pion qui joue est sélectionné (ses PV dans « Pion sélectionné »).
+  const currentTurnId = scene?.combat?.phase === 'combat' ? scene.combat.currentId : null;
+  const turnKey = currentTurnId && `${currentTurnId}|${scene?.combat?.round}`;
+  useEffect(() => {
+    if (currentTurnId) setSelectedId(currentTurnId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [turnKey]);
+
   // Une autre carte est chargée : le pion sélectionné n'existe plus.
   useEffect(() => {
     setSelectedId(null);
@@ -249,6 +259,7 @@ export function GmApp() {
               onSave={saveNow}
               onOpenBrowser={() => setBrowserOpen(true)}
             />
+            <CombatPanel scene={scene} dispatch={dispatch} selectedId={selectedId} onSelect={setSelectedId} />
             <PlayerScreenPanel
               scene={scene}
               info={info}
@@ -354,6 +365,7 @@ export function GmApp() {
           <StatSheet token={sheetToken} dispatch={dispatch} onClose={() => setSheetTokenId(null)} onCast={setCasting} />
         )}
         <CastCards casts={casts} send={send} autoAc={!!gmSettings?.autoAc} />
+        <CombatAlerts alerts={combatAlerts} send={send} onSelect={setSelectedId} />
         {casting && (
           <div className="cast-banner">
             ✨ <b>{casting.name}</b> : clique sur le pion ciblé

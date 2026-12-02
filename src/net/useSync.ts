@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, Asset, AssetKind, CastVisual, Character, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, SpellInput, SpellSummary, SpellUsage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
+import type { Action, Asset, AssetKind, CastVisual, Character, CombatAlert, PhoneTurn, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, SpellInput, SpellSummary, SpellUsage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
 import { FX_DURATION, type ActiveFx } from '../board/FxLayer';
 
 /**
@@ -38,6 +38,7 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
   const [casts, setCasts] = useState<GmCast[]>([]); // MJ : sorts lancés par les joueurs
   const [castVisuals, setCastVisuals] = useState<CastVisual[]>([]); // cercle de portée, lettres, visée
   const [gmSettings, setGmSettings] = useState<GmSettings | null>(null);
+  const [combatAlerts, setCombatAlerts] = useState<CombatAlert[]>([]); // MJ : rappels de tour, Concentration
   const [qr, setQr] = useState<QrInfo | null>(null); // QR code d'une fiche affiché sur la télé
   // MJ : une fiche de personnage a changé (n augmente à chaque fois, pour recharger).
   const [characterEvent, setCharacterEvent] = useState<{ id: string; n: number } | null>(null);
@@ -77,6 +78,7 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
         else if (msg.type === 'casts') setCasts(msg.casts);
         else if (msg.type === 'cast-visuals') setCastVisuals(msg.visuals);
         else if (msg.type === 'gm-settings') setGmSettings(msg.settings);
+        else if (msg.type === 'combat-alerts') setCombatAlerts(msg.alerts);
         else if (msg.type === 'character-changed') setCharacterEvent((ev) => ({ id: msg.id, n: (ev?.n ?? 0) + 1 }));
         else if (msg.type === 'saved') setSaveState({ pending: false, at: msg.at });
         else if (msg.type === 'error') setError(msg.message);
@@ -166,7 +168,7 @@ export function useSync(role: 'gm' | 'player', screenSize?: ScreenSize) {
 
   return {
     scene, info, templates, ruler, effects, qr, characterEvent, casts, castVisuals, gmSettings, setGmSettings,
-    connected, error, dispatch, saveState, saveNow, sendRuler, castFx, showQr, send,
+    combatAlerts, connected, error, dispatch, saveState, saveNow, sendRuler, castFx, showQr, send,
   };
 }
 
@@ -305,6 +307,7 @@ export function useCharacterSheet(code: string) {
   const [connected, setConnected] = useState(false);
   const [cast, setCast] = useState<PhoneCast | null>(null); // sort en cours
   const [notice, setNotice] = useState<string | null>(null); // « ton pion n'est pas sur la carte »…
+  const [turn, setTurn] = useState<PhoneTurn | null>(null); // combat : son tour, son jet d'initiative
   const wsRef = useRef<WebSocket | null>(null);
   useEffect(() => {
     let stopped = false;
@@ -331,6 +334,7 @@ export function useCharacterSheet(code: string) {
           stopped = true; // lien plus valide : inutile de réessayer
         } else if (msg.type === 'cast') setCast(msg.cast);
         else if (msg.type === 'cast-notice') setNotice(msg.message);
+        else if (msg.type === 'combat-turn') setTurn(msg.turn);
         else if (msg.type === 'version') reloadIfOutdated(msg.build);
       };
       sock.onclose = () => {
@@ -352,7 +356,7 @@ export function useCharacterSheet(code: string) {
     if (sock?.readyState === WebSocket.OPEN) sock.send(JSON.stringify(msg));
   }, []);
   const clearNotice = useCallback(() => setNotice(null), []);
-  return { character, error, connected, cast, notice, clearNotice, send };
+  return { character, error, connected, cast, notice, clearNotice, turn, send };
 }
 
 /** Réglages du MJ (persistés dans la base). */

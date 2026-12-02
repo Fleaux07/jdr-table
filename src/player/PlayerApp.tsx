@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { Board } from '../board/Board';
+import { InitiativeBar } from './InitiativeBar';
 import { useSync, useWindowSize } from '../net/useSync';
 import type { QrInfo } from '../shared/types';
 
@@ -82,6 +83,7 @@ export function PlayerApp() {
       }}
     >
       <Board scene={scene} width={size.w} height={size.h} transform={transform} ruler={ruler} effects={effects} castVisuals={castVisuals} />
+      <InitiativeBar scene={scene} />
       {castVisuals.map((v) => v.banner && (
         <div key={v.id} className="cast-tv-banner" style={{ borderColor: v.color }}>{v.banner}</div>
       ))}
