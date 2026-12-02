@@ -15,6 +15,7 @@ import {
   type AssetKind,
   type DecalImage,
   type Character,
+  type Combat,
   type CharacterAttack,
   type CharacterClass,
   type CharacterData,
@@ -496,6 +497,12 @@ const MIGRATIONS: string[] = [
   /* 14 — sorts de zone : rayon autour du point visé (MdJ 2024 p. 375, Sphère) */ `
   ALTER TABLE spells ADD COLUMN area_radius_m REAL;   -- NULL = une seule cible
   `,
+
+  /* 15 — combat : initiative, ordre des tours, round (un combat par carte) */ `
+  -- JSON (type Combat) : phase, round, tour en cours, combattants (pion, initiative, surpris,
+  -- concentration, rappels de début / fin de tour). NULL = pas de combat sur cette carte.
+  ALTER TABLE scenes ADD COLUMN combat TEXT;
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -749,7 +756,18 @@ export function openDatabase(dataDir: string) {
         opacity: Number(d.opacity),
         blend: d.blend === 'normal' ? 'normal' : 'multiply',
       })),
+      combat: loadCombat(s.combat, new Set(tokens.map((t) => t.id))),
     };
+  }
+
+  /** Combat enregistré avec la carte : on oublie les combattants dont le pion n'existe plus. */
+  function loadCombat(raw: unknown, tokenIds: Set<string>): Combat | null {
+    const c = parse<Combat | null>(raw, null);
+    if (!c || !Array.isArray(c.combatants)) return null;
+    const combatants = c.combatants.filter((x) => tokenIds.has(x.tokenId));
+    if (combatants.length === 0) return null;
+    const currentId = combatants.some((x) => x.tokenId === c.currentId) ? c.currentId : (c.phase === 'combat' ? combatants[0].tokenId : null);
+    return { ...c, combatants, currentId };
   }
 
   /** Enregistre une scène complète (et ses pions) d'un coup. */
@@ -757,13 +775,13 @@ export function openDatabase(dataDir: string) {
     tx(() => {
       const mapAssetId = scene.map ? assetIdForUrl(scene.map.url, 'map') : null;
       db.prepare(
-        `INSERT INTO scenes (id, name, map_asset_id, grid, view, fog_enabled, fog_gm_opacity) VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO scenes (id, name, map_asset_id, grid, view, fog_enabled, fog_gm_opacity, combat) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET name = excluded.name, map_asset_id = excluded.map_asset_id,
            grid = excluded.grid, view = excluded.view, fog_enabled = excluded.fog_enabled,
-           fog_gm_opacity = excluded.fog_gm_opacity, updated_at = datetime('now')`,
+           fog_gm_opacity = excluded.fog_gm_opacity, combat = excluded.combat, updated_at = datetime('now')`,
       ).run(
         scene.id, scene.name.trim() || 'Sans nom', mapAssetId, json(scene.grid), json(scene.view),
-        scene.fog.enabled ? 1 : 0, scene.fog.gmOpacity,
+        scene.fog.enabled ? 1 : 0, scene.fog.gmOpacity, scene.combat ? json(scene.combat) : null,
       );
 
       db.prepare('DELETE FROM fog_zones WHERE scene_id = ?').run(scene.id);

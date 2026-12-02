@@ -6,7 +6,7 @@ import type { Action, GmInfo, Grid, Scene, Token } from '../shared/types';
 
 type Dispatch = (a: Action) => void;
 
-function Panel({ title, children, defaultOpen = true }: { title: string; children: ReactNode; defaultOpen?: boolean }) {
+export function Panel({ title, children, defaultOpen = true }: { title: string; children: ReactNode; defaultOpen?: boolean }) {
   return (
     <details className="panel" open={defaultOpen}>
       <summary>{title}</summary>

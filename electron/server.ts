@@ -8,6 +8,8 @@ import type {
   AssetKind,
   Character,
   ClientMessage,
+  CombatAlert,
+  PhoneTurn,
   SpellInput,
   QrInfo,
   LinkedTokenField,
@@ -18,7 +20,8 @@ import type {
 } from '../src/shared/types.js';
 import type { Db } from './db.js';
 import { CastManager } from './cast.js';
-import { SPELL_FX } from '../src/shared/types.js';
+import { isDead, SPELL_FX } from '../src/shared/types.js';
+import { concentrationDc, type CombatEventMap } from './combat.js';
 import { SceneStore, toPlayerView } from './state.js';
 import { pointVisibleThroughFog } from '../src/shared/geometry.js';
 
@@ -371,7 +374,11 @@ export async function startServer(opts: ServerOptions) {
 
   // Les téléphones (rôle « sheet ») ne reçoivent jamais la carte : seulement leur fiche.
   const sendState = (ws: WebSocket, client: Client) => {
-    if (client.role === 'sheet') return;
+    if (client.role === 'sheet') {
+      // Le téléphone ne reçoit du combat que ce qui concerne son personnage.
+      if (client.characterId) send(ws, { type: 'combat-turn', turn: phoneTurn(client.characterId) });
+      return;
+    }
     send(ws, {
       type: 'state',
       scene: client.role === 'gm' ? store.scene : toPlayerView(store.scene),
@@ -437,6 +444,7 @@ export async function startServer(opts: ServerOptions) {
       ruler = { ruler: null, shared: ruler.shared };
       broadcastRuler();
       casts.cancelAll();
+      setAlerts([]);
     }
     for (const [ws, c] of clients) sendState(ws, c);
     if (castsActive) broadcastCasts(); // les pions ont pu bouger : cibles et visées à jour
@@ -472,6 +480,83 @@ export async function startServer(opts: ServerOptions) {
       if (c.role === 'gm' || (c.role === 'player' && tvOk)) send(ws, { type: 'fx', fx });
     }
   };
+
+  // --- Combat : alertes au MJ (rappels de début / fin de tour, Concentration) ---
+  let alerts: CombatAlert[] = [];
+  const sendAlerts = (ws: WebSocket, c: Client) => {
+    if (c.role === 'gm') send(ws, { type: 'combat-alerts', alerts });
+  };
+  function setAlerts(next: CombatAlert[]) {
+    if (next.length === 0 && alerts.length === 0) return;
+    alerts = next.slice(-30);
+    for (const [ws, c] of clients) sendAlerts(ws, c);
+  }
+  const pushAlert = (a: Omit<CombatAlert, 'id'>) => setAlerts([...alerts, { ...a, id: crypto.randomUUID() }]);
+  const tokenName = (id: string) => store.scene.tokens.find((t) => t.id === id)?.name ?? '?';
+
+  // Accroche « début / fin du tour de X » : les rappels écrits par le MJ. Les futurs effets de sorts
+  // (ex. Boule de feu à retardement, MdJ 2024 p. 250) s'abonneront ici de la même façon.
+  const remind = (when: 'debut' | 'fin') => ({ combatant, combat }: CombatEventMap['turnStart']) => {
+    for (const r of combatant.reminders ?? []) {
+      if (r.when === when) pushAlert({ kind: when, tokenId: combatant.tokenId, name: tokenName(combatant.tokenId), round: combat.round, text: r.text });
+    }
+  };
+  store.combatEvents.on('turnStart', remind('debut'));
+  store.combatEvents.on('turnEnd', remind('fin'));
+
+  // Concentration : un combattant qui se concentre perd des PV → rappel du jet de sauvegarde (MdJ 2024 p. 364).
+  store.onDamage = (tokenId, amount) => {
+    const combat = store.scene.combat;
+    const c = combat?.combatants.find((x) => x.tokenId === tokenId);
+    if (!combat || !c?.concentration) return;
+    pushAlert({
+      kind: 'concentration',
+      tokenId,
+      name: tokenName(tokenId),
+      round: combat.round,
+      text: `${amount} dégât(s) : jet de sauvegarde de Constitution DD ${concentrationDc(amount)} pour garder « ${c.concentration} »`,
+    });
+  };
+
+  /**
+   * Téléphone : où en est le combat pour son personnage. « Encore N tours » ne compte que les combattants
+   * que la télé montre : un monstre caché ne se trahit pas par un tour de plus.
+   */
+  function phoneTurn(characterId: string): PhoneTurn | null {
+    const scene = store.scene;
+    const combat = scene.combat;
+    if (!combat) return null;
+    const tokenOf = (id: string) => scene.tokens.find((t) => t.id === id);
+    const mine = combat.combatants.find((c) => tokenOf(c.tokenId)?.characterId === characterId);
+    if (!mine) return null;
+    const myTurn = combat.phase === 'combat' && tokenOf(combat.currentId ?? '')?.characterId === characterId;
+    let turnsUntil: number | null = null;
+    if (combat.phase === 'combat' && !myTurn) {
+      const visible = new Set(toPlayerView(scene).tokens.map((t) => t.id));
+      const list = combat.combatants;
+      const start = list.findIndex((c) => c.tokenId === combat.currentId);
+      let n = 0;
+      for (let step = 1; step <= list.length; step++) {
+        const c = list[(start + step + list.length) % list.length];
+        if (c.tokenId === mine.tokenId) {
+          turnsUntil = n;
+          break;
+        }
+        const t = tokenOf(c.tokenId);
+        if (t && !isDead(t) && visible.has(c.tokenId)) n++;
+      }
+    }
+    return {
+      phase: combat.phase,
+      round: combat.round,
+      needsInitiative: mine.initiative == null,
+      surprised: mine.surprised,
+      bonus: mine.bonus,
+      initiative: mine.initiative,
+      myTurn,
+      turnsUntil,
+    };
+  }
 
   /** Envoie la bibliothèque « Mes pions » aux écrans MJ (regroupé : au plus une fois par tour de boucle). */
   let templatesQueued = false;
@@ -515,6 +600,7 @@ export async function startServer(opts: ServerOptions) {
         const c: Client = { role: 'sheet', characterId: character.id };
         clients.set(ws, c);
         send(ws, { type: 'character', character });
+        sendState(ws, c); // son tour de combat
         sendCasts(ws, c); // un sort était peut-être en cours (téléphone rechargé)
       } else if (msg.type === 'hello') {
         const role = msg.role === 'gm' && local ? 'gm' : 'player';
@@ -528,6 +614,7 @@ export async function startServer(opts: ServerOptions) {
         if (ruler.ruler) sendRuler(ws, c);
         if (qr) sendQr(ws, c);
         if (role === 'gm') send(ws, { type: 'gm-settings', settings: db.getGmSettings() });
+        sendAlerts(ws, c);
         sendCasts(ws, c);
         send(ws, { type: 'version', build: buildId });
         broadcastInfo();
@@ -556,6 +643,11 @@ export async function startServer(opts: ServerOptions) {
           if (other === ws) continue;
           if (c.role === 'gm' || (c.role === 'player' && msg.shared && visible)) send(other, { type: 'fx', fx: msg.fx });
         }
+      } else if (msg.type === 'alert/dismiss' && client?.role === 'gm') {
+        setAlerts(msg.id == null ? [] : alerts.filter((a) => a.id !== msg.id));
+      } else if (msg.type === 'initiative/roll' && client?.role === 'sheet' && client.characterId) {
+        // Téléphone : seulement SON personnage, et seulement si son jet est attendu.
+        if (store.phoneInitiative(client.characterId, Number(msg.d20))) broadcastState();
       } else if (msg.type === 'qr' && client?.role === 'gm') {
         setQr(typeof msg.characterId === 'string' ? msg.characterId : null);
       } else if (client?.role === 'sheet' && client.characterId && (msg.type.startsWith('cast/') || msg.type === 'attack/start')) {

@@ -643,3 +643,84 @@ button.decal-add { font-size: 1.4rem; color: var(--muted); }
 .states-grid { grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .states-grid .tool-btn { font-size: 0.7rem; padding: 5px 2px; }
 .states-grid .tool-btn .tool-icon { font-size: 1.1rem; }
+
+/* ---------- Combat : panneau du MJ ---------- */
+.combat { display: flex; flex-direction: column; gap: 8px; }
+.combat select { flex: 1; min-width: 0; }
+.combat-picker { display: flex; flex-direction: column; gap: 6px; }
+.combat-picker .token-list { max-height: 260px; overflow-y: auto; }
+.combat-picker .token-list li { cursor: pointer; }
+button.link { background: none; border: none; padding: 0 4px; color: var(--accent); text-decoration: underline; cursor: pointer; }
+.combat-controls { display: flex; align-items: center; gap: 6px; }
+.combat-round { flex: 0 0 auto; padding: 0 4px; }
+.combat-next { flex: 1; font-weight: 700; padding: 8px; }
+.combat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.combat-list li { border-radius: 6px; padding: 3px 4px; border: 1px solid transparent; }
+.combat-list li.selected { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.combat-list li.current { border-color: #ff7a2f; background: color-mix(in srgb, #ff7a2f 20%, transparent); }
+.combat-list li.dead { opacity: 0.5; }
+.combat-row { display: flex; align-items: center; gap: 4px; }
+.combat-row > button { padding: 2px 6px; }
+.combat-init { width: 44px; text-align: center; font-weight: 700; }
+.combat-name {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; text-align: left;
+  background: transparent; border-color: transparent; padding: 2px 4px;
+}
+.combat-name .token-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.combat-tie { display: inline-flex; gap: 1px; }
+.combat-tie button { padding: 0 4px; font-size: 0.75rem; }
+.combat-sub { display: flex; align-items: center; gap: 10px; padding-left: 50px; }
+.combat-details { display: flex; flex-direction: column; gap: 6px; background: var(--panel-2); padding: 8px; border-radius: 8px; margin-top: 4px; }
+.combat-details input, .combat-details select, .combat-details button { background: var(--panel); }
+.combat-details button.danger { background: var(--danger); }
+.combat-details .field input { flex: 1; min-width: 0; }
+.combat-details .grow { flex: 1; min-width: 0; }
+.combat-reminders { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; font-size: 0.85rem; }
+.combat-reminders li { display: flex; align-items: flex-start; gap: 6px; justify-content: space-between; }
+.combat-reminders button { padding: 0 5px; }
+
+/* Alertes du combat (bas gauche du plateau) */
+.combat-alerts {
+  position: absolute; bottom: 12px; left: 12px; z-index: 26; width: min(360px, 45%);
+  display: flex; flex-direction: column; gap: 6px; max-height: 50%; overflow-y: auto;
+}
+.combat-alerts-clear { align-self: flex-start; font-size: 0.8rem; }
+.combat-alert {
+  display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; cursor: pointer;
+  background: var(--panel); border: 2px solid #ff7a2f; border-radius: 10px; padding: 8px 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.combat-alert.concentration { border-color: #a259ff; }
+.combat-alert p { margin: 2px 0 0; font-size: 0.9rem; }
+.combat-alert button { padding: 0 6px; flex-shrink: 0; }
+
+/* ---------- Combat : télé ---------- */
+.init-bar {
+  position: fixed; bottom: 2vh; left: 50%; transform: translateX(-50%); z-index: 25; max-width: 94vw; box-sizing: border-box;
+  display: flex; align-items: center; gap: 1.5vh; padding: 0.4vh 2vh 1vh; border-radius: 2vh;
+  background: rgba(20, 16, 28, 0.82); color: #fff; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+}
+.init-round { font-size: 2.4vh; white-space: nowrap; color: #ccc; }
+.init-round b { color: #fff; font-size: 3vh; }
+.init-bar ol { list-style: none; margin: 0; padding: 1.4vh 1.2vh 0.4vh; display: flex; gap: 1.2vh; overflow-x: auto; scrollbar-width: none; }
+.init-bar li {
+  display: flex; flex-direction: column; align-items: center; gap: 0.4vh; width: 9vh; flex-shrink: 0;
+  opacity: 0.75; transition: transform 0.3s, opacity 0.3s;
+}
+.init-bar li.current { opacity: 1; transform: scale(1.18); }
+.init-bar li.dead { opacity: 0.3; }
+.init-bar img, .init-dot {
+  width: 6vh; height: 6vh; border-radius: 50%; object-fit: cover; border: 0.4vh solid;
+  display: grid; place-items: center; font-size: 2.8vh; font-weight: 700; color: #fff;
+}
+.init-dot { border-color: #fff8; }
+.init-bar li.current img, .init-bar li.current .init-dot { border-color: #ff7a2f !important; box-shadow: 0 0 2vh #ff7a2f; }
+.init-name { font-size: 1.7vh; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.init-bar li.current .init-name { font-weight: 700; color: #ffb27a; }
+
+/* ---------- Combat : téléphone ---------- */
+.ph-turn {
+  background: #2a2030; border-bottom: 2px solid #ff7a2f; text-align: center; padding: 8px 10px; font-size: 1rem;
+}
+.ph-turn.mine { background: #ff7a2f; color: #fff; font-size: 1.15rem; animation: ph-turn-pulse 1.4s ease-in-out infinite; }
+@keyframes ph-turn-pulse { 50% { background: #e05a1f; } }

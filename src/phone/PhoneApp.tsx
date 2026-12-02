@@ -4,6 +4,7 @@ import { useCharacterSheet } from '../net/useSync';
 import { SKILLS, type Character, type ClientMessage, type SkillKey } from '../shared/types';
 import { CastFlow } from './CastFlow';
 import { PhoneSpellCard } from './PhoneSpellCard';
+import { PhoneTurnBanner } from './PhoneTurn';
 
 type Tab = 'combat' | 'sorts' | 'competences' | 'sac' | 'perso';
 const TABS: { id: Tab; icon: string; label: string }[] = [
@@ -16,7 +17,7 @@ const TABS: { id: Tab; icon: string; label: string }[] = [
 
 /** Téléphone d'un joueur : sa fiche (ouverte par le QR code), en lecture seule, mise à jour en direct par le MJ. */
 export function PhoneApp({ code }: { code: string }) {
-  const { character: c, error, connected, cast, notice, clearNotice, send } = useCharacterSheet(code);
+  const { character: c, error, connected, cast, notice, clearNotice, turn, send } = useCharacterSheet(code);
   const [tab, setTab] = useState<Tab>(() => {
     try {
       return (localStorage.getItem('jdr-phone-tab') as Tab) || 'combat';
@@ -45,6 +46,7 @@ export function PhoneApp({ code }: { code: string }) {
     <div className="ph-root">
       <Header c={c} />
       {!connected && <div className="ph-offline">Connexion perdue… reconnexion</div>}
+      {turn && !turn.needsInitiative && <PhoneTurnBanner turn={turn} send={send} />}
       <main className="ph-content">
         {tab === 'combat' && <CombatTab c={c} send={send} />}
         {tab === 'sorts' && <SpellsTab c={c} send={send} code={code} />}
@@ -52,6 +54,7 @@ export function PhoneApp({ code }: { code: string }) {
         {tab === 'sac' && <BagTab c={c} />}
         {tab === 'perso' && <PersoTab c={c} />}
       </main>
+      {turn?.needsInitiative && <PhoneTurnBanner turn={turn} send={send} />}
       {cast && <CastFlow cast={cast} send={send} />}
       {notice && (
         <div className="ph-notice" onClick={clearNotice}>

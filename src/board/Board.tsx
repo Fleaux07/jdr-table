@@ -319,6 +319,7 @@ export function Board({ scene, width, height, transform, ruler, effects = [], ca
             token={t}
             grid={grid}
             selected={gm?.selectedId === t.id}
+            active={scene.combat?.phase === 'combat' && scene.combat.currentId === t.id}
             secret={t.hidden || !visibleThroughFog(scene, t)}
             scale={transform.scale}
             gm={gm}
@@ -379,6 +380,7 @@ function TokenView({
   token,
   grid,
   selected,
+  active,
   secret,
   scale,
   gm,
@@ -386,6 +388,7 @@ function TokenView({
   token: Token;
   grid: Grid;
   selected: boolean;
+  active: boolean; // combat : c'est son tour
   secret: boolean; // invisible pour les joueurs (caché ou dans le brouillard)
   scale: number; // zoom actuel (pour garder la barre de vie lisible)
   gm: BoardProps['gm'];
@@ -438,6 +441,18 @@ function TokenView({
         gm?.onRulerChange({ points: [[token.col, token.row], [col, row]] }, true, secret);
       }}
     >
+      {active && (
+        <Circle
+          x={s / 2}
+          y={s / 2}
+          radius={r + (selected ? 13 : 7)}
+          stroke="#ff7a2f"
+          strokeWidth={Math.max(4, s * 0.07)}
+          dash={[s * 0.18, s * 0.08]}
+          shadowColor="#ff7a2f"
+          shadowBlur={14}
+        />
+      )}
       {selected && <Circle x={s / 2} y={s / 2} radius={r + 6} stroke="#ffd34d" strokeWidth={4} />}
       {gm && token.hpMax != null && <HpBar token={token} width={s} scale={scale} />}
       <Circle
