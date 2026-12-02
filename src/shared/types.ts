@@ -493,7 +493,8 @@ export interface Spell {
   resolution: SpellResolution;
   saveAbility: Ability | ''; // caractéristique du jet de sauvegarde
   saveSuccess: 'moitie' | 'aucun'; // jet de sauvegarde réussi : la cible subit la moitié des dégâts, ou aucun
-  areaRadiusM: number | null; // zone : rayon (m) autour du point visé (Sphère, ou « dans un rayon de… de ce point »)
+  areaRadiusM: number | null; // zone : Sphère → rayon (m) ; Cube → longueur de l'arête (m). null = une seule cible
+  areaShape: AreaShape; // forme de la zone (MdJ 2024 p. 364 Cube, p. 375 Sphère)
   damage: string; // « 1d10 force »
   rangeM: number | null; // portée en mètres (pour proposer les cibles à portée)
   rays: Record<string, number> | null; // nombre de rayons selon le niveau du personnage : { "1": 1, "5": 2 }
@@ -520,7 +521,7 @@ export interface SpellSummary {
 /** Le contenu d'un sort tel qu'on le saisit (sans l'effet ni le son, réglés dans l'appli). */
 export type SpellData = Omit<
   Spell,
-  | 'id' | 'fx' | 'fxColor' | 'soundId' | 'soundUrl' | 'soundName' | 'resolution' | 'saveAbility' | 'saveSuccess' | 'areaRadiusM' | 'damage' | 'rangeM'
+  | 'id' | 'fx' | 'fxColor' | 'soundId' | 'soundUrl' | 'soundName' | 'resolution' | 'saveAbility' | 'saveSuccess' | 'areaRadiusM' | 'areaShape' | 'damage' | 'rangeM'
   | 'rays' | 'soundImpactId' | 'soundImpactUrl' | 'soundImpactName' | 'rollEffect' | 'addAbilityMod'
 >;
 
@@ -537,7 +538,10 @@ export interface SpellUsage {
 
 /** Ce qu'il faut pour lancer un sort avec un jet de dé (rempli d'après le texte du sort). */
 export type SpellMechanics = Pick<Spell, 'resolution' | 'saveAbility' | 'damage' | 'rangeM' | 'rays'> &
-  Partial<Pick<Spell, 'rollEffect' | 'addAbilityMod' | 'saveSuccess' | 'areaRadiusM'>>;
+  Partial<Pick<Spell, 'rollEffect' | 'addAbilityMod' | 'saveSuccess' | 'areaRadiusM' | 'areaShape'>>;
+
+/** Forme d'une zone d'effet : Sphère (rayon) ou Cube / carré au sol (arête). */
+export type AreaShape = 'sphere' | 'cube';
 
 /** Effets visuels disponibles. */
 export type FxKind = 'halo' | 'soin' | 'rayon' | 'epee' | 'explosion' | 'foudre' | 'acide' | 'occulte' | 'arc';
@@ -619,7 +623,8 @@ export interface CastSave {
   ability: Ability;
   dc: number; // DD de sauvegarde des sorts du lanceur
   onSuccess: 'moitie' | 'aucun'; // en cas de réussite : moitié des dégâts, ou aucun
-  areaRadiusM: number | null; // sort de zone : rayon autour de la créature visée
+  areaRadiusM: number | null; // sort de zone : rayon (Sphère) ou arête (Cube), autour de la créature visée
+  areaShape: AreaShape;
   targets: CastSaveTarget[]; // une seule cible, ou toutes les créatures de la zone
 }
 
@@ -696,7 +701,8 @@ export interface CastVisual {
   rangeCells: number; // cercle de portée, en cases
   candidates: { letter: string; tokenId: string }[]; // pastilles A, B, C… (étape « cible »)
   aimTokenId: string | null; // ligne de visée vers la cible choisie
-  zone?: { centerTokenId: string; radiusCells: number } | null; // sort de zone : cercle autour de la créature visée
+  // sort de zone autour de la créature visée : cercle (radiusCells = rayon) ou carré (radiusCells = arête, voir cubeArea)
+  zone?: { centerTokenId: string; radiusCells: number; shape: AreaShape } | null;
   banner: string | null; // « 🎲 Nalna lance son d20 ! »
   preloadUrl?: string | null; // planche d'animation à charger avant le coup
 }

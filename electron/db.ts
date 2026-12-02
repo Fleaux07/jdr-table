@@ -503,6 +503,11 @@ const MIGRATIONS: string[] = [
   -- concentration, rappels de début / fin de tour). NULL = pas de combat sur cette carte.
   ALTER TABLE scenes ADD COLUMN combat TEXT;
   `,
+
+  /* 16 — forme des zones : Sphère (rayon) ou Cube / carré au sol (arête) (MdJ 2024 p. 364, 375) */ `
+  -- 'cube' : area_radius_m contient alors la longueur de l'arête, et non un rayon.
+  ALTER TABLE spells ADD COLUMN area_shape TEXT NOT NULL DEFAULT 'sphere' CHECK (area_shape IN ('sphere', 'cube'));
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -1031,6 +1036,7 @@ export function openDatabase(dataDir: string) {
       saveAbility: (String(r.save_ability ?? '') as Spell['saveAbility']) || '',
       saveSuccess: r.save_success === 'aucun' ? 'aucun' : 'moitie',
       areaRadiusM: r.area_radius_m == null ? null : Number(r.area_radius_m),
+      areaShape: r.area_shape === 'cube' ? 'cube' : 'sphere',
       damage: String(r.damage ?? ''),
       rangeM: r.range_m == null ? null : Number(r.range_m),
       rays: r.rays ? parse<Record<string, number> | null>(r.rays, null) : null,
@@ -1106,7 +1112,7 @@ export function openDatabase(dataDir: string) {
       db.prepare(
         `UPDATE spells SET name = ?, name_en = ?, level = ?, school = ?, casting_time = ?, range = ?, components = ?,
            duration = ?, concentration = ?, ritual = ?, description = ?, higher_levels = ?, classes = ?, source = ?,
-           resolution = ?, save_ability = ?, save_success = ?, area_radius_m = ?, damage = ?, range_m = ?, rays = ?, roll_effect = ?, add_ability_mod = ?,
+           resolution = ?, save_ability = ?, save_success = ?, area_radius_m = ?, area_shape = ?, damage = ?, range_m = ?, rays = ?, roll_effect = ?, add_ability_mod = ?,
            fx = ?, fx_color = ?, sound_id = ?, sound_impact_id = ?, updated_at = datetime('now')
          WHERE id = ?`,
       ).run(
@@ -1114,7 +1120,7 @@ export function openDatabase(dataDir: string) {
         str(sp.components, 500), str(sp.duration, 200), sp.concentration ? 1 : 0, sp.ritual ? 1 : 0,
         str(sp.description), str(sp.higherLevels), str(sp.classes, 300), str(sp.source, 200),
         resolutions.includes(sp.resolution) ? sp.resolution : '', abilities.includes(sp.saveAbility) ? sp.saveAbility : '',
-        sp.saveSuccess === 'aucun' ? 'aucun' : 'moitie', areaOk(sp.areaRadiusM), str(sp.damage, 60), rangeM, rays && Object.keys(rays).length ? json(rays) : '',
+        sp.saveSuccess === 'aucun' ? 'aucun' : 'moitie', areaOk(sp.areaRadiusM), sp.areaShape === 'cube' ? 'cube' : 'sphere', str(sp.damage, 60), rangeM, rays && Object.keys(rays).length ? json(rays) : '',
         sp.rollEffect === 'soins' ? 'soins' : 'degats', sp.addAbilityMod ? 1 : 0,
         (SPELL_FX as readonly string[]).includes(sp.fx) ? sp.fx : '', /^#[0-9a-f]{6}$/i.test(str(sp.fxColor)) ? sp.fxColor : '',
         soundOk(sp.soundId), soundOk(sp.soundImpactId), sid,
@@ -1159,11 +1165,11 @@ export function openDatabase(dataDir: string) {
   /** Ce qu'il faut pour lancer le sort avec un jet de dé (type d'attaque, dégâts, portée, rayons). */
   function setSpellMechanics(id: string, m: SpellMechanics) {
     db.prepare(
-      `UPDATE spells SET resolution = ?, save_ability = ?, save_success = ?, area_radius_m = ?, damage = ?, range_m = ?, rays = ?, roll_effect = ?,
+      `UPDATE spells SET resolution = ?, save_ability = ?, save_success = ?, area_radius_m = ?, area_shape = ?, damage = ?, range_m = ?, rays = ?, roll_effect = ?,
          add_ability_mod = ?, updated_at = datetime('now')
        WHERE id = ?`,
     ).run(
-      m.resolution, m.saveAbility, m.saveSuccess === 'aucun' ? 'aucun' : 'moitie', areaOk(m.areaRadiusM), m.damage, m.rangeM, m.rays ? json(m.rays) : '',
+      m.resolution, m.saveAbility, m.saveSuccess === 'aucun' ? 'aucun' : 'moitie', areaOk(m.areaRadiusM), m.areaShape === 'cube' ? 'cube' : 'sphere', m.damage, m.rangeM, m.rays ? json(m.rays) : '',
       m.rollEffect === 'soins' ? 'soins' : 'degats', m.addAbilityMod ? 1 : 0, id,
     );
   }

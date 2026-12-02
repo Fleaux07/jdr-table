@@ -1,6 +1,7 @@
-import { Circle, Group, Layer, Line, Text } from 'react-konva';
+import { Circle, Group, Layer, Line, Rect, Text } from 'react-konva';
 import type { CastVisual, Grid, Token } from '../shared/types';
 import { preloadSprite } from './FxLayer';
+import { cubeArea } from '../shared/geometry';
 
 function center(t: Token, grid: Grid) {
   const size = grid.size * t.size;
@@ -52,10 +53,26 @@ export function CastLayer({ visuals, tokens, grid, scale }: { visuals: CastVisua
               />
             )}
             {a && <Circle x={a.x} y={a.y} radius={a.r * 1.05} stroke={v.color} strokeWidth={Math.max(2, 3 / scale)} dash={[8 / scale, 6 / scale]} />}
-            {/* Sort de zone : la Sphère autour de la créature visée (MdJ 2024 p. 375) */}
+            {/* Sort de zone : la Sphère (MdJ 2024 p. 375) ou le Cube (p. 364) autour de la créature visée */}
             {(() => {
               const zc = v.zone ? tokens.find((t) => t.id === v.zone!.centerTokenId) : null;
               if (!zc || !v.zone) return null;
+              if (v.zone.shape === 'cube') {
+                const q = cubeArea(zc, v.zone.radiusCells);
+                return (
+                  <Rect
+                    x={grid.offsetX + q.col * grid.size}
+                    y={grid.offsetY + q.row * grid.size}
+                    width={q.size * grid.size}
+                    height={q.size * grid.size}
+                    fill={v.color + '33'}
+                    stroke={v.color}
+                    strokeWidth={Math.max(2, 3 / scale)}
+                    shadowColor={v.color}
+                    shadowBlur={16 / scale}
+                  />
+                );
+              }
               const z = center(zc, grid);
               return (
                 <Circle

@@ -126,3 +126,15 @@ export function formatDistance(grid: Grid, cells: number): string {
   const dist = d.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
   return `${cells} case${cells > 1 ? 's' : ''} · ${dist} ${grid.unit}`;
 }
+
+/**
+ * Cases couvertes par un Cube (ou un carré au sol) d'arête `edgeCells` autour d'un pion, alignées sur la grille.
+ * MdJ 2024 p. 364 : le point d'origine d'un Cube est sur une de ses faces et n'est pas dans la zone.
+ * Interprétation (pas dans le livre) : l'appli centre le carré sur la créature visée et l'aligne sur les cases ;
+ * quand le nombre de cases est pair, le carré déborde d'une case de plus vers la droite et le bas.
+ */
+export function cubeArea(t: Pick<Token, 'col' | 'row' | 'size'>, edgeCells: number): { col: number; row: number; size: number } {
+  const n = Math.max(1, Math.round(edgeCells));
+  const snap = (v: number) => Math.floor(v + 0.5);
+  return { col: snap(t.col + t.size / 2 - n / 2), row: snap(t.row + t.size / 2 - n / 2), size: n };
+}

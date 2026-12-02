@@ -20,6 +20,7 @@ export const EMPTY_SPELL: SpellInput = {
   saveAbility: '',
   saveSuccess: 'moitie',
   areaRadiusM: null,
+  areaShape: 'sphere',
   damage: '',
   rangeM: null,
   rays: null,
@@ -127,9 +128,15 @@ export function parseSpellText(text: string): { spell: Partial<SpellInput>; gues
       guessed.push('resolution', 'saveAbility', 'saveSuccess');
       // Zone : « Sphère de 6 m de rayon », « dans un rayon de 1,50 m de ce point » (MdJ 2024 p. 375)
       const area = /Sphère de ([\d,]+) m de rayon|dans un rayon de ([\d,]+) m de ce point/i.exec(all);
+      // « Cube de 6 m », « carré de 3 m de côté » (MdJ 2024 p. 364) : la taille est l'arête.
+      const cube = /(?:Cube|carré) de ([d,]+) m/i.exec(all);
       if (area) {
         sp.areaRadiusM = Number((area[1] ?? area[2]).replace(',', '.'));
         guessed.push('areaRadiusM');
+      } else if (cube) {
+        sp.areaRadiusM = Number(cube[1].replace(',', '.'));
+        sp.areaShape = 'cube';
+        guessed.push('areaRadiusM', 'areaShape');
       }
     }
   }

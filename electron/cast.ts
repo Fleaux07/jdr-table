@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import { tokenDistanceCells } from '../src/shared/geometry.js';
 import { cantripDice, upcastDice } from '../src/shared/spellScaling.js';
-import { abilityMod } from '../src/shared/types.js';
+import { abilityMod, type AreaShape } from '../src/shared/types.js';
+import { cubeArea } from '../src/shared/geometry.js';
 import type {
   Ability,
   CastCandidate,
@@ -44,7 +45,7 @@ interface CastSource {
   heals: boolean; // le jet rend des PV au lieu d'en retirer
   extraBonus: number; // ajouté au jet de dés (modificateur d'incantation)
   /** Sort à jet de sauvegarde de la cible (null = attaque ou jet de dé seulement). */
-  save: { ability: Ability; dc: number; onSuccess: 'moitie' | 'aucun'; areaRadiusM: number | null } | null;
+  save: { ability: Ability; dc: number; onSuccess: 'moitie' | 'aucun'; areaRadiusM: number | null; areaShape: AreaShape } | null;
   level: number; // niveau du sort (0 = sort mineur, ou arme)
   higherLevels: string; // « Emplacement de niveau supérieur » / « Amélioration de sort mineur » (texte du sort)
   casterLevel: number; // niveau du personnage (sorts mineurs)
@@ -190,7 +191,7 @@ export class CastManager {
       // Le téléphone ne voit pas le bonus des cibles.
       save: s.save
         ? {
-            ability: s.save.ability, dc: s.save.dc, onSuccess: s.save.onSuccess, areaRadiusM: s.save.areaRadiusM,
+            ability: s.save.ability, dc: s.save.dc, onSuccess: s.save.onSuccess, areaRadiusM: s.save.areaRadiusM, areaShape: s.save.areaShape,
             targets: s.save.targets.map((x) => ({ tokenId: x.tokenId, name: x.name, success: x.success })),
           }
         : null,
@@ -254,7 +255,11 @@ export class CastManager {
         aimTokenId: aim && (!visible || visible.has(aim)) ? aim : null,
         zone:
           s.save?.areaRadiusM && s.targetTokenId && ['save', 'damage'].includes(s.step) && (!visible || visible.has(s.targetTokenId))
-            ? { centerTokenId: s.targetTokenId, radiusCells: s.save.areaRadiusM / cellDistance }
+            ? {
+                centerTokenId: s.targetTokenId,
+                radiusCells: s.save.areaRadiusM / cellDistance, // Sphère : rayon ; Cube : arête
+                shape: s.save.areaShape,
+              }
             : null,
         preloadUrl: s.spell.sprite?.url ?? null,
         banner:
@@ -301,17 +306,28 @@ export class CastManager {
    * Interprétation (pas dans le livre) : une créature est dans la zone si une partie de sa case l'est ;
    * seules les créatures visibles à la télé sont comptées (le MJ peut retirer une créature de la liste).
    * Le lanceur est compris s'il est dans la zone.
+   *
+   * Cube (ou « carré de X m de côté » au sol) : `sizeM` est l'arête. MdJ 2024 p. 364 : le Cube s'étend depuis un point
+   * d'origine situé sur une de ses faces, et ce point n'est pas dans la zone.
+   * Interprétation (pas dans le livre) : l'appli centre le carré sur la créature visée, aligné sur la grille
+   * (plus simple à viser depuis le téléphone ; le MJ retire les créatures qu'il juge hors zone).
    */
-  private tokensInZone(center: Token, radiusM: number): Token[] {
+  private tokensInZone(center: Token, sizeM: number, shape: AreaShape = 'sphere'): Token[] {
     const scene = this.store.scene;
     const g = scene.grid;
-    const r = (radiusM / (g.cellDistance || 1.5)) * g.size;
+    const cells = sizeM / (g.cellDistance || 1.5);
+    const r = cells * g.size;
+    const cube = shape === 'cube' ? cubeArea(center, cells) : null;
     const cx = g.offsetX + (center.col + center.size / 2) * g.size;
     const cy = g.offsetY + (center.row + center.size / 2) * g.size;
     const visibleIds = new Set(toPlayerView(scene).tokens.map((t) => t.id));
     return scene.tokens
       .filter((t) => visibleIds.has(t.id))
       .filter((t) => {
+        // Cube : une partie de la case du pion est dans le carré (cases qui se touchent seulement par un bord : non).
+        if (cube) {
+          return t.col < cube.col + cube.size && t.col + t.size > cube.col && t.row < cube.row + cube.size && t.row + t.size > cube.row;
+        }
         const x0 = g.offsetX + t.col * g.size, y0 = g.offsetY + t.row * g.size;
         const x1 = x0 + t.size * g.size, y1 = y0 + t.size * g.size;
         const nx = Math.max(x0, Math.min(cx, x1)), ny = Math.max(y0, Math.min(cy, y1)); // point de la case le plus proche
@@ -402,7 +418,7 @@ export class CastManager {
       heals: spell.rollEffect === 'soins',
       extraBonus: spell.addAbilityMod && character.derived.spellAbility ? character.derived.mods[character.derived.spellAbility] : 0,
       save: isSave
-        ? { ability: spell.saveAbility as Ability, dc: character.derived.spellSaveDc!, onSuccess: spell.saveSuccess, areaRadiusM: spell.areaRadiusM }
+        ? { ability: spell.saveAbility as Ability, dc: character.derived.spellSaveDc!, onSuccess: spell.saveSuccess, areaRadiusM: spell.areaRadiusM, areaShape: spell.areaShape }
         : null,
       level: spell.level,
       higherLevels: spell.higherLevels,
@@ -517,7 +533,7 @@ export class CastManager {
     // Sort à jet de sauvegarde : c'est la cible qui lance (le MJ tranche, ou l'appli lance pour lui).
     if (s.spell.save && t) {
       const sv = s.spell.save;
-      const inZone = sv.areaRadiusM ? this.tokensInZone(t, sv.areaRadiusM) : [t];
+      const inZone = sv.areaRadiusM ? this.tokensInZone(t, sv.areaRadiusM, sv.areaShape) : [t];
       s.save = { ...sv, targets: inZone.map((x) => this.saveTarget(x, sv.ability)) };
       s.saveFxDone = false;
       s.rayResultsStart = s.results.length;

@@ -101,7 +101,7 @@ export function CastCards({ casts, send, autoAc }: { casts: GmCast[]; send: (m: 
               <>
                 <p className="cast-line small">
                   🛡️ JS <b>{abilityName(sv.ability)}</b> · DD {sv.dc}
-                  {sv.areaRadiusM ? ` · zone ${sv.areaRadiusM.toLocaleString('fr-FR')} m` : ''} · réussite :{' '}
+                  {sv.areaRadiusM ? ` · zone ${sv.areaShape === 'cube' ? 'carrée' : 'ronde'} ${sv.areaRadiusM.toLocaleString('fr-FR')} m` : ''} · réussite :{' '}
                   {sv.onSuccess === 'moitie' ? 'moitié des dégâts' : 'aucun dégât'}
                 </p>
                 <SaveTable castId={c.id} save={sv} step={c.step} send={send} />

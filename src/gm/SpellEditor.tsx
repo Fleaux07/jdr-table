@@ -292,7 +292,13 @@ export function SpellEditor({
                         <option value="aucun">aucun dégât</option>
                       </select>
                     </F>
-                    <F label="Zone : rayon en m (vide = une cible)" guessed={g('areaRadiusM')}>
+                    <F label="Forme de la zone" guessed={g('areaShape')}>
+                      <select value={form.areaShape ?? 'sphere'} onChange={(e) => set('areaShape', e.target.value as SpellInput['areaShape'])}>
+                        <option value="sphere">Sphère (rayon)</option>
+                        <option value="cube">Cube ou carré (arête)</option>
+                      </select>
+                    </F>
+                    <F label={form.areaShape === 'cube' ? 'Zone : arête en m (vide = une cible)' : 'Zone : rayon en m (vide = une cible)'} guessed={g('areaRadiusM')}>
                       <input
                         type="number"
                         min={0}

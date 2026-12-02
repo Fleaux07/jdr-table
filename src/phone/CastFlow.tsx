@@ -102,7 +102,7 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
           )}
           <p className="ph-cast-hint">
             {cast.save?.areaRadiusM
-              ? `Zone de ${cast.save.areaRadiusM.toLocaleString('fr-FR')} m de rayon : choisis la créature au centre (toutes celles prises dedans, toi compris, font leur jet). Portée ${cast.rangeM.toLocaleString('fr-FR')} m.`
+              ? `Zone de ${cast.save.areaRadiusM.toLocaleString('fr-FR')} m ${cast.save.areaShape === 'cube' ? 'de côté' : 'de rayon'} : choisis la créature au centre (toutes celles prises dedans, toi compris, font leur jet). Portée ${cast.rangeM.toLocaleString('fr-FR')} m.`
               : `Choisis ta cible : regarde les lettres sur la télé (portée ${cast.rangeM.toLocaleString('fr-FR')} m${cast.icon === '⚔️' ? ', au contact' : ''}).`}
           </p>
           {cast.candidates.length === 0 ? (
