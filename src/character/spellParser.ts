@@ -129,10 +129,21 @@ export function parseSpellText(text: string): { spell: Partial<SpellInput>; gues
       // Zone : « Sphère de 6 m de rayon », « dans un rayon de 1,50 m de ce point » (MdJ 2024 p. 375)
       const area = /Sphère de ([\d,]+) m de rayon|dans un rayon de ([\d,]+) m de ce point/i.exec(all);
       // « Cube de 6 m », « carré de 3 m de côté » (MdJ 2024 p. 364) : la taille est l'arête.
-      const cube = /(?:Cube|carré) de ([d,]+) m/i.exec(all);
-      if (area) {
+      const cube = /(?:Cube|carré) de ([\d,]+) m/i.exec(all);
+      // Zones qui partent du lanceur (MdJ 2024 p. 364-365) : « Cône de 4,50 m », « Émanation de 3 m »,
+      // « Cube de 4,50 m émanant de vous » / « dont vous êtes l'origine ».
+      const cone = /Cône de ([\d,]+) m/i.exec(all);
+      const eman = /Émanation de ([\d,]+) m/i.exec(all);
+      const fromYou = /Cube de [\d,]+ m (?:émanant de vous|dont vous êtes l'origine)/i.test(all);
+      const num = (s: string) => Number(s.replace(',', '.'));
+      if (cone || eman || (cube && fromYou)) {
+        sp.areaRadiusM = num((cone ?? eman ?? cube)![1]);
+        sp.areaShape = cone ? 'cone' : eman ? 'emanation' : 'cube_lanceur';
+        guessed.push('areaRadiusM', 'areaShape');
+      } else if (area) {
         sp.areaRadiusM = Number((area[1] ?? area[2]).replace(',', '.'));
-        guessed.push('areaRadiusM');
+        sp.areaShape = 'sphere';
+        guessed.push('areaRadiusM', 'areaShape');
       } else if (cube) {
         sp.areaRadiusM = Number(cube[1].replace(',', '.'));
         sp.areaShape = 'cube';

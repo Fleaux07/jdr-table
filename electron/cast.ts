@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import { tokenDistanceCells } from '../src/shared/geometry.js';
 import { cantripDice, upcastDice } from '../src/shared/spellScaling.js';
-import { abilityMod, type AreaShape } from '../src/shared/types.js';
-import { cubeArea } from '../src/shared/geometry.js';
+import { abilityMod, FROM_CASTER, type AreaShape } from '../src/shared/types.js';
+import { tokenInZone, zoneGeometry } from '../src/shared/geometry.js';
 import type {
   Ability,
   CastCandidate,
@@ -257,7 +257,8 @@ export class CastManager {
           s.save?.areaRadiusM && s.targetTokenId && ['save', 'damage'].includes(s.step) && (!visible || visible.has(s.targetTokenId))
             ? {
                 centerTokenId: s.targetTokenId,
-                radiusCells: s.save.areaRadiusM / cellDistance, // Sphère : rayon ; Cube : arête
+                casterTokenId: s.casterTokenId,
+                radiusCells: s.save.areaRadiusM / cellDistance, // rayon, arête ou longueur selon la forme
                 shape: s.save.areaShape,
               }
             : null,
@@ -301,39 +302,23 @@ export class CastManager {
   }
 
   /**
-   * Créatures prises dans une zone centrée sur un pion (Sphère, ou « dans un rayon de … de ce point »).
-   * MdJ 2024 p. 375 : la Sphère s'étend dans toutes les directions depuis son point d'origine, qui est dans la zone.
+   * Créatures prises dans la zone d'un sort (forme et origine : voir zoneGeometry).
+   * MdJ 2024 p. 375 : l'origine d'une Sphère est dans la zone (le lanceur y est compris s'il s'y trouve) ;
+   * p. 364-365 : l'origine d'un Cône, d'un Cube ou d'une Émanation n'y est pas (le lanceur est exclu).
    * Interprétation (pas dans le livre) : une créature est dans la zone si une partie de sa case l'est ;
    * seules les créatures visibles à la télé sont comptées (le MJ peut retirer une créature de la liste).
-   * Le lanceur est compris s'il est dans la zone.
-   *
-   * Cube (ou « carré de X m de côté » au sol) : `sizeM` est l'arête. MdJ 2024 p. 364 : le Cube s'étend depuis un point
-   * d'origine situé sur une de ses faces, et ce point n'est pas dans la zone.
-   * Interprétation (pas dans le livre) : l'appli centre le carré sur la créature visée, aligné sur la grille
-   * (plus simple à viser depuis le téléphone ; le MJ retire les créatures qu'il juge hors zone).
    */
-  private tokensInZone(center: Token, sizeM: number, shape: AreaShape = 'sphere'): Token[] {
+  private tokensInZone(caster: Token, target: Token, sizeM: number, shape: AreaShape): Token[] {
     const scene = this.store.scene;
     const g = scene.grid;
-    const cells = sizeM / (g.cellDistance || 1.5);
-    const r = cells * g.size;
-    const cube = shape === 'cube' ? cubeArea(center, cells) : null;
-    const cx = g.offsetX + (center.col + center.size / 2) * g.size;
-    const cy = g.offsetY + (center.row + center.size / 2) * g.size;
+    const zone = zoneGeometry(g, shape, sizeM / (g.cellDistance || 1.5), caster, target);
     const visibleIds = new Set(toPlayerView(scene).tokens.map((t) => t.id));
+    const fromCaster = FROM_CASTER.includes(shape);
     return scene.tokens
       .filter((t) => visibleIds.has(t.id))
-      .filter((t) => {
-        // Cube : une partie de la case du pion est dans le carré (cases qui se touchent seulement par un bord : non).
-        if (cube) {
-          return t.col < cube.col + cube.size && t.col + t.size > cube.col && t.row < cube.row + cube.size && t.row + t.size > cube.row;
-        }
-        const x0 = g.offsetX + t.col * g.size, y0 = g.offsetY + t.row * g.size;
-        const x1 = x0 + t.size * g.size, y1 = y0 + t.size * g.size;
-        const nx = Math.max(x0, Math.min(cx, x1)), ny = Math.max(y0, Math.min(cy, y1)); // point de la case le plus proche
-        return Math.hypot(nx - cx, ny - cy) <= r + 0.01;
-      })
-      .sort((a, b) => (a.id === center.id ? -1 : b.id === center.id ? 1 : 0));
+      .filter((t) => !(fromCaster && t.id === caster.id))
+      .filter((t) => tokenInZone(g, zone, t))
+      .sort((a, b) => (a.id === target.id ? -1 : b.id === target.id ? 1 : 0));
   }
 
   private saveTarget(t: Token, ab: Ability): SaveTarget {
@@ -355,7 +340,10 @@ export class CastManager {
     const visibleIds = new Set(toPlayerView(scene).tokens.map((t) => t.id));
     const rangeCells = Math.floor((s.spell.rangeM ?? 0) / (scene.grid.cellDistance || 1.5));
     return scene.tokens
-      .filter((t) => (t.id !== caster.id || s.spell.auto) && visibleIds.has(t.id))
+      // Émanation : la zone part de soi, seul le lanceur est proposé. Cône / Cube depuis le lanceur : la créature
+      // choisie donne la direction.
+      .filter((t) => (s.spell.save?.areaRadiusM && s.spell.save.areaShape === 'emanation' ? t.id === caster.id : t.id !== caster.id || s.spell.auto))
+      .filter((t) => visibleIds.has(t.id))
       .map((t) => ({ t, d: tokenDistanceCells(scene.grid, caster, t) }))
       .filter(({ d }) => d <= rangeCells)
       .sort((a, b) => a.d - b.d)
@@ -396,8 +384,11 @@ export class CastManager {
     const known = character.spells.find((sp) => sp.spellId === spellId);
     const spell = known && this.db.getSpell(spellId);
     if (!spell || !known?.castable) return this.onNotice?.(character.id, "Ce sort ne peut pas encore être lancé depuis le téléphone.");
-    if (!spell.rangeM) return this.onNotice?.(character.id, "La portée de ce sort n'est pas renseignée.");
     const isSave = spell.resolution === 'sauvegarde' && !!spell.saveAbility;
+    // Zone qui part du lanceur (Cône, Cube, Émanation) : on vise dans la longueur de la zone (portée « personnelle »).
+    const fromCaster = isSave && !!spell.areaRadiusM && FROM_CASTER.includes(spell.areaShape);
+    const rangeM = fromCaster ? spell.areaRadiusM! : spell.rangeM;
+    if (!rangeM) return this.onNotice?.(character.id, "La portée de ce sort n'est pas renseignée.");
     if (isSave && character.derived.spellSaveDc == null) {
       return this.onNotice?.(character.id, "Ton DD de sauvegarde des sorts est inconnu : choisis ta caractéristique d'incantation sur ta fiche.");
     }
@@ -405,7 +396,7 @@ export class CastManager {
       kind: 'spell',
       name: spell.name,
       icon: '✨',
-      rangeM: spell.rangeM,
+      rangeM,
       damage: spell.damage,
       // Effet choisi pour le sort ; sinon un rayon pour une attaque, un halo sur la cible pour le reste.
       fx: spell.fx || (isSave || spell.resolution === 'automatique' ? 'halo' : 'rayon'),
@@ -533,7 +524,8 @@ export class CastManager {
     // Sort à jet de sauvegarde : c'est la cible qui lance (le MJ tranche, ou l'appli lance pour lui).
     if (s.spell.save && t) {
       const sv = s.spell.save;
-      const inZone = sv.areaRadiusM ? this.tokensInZone(t, sv.areaRadiusM, sv.areaShape) : [t];
+      const caster = this.token(s.casterTokenId) ?? t;
+      const inZone = sv.areaRadiusM ? this.tokensInZone(caster, t, sv.areaRadiusM, sv.areaShape) : [t];
       s.save = { ...sv, targets: inZone.map((x) => this.saveTarget(x, sv.ability)) };
       s.saveFxDone = false;
       s.rayResultsStart = s.results.length;

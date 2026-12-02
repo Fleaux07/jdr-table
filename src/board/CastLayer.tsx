@@ -1,7 +1,7 @@
 import { Circle, Group, Layer, Line, Rect, Text } from 'react-konva';
 import type { CastVisual, Grid, Token } from '../shared/types';
 import { preloadSprite } from './FxLayer';
-import { cubeArea } from '../shared/geometry';
+import { zoneGeometry } from '../shared/geometry';
 
 function center(t: Token, grid: Grid) {
   const size = grid.size * t.size;
@@ -53,39 +53,25 @@ export function CastLayer({ visuals, tokens, grid, scale }: { visuals: CastVisua
               />
             )}
             {a && <Circle x={a.x} y={a.y} radius={a.r * 1.05} stroke={v.color} strokeWidth={Math.max(2, 3 / scale)} dash={[8 / scale, 6 / scale]} />}
-            {/* Sort de zone : la Sphère (MdJ 2024 p. 375) ou le Cube (p. 364) autour de la créature visée */}
+            {/* Sort de zone : Sphère, Cube, Émanation ou Cône (MdJ 2024 p. 364, 365, 375) */}
             {(() => {
-              const zc = v.zone ? tokens.find((t) => t.id === v.zone!.centerTokenId) : null;
-              if (!zc || !v.zone) return null;
-              if (v.zone.shape === 'cube') {
-                const q = cubeArea(zc, v.zone.radiusCells);
-                return (
-                  <Rect
-                    x={grid.offsetX + q.col * grid.size}
-                    y={grid.offsetY + q.row * grid.size}
-                    width={q.size * grid.size}
-                    height={q.size * grid.size}
-                    fill={v.color + '33'}
-                    stroke={v.color}
-                    strokeWidth={Math.max(2, 3 / scale)}
-                    shadowColor={v.color}
-                    shadowBlur={16 / scale}
-                  />
-                );
+              const zt = v.zone ? tokens.find((t) => t.id === v.zone!.centerTokenId) : null;
+              const zc = v.zone ? tokens.find((t) => t.id === v.zone!.casterTokenId) : null;
+              if (!zt || !v.zone) return null;
+              const z = zoneGeometry(grid, v.zone.shape, v.zone.radiusCells, zc ?? zt, zt);
+              const look = {
+                fill: v.color + '33',
+                stroke: v.color,
+                strokeWidth: Math.max(2, 3 / scale),
+                shadowColor: v.color,
+                shadowBlur: 16 / scale,
+              };
+              if (z.kind === 'circle') return <Circle x={z.x} y={z.y} radius={z.r} {...look} />;
+              if (z.kind === 'rect') return <Rect x={z.x} y={z.y} width={z.w} height={z.h} {...look} />;
+              if (z.kind === 'around') {
+                return <Rect x={z.x - z.r} y={z.y - z.r} width={z.w + 2 * z.r} height={z.h + 2 * z.r} cornerRadius={z.r} {...look} />;
               }
-              const z = center(zc, grid);
-              return (
-                <Circle
-                  x={z.x}
-                  y={z.y}
-                  radius={v.zone.radiusCells * grid.size}
-                  fill={v.color + '33'}
-                  stroke={v.color}
-                  strokeWidth={Math.max(2, 3 / scale)}
-                  shadowColor={v.color}
-                  shadowBlur={16 / scale}
-                />
-              );
+              return <Line points={z.points} closed {...look} />;
             })()}
             {v.candidates.map((cand) => {
               const t = tokens.find((x) => x.id === cand.tokenId);

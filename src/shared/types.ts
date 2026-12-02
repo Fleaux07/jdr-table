@@ -540,8 +540,14 @@ export interface SpellUsage {
 export type SpellMechanics = Pick<Spell, 'resolution' | 'saveAbility' | 'damage' | 'rangeM' | 'rays'> &
   Partial<Pick<Spell, 'rollEffect' | 'addAbilityMod' | 'saveSuccess' | 'areaRadiusM' | 'areaShape'>>;
 
-/** Forme d'une zone d'effet : Sphère (rayon) ou Cube / carré au sol (arête). */
-export type AreaShape = 'sphere' | 'cube';
+/**
+ * Forme d'une zone d'effet (MdJ 2024 p. 364, 365, 375). Taille = rayon (Sphère, Émanation), arête (Cube),
+ * longueur (Cône). 'sphere' et 'cube' sont centrées sur la créature visée ; les autres partent du lanceur.
+ */
+export type AreaShape = 'sphere' | 'cube' | 'emanation' | 'cone' | 'cube_lanceur';
+export const AREA_SHAPES: readonly AreaShape[] = ['sphere', 'cube', 'emanation', 'cone', 'cube_lanceur'];
+/** Les zones qui partent du lanceur : il n'y est pas compris (MdJ 2024 p. 364, 365). */
+export const FROM_CASTER: readonly AreaShape[] = ['emanation', 'cone', 'cube_lanceur'];
 
 /** Effets visuels disponibles. */
 export type FxKind = 'halo' | 'soin' | 'rayon' | 'epee' | 'explosion' | 'foudre' | 'acide' | 'occulte' | 'arc';
@@ -701,8 +707,8 @@ export interface CastVisual {
   rangeCells: number; // cercle de portée, en cases
   candidates: { letter: string; tokenId: string }[]; // pastilles A, B, C… (étape « cible »)
   aimTokenId: string | null; // ligne de visée vers la cible choisie
-  // sort de zone autour de la créature visée : cercle (radiusCells = rayon) ou carré (radiusCells = arête, voir cubeArea)
-  zone?: { centerTokenId: string; radiusCells: number; shape: AreaShape } | null;
+  // sort de zone : taille en cases (voir zoneGeometry), depuis le lanceur et la créature visée
+  zone?: { centerTokenId: string; casterTokenId: string; radiusCells: number; shape: AreaShape } | null;
   banner: string | null; // « 🎲 Nalna lance son d20 ! »
   preloadUrl?: string | null; // planche d'animation à charger avant le coup
 }

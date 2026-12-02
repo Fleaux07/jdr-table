@@ -102,7 +102,7 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
           )}
           <p className="ph-cast-hint">
             {cast.save?.areaRadiusM
-              ? `Zone de ${cast.save.areaRadiusM.toLocaleString('fr-FR')} m ${cast.save.areaShape === 'cube' ? 'de côté' : 'de rayon'} : choisis la créature au centre (toutes celles prises dedans, toi compris, font leur jet). Portée ${cast.rangeM.toLocaleString('fr-FR')} m.`
+              ? zoneHint(cast.save.areaShape, cast.save.areaRadiusM, cast.rangeM)
               : `Choisis ta cible : regarde les lettres sur la télé (portée ${cast.rangeM.toLocaleString('fr-FR')} m${cast.icon === '⚔️' ? ', au contact' : ''}).`}
           </p>
           {cast.candidates.length === 0 ? (
@@ -282,4 +282,21 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
       )}
     </div>
   );
+}
+
+/** Explication du choix de cible pour un sort de zone. */
+function zoneHint(shape: NonNullable<PhoneCast['save']>['areaShape'], sizeM: number, rangeM: number): string {
+  const m = (v: number) => `${v.toLocaleString('fr-FR')} m`;
+  switch (shape) {
+    case 'emanation':
+      return `Zone de ${m(sizeM)} autour de toi : touche ton nom pour lancer (toutes les créatures prises dedans font leur jet, pas toi).`;
+    case 'cone':
+      return `Cône de ${m(sizeM)} : choisis une créature dans la direction voulue (celles prises dans le cône font leur jet, pas toi).`;
+    case 'cube_lanceur':
+      return `Cube de ${m(sizeM)} collé à toi : choisis une créature dans la direction voulue (celles prises dedans font leur jet, pas toi).`;
+    case 'cube':
+      return `Zone de ${m(sizeM)} de côté : choisis la créature au centre (toutes celles prises dedans, toi compris, font leur jet). Portée ${m(rangeM)}.`;
+    default:
+      return `Zone de ${m(sizeM)} de rayon : choisis la créature au centre (toutes celles prises dedans, toi compris, font leur jet). Portée ${m(rangeM)}.`;
+  }
 }

@@ -1,4 +1,4 @@
-import type { Cell, Grid, Ruler, Scene, Token } from './types';
+import type { AreaShape, Cell, Grid, Ruler, Scene, Token } from './types';
 
 /** Le point (x, y) est-il dans le polygone [x1, y1, x2, y2, …] ? (méthode du lancer de rayon) */
 export function pointInPolygon(x: number, y: number, pts: number[]): boolean {
@@ -137,4 +137,83 @@ export function cubeArea(t: Pick<Token, 'col' | 'row' | 'size'>, edgeCells: numb
   const n = Math.max(1, Math.round(edgeCells));
   const snap = (v: number) => Math.floor(v + 0.5);
   return { col: snap(t.col + t.size / 2 - n / 2), row: snap(t.row + t.size / 2 - n / 2), size: n };
+}
+
+/** Ce qu'il faut dessiner (et tester) pour une zone d'effet, en pixels de la carte. */
+export type ZoneGeometry =
+  | { kind: 'circle'; x: number; y: number; r: number } // Sphère
+  | { kind: 'rect'; x: number; y: number; w: number; h: number } // Cube
+  | { kind: 'around'; x: number; y: number; w: number; h: number; r: number } // Émanation : le pion + r tout autour
+  | { kind: 'poly'; points: number[] }; // Cône
+
+type Box = Pick<Token, 'col' | 'row' | 'size'>;
+
+/**
+ * Zone d'un sort, calculée depuis le lanceur et la créature visée.
+ * - 'sphere' / 'cube' : centrées sur la créature visée (voir cubeArea).
+ * - 'emanation' : autour du lanceur, sur `sizeCells` (MdJ 2024 p. 365 : la zone s'étend depuis la créature).
+ * - 'cone' : depuis le lanceur, vers la créature visée ; longueur `sizeCells`, largeur en un point = distance
+ *   à l'origine (MdJ 2024 p. 364).
+ * - 'cube_lanceur' : Cube d'arête `sizeCells` collé au pion du lanceur, du côté de la créature visée
+ *   (MdJ 2024 p. 364 : l'origine est sur une face du Cube).
+ * Interprétation (pas dans le livre) : l'origine d'un Cône est le bord du pion du lanceur, face à la cible ;
+ * le Cube depuis le lanceur est calé sur la grille, dans l'une des 8 directions la plus proche de la cible.
+ */
+export function zoneGeometry(grid: Grid, shape: AreaShape, sizeCells: number, caster: Box, target: Box): ZoneGeometry {
+  const g = grid.size;
+  const px = (b: Box) => ({ x: grid.offsetX + b.col * g, y: grid.offsetY + b.row * g, w: b.size * g });
+  const c = px(caster);
+  const t = px(target);
+  const cc = { x: c.x + c.w / 2, y: c.y + c.w / 2 };
+  const tc = { x: t.x + t.w / 2, y: t.y + t.w / 2 };
+  if (shape === 'sphere') return { kind: 'circle', x: tc.x, y: tc.y, r: sizeCells * g };
+  if (shape === 'cube') {
+    const q = cubeArea(target, sizeCells);
+    return { kind: 'rect', x: grid.offsetX + q.col * g, y: grid.offsetY + q.row * g, w: q.size * g, h: q.size * g };
+  }
+  if (shape === 'emanation') return { kind: 'around', x: c.x, y: c.y, w: c.w, h: c.w, r: sizeCells * g };
+  let dx = tc.x - cc.x, dy = tc.y - cc.y;
+  const len = Math.hypot(dx, dy) || 1;
+  dx /= len; dy /= len;
+  if (shape === 'cone') {
+    // Origine : bord du carré du pion, dans la direction visée.
+    const k = c.w / 2 / Math.max(Math.abs(dx), Math.abs(dy));
+    const o = { x: cc.x + dx * k, y: cc.y + dy * k };
+    const L = sizeCells * g;
+    const e = { x: o.x + dx * L, y: o.y + dy * L };
+    return { kind: 'poly', points: [o.x, o.y, e.x - (dy * L) / 2, e.y + (dx * L) / 2, e.x + (dy * L) / 2, e.y - (dx * L) / 2] };
+  }
+  // cube_lanceur : 8 directions (tan 22,5° ≈ 0,414)
+  const sx = Math.abs(dx) < 0.414 ? 0 : Math.sign(dx);
+  const sy = Math.abs(dy) < 0.414 ? 0 : Math.sign(dy);
+  const n = Math.max(1, Math.round(sizeCells));
+  const mid = (v: number) => Math.floor(v + caster.size / 2 - n / 2 + 0.5);
+  const col = sx > 0 ? caster.col + caster.size : sx < 0 ? caster.col - n : mid(caster.col);
+  const row = sy > 0 ? caster.row + caster.size : sy < 0 ? caster.row - n : mid(caster.row);
+  return { kind: 'rect', x: grid.offsetX + col * g, y: grid.offsetY + row * g, w: n * g, h: n * g };
+}
+
+/**
+ * Le pion est-il dans la zone ? Interprétation (pas dans le livre) : oui si une partie de sa case y est
+ * (pour un Cône : son centre ou l'un de ses coins, un peu rentrés).
+ */
+export function tokenInZone(grid: Grid, z: ZoneGeometry, t: Box): boolean {
+  const g = grid.size;
+  const x0 = grid.offsetX + t.col * g, y0 = grid.offsetY + t.row * g;
+  const x1 = x0 + t.size * g, y1 = y0 + t.size * g;
+  const eps = 0.01;
+  if (z.kind === 'rect') return x0 < z.x + z.w - eps && x1 > z.x + eps && y0 < z.y + z.h - eps && y1 > z.y + eps;
+  if (z.kind === 'circle') {
+    const nx = Math.max(x0, Math.min(z.x, x1)), ny = Math.max(y0, Math.min(z.y, y1));
+    return Math.hypot(nx - z.x, ny - z.y) <= z.r + eps;
+  }
+  if (z.kind === 'around') {
+    // Écart entre la case du pion et celle du lanceur (0 si elles se touchent, même par un coin) : la case doit
+    // entrer dans la zone, pas seulement en toucher le bord.
+    const gx = Math.max(0, z.x - x1, x0 - (z.x + z.w)), gy = Math.max(0, z.y - y1, y0 - (z.y + z.h));
+    return Math.hypot(gx, gy) < z.r - eps;
+  }
+  const m = 0.1 * g;
+  const pts = [[(x0 + x1) / 2, (y0 + y1) / 2], [x0 + m, y0 + m], [x1 - m, y0 + m], [x0 + m, y1 - m], [x1 - m, y1 - m]];
+  return pts.some(([x, y]) => pointInPolygon(x, y, z.points));
 }

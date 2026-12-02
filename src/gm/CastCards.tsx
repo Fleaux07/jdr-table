@@ -1,6 +1,6 @@
 import { ABILITY_LIST, signed } from '../character/common';
 import { saveResultText } from '../phone/CastFlow';
-import type { Ability, ClientMessage, GmCast } from '../shared/types';
+import type { Ability, AreaShape, ClientMessage, GmCast } from '../shared/types';
 
 const abilityName = (a: Ability) => ABILITY_LIST.find((x) => x.key === a)?.name ?? a;
 const abilityShortName = (a: Ability) => ABILITY_LIST.find((x) => x.key === a)?.short ?? a;
@@ -101,7 +101,7 @@ export function CastCards({ casts, send, autoAc }: { casts: GmCast[]; send: (m: 
               <>
                 <p className="cast-line small">
                   🛡️ JS <b>{abilityName(sv.ability)}</b> · DD {sv.dc}
-                  {sv.areaRadiusM ? ` · zone ${sv.areaShape === 'cube' ? 'carrée' : 'ronde'} ${sv.areaRadiusM.toLocaleString('fr-FR')} m` : ''} · réussite :{' '}
+                  {sv.areaRadiusM ? ` · ${ZONE_WORD[sv.areaShape]} ${sv.areaRadiusM.toLocaleString('fr-FR')} m` : ''} · réussite :{' '}
                   {sv.onSuccess === 'moitie' ? 'moitié des dégâts' : 'aucun dégât'}
                 </p>
                 <SaveTable castId={c.id} save={sv} step={c.step} send={send} />
@@ -206,3 +206,7 @@ export function CastCards({ casts, send, autoAc }: { casts: GmCast[]; send: (m: 
     </div>
   );
 }
+
+const ZONE_WORD: Record<AreaShape, string> = {
+  sphere: 'sphère', cube: 'cube', emanation: 'émanation', cone: 'cône', cube_lanceur: 'cube depuis le lanceur',
+};

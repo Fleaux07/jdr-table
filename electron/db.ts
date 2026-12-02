@@ -4,6 +4,8 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
   SPELL_FX,
+  AREA_SHAPES,
+  type AreaShape,
   abilityMod,
   proficiencyForLevel,
   SKILLS,
@@ -508,12 +510,22 @@ const MIGRATIONS: string[] = [
   -- 'cube' : area_radius_m contient alors la longueur de l'arête, et non un rayon.
   ALTER TABLE spells ADD COLUMN area_shape TEXT NOT NULL DEFAULT 'sphere' CHECK (area_shape IN ('sphere', 'cube'));
   `,
+
+  /* 17 — zones qui partent du lanceur : Émanation, Cône, Cube depuis le lanceur (MdJ 2024 p. 364, 365) */ `
+  -- SQLite ne sait pas modifier un CHECK : on refait la colonne.
+  ALTER TABLE spells ADD COLUMN area_shape2 TEXT NOT NULL DEFAULT 'sphere'
+    CHECK (area_shape2 IN ('sphere', 'cube', 'emanation', 'cone', 'cube_lanceur'));
+  UPDATE spells SET area_shape2 = area_shape;
+  ALTER TABLE spells DROP COLUMN area_shape;
+  ALTER TABLE spells RENAME COLUMN area_shape2 TO area_shape;
+  `,
 ];
 
 type Row = Record<string, unknown>;
 
 const newId = () => crypto.randomUUID();
 const json = (v: unknown) => JSON.stringify(v ?? null);
+const shapeOk = (v: unknown): AreaShape => ((AREA_SHAPES as readonly unknown[]).includes(v) ? (v as AreaShape) : 'sphere');
 function parse<T>(v: unknown, fallback: T): T {
   try {
     return v == null ? fallback : (JSON.parse(String(v)) as T);
@@ -1036,7 +1048,7 @@ export function openDatabase(dataDir: string) {
       saveAbility: (String(r.save_ability ?? '') as Spell['saveAbility']) || '',
       saveSuccess: r.save_success === 'aucun' ? 'aucun' : 'moitie',
       areaRadiusM: r.area_radius_m == null ? null : Number(r.area_radius_m),
-      areaShape: r.area_shape === 'cube' ? 'cube' : 'sphere',
+      areaShape: shapeOk(r.area_shape),
       damage: String(r.damage ?? ''),
       rangeM: r.range_m == null ? null : Number(r.range_m),
       rays: r.rays ? parse<Record<string, number> | null>(r.rays, null) : null,
@@ -1120,7 +1132,7 @@ export function openDatabase(dataDir: string) {
         str(sp.components, 500), str(sp.duration, 200), sp.concentration ? 1 : 0, sp.ritual ? 1 : 0,
         str(sp.description), str(sp.higherLevels), str(sp.classes, 300), str(sp.source, 200),
         resolutions.includes(sp.resolution) ? sp.resolution : '', abilities.includes(sp.saveAbility) ? sp.saveAbility : '',
-        sp.saveSuccess === 'aucun' ? 'aucun' : 'moitie', areaOk(sp.areaRadiusM), sp.areaShape === 'cube' ? 'cube' : 'sphere', str(sp.damage, 60), rangeM, rays && Object.keys(rays).length ? json(rays) : '',
+        sp.saveSuccess === 'aucun' ? 'aucun' : 'moitie', areaOk(sp.areaRadiusM), shapeOk(sp.areaShape), str(sp.damage, 60), rangeM, rays && Object.keys(rays).length ? json(rays) : '',
         sp.rollEffect === 'soins' ? 'soins' : 'degats', sp.addAbilityMod ? 1 : 0,
         (SPELL_FX as readonly string[]).includes(sp.fx) ? sp.fx : '', /^#[0-9a-f]{6}$/i.test(str(sp.fxColor)) ? sp.fxColor : '',
         soundOk(sp.soundId), soundOk(sp.soundImpactId), sid,
@@ -1169,7 +1181,7 @@ export function openDatabase(dataDir: string) {
          add_ability_mod = ?, updated_at = datetime('now')
        WHERE id = ?`,
     ).run(
-      m.resolution, m.saveAbility, m.saveSuccess === 'aucun' ? 'aucun' : 'moitie', areaOk(m.areaRadiusM), m.areaShape === 'cube' ? 'cube' : 'sphere', m.damage, m.rangeM, m.rays ? json(m.rays) : '',
+      m.resolution, m.saveAbility, m.saveSuccess === 'aucun' ? 'aucun' : 'moitie', areaOk(m.areaRadiusM), shapeOk(m.areaShape), m.damage, m.rangeM, m.rays ? json(m.rays) : '',
       m.rollEffect === 'soins' ? 'soins' : 'degats', m.addAbilityMod ? 1 : 0, id,
     );
   }

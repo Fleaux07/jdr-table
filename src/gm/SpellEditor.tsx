@@ -5,6 +5,11 @@ import { scalingSummary } from '../shared/spellScaling';
 import { soundsApi, spellsApi } from '../net/useSync';
 import { FX_LABELS, SPELL_FX, type Sound, type Spell, type SpellInput } from '../shared/types';
 
+/** Ce que mesure la taille de la zone, selon sa forme (MdJ 2024 p. 364, 365, 375). */
+const AREA_SIZE_WORD: Record<NonNullable<SpellInput['areaShape']>, string> = {
+  sphere: 'rayon', cube: 'arête', emanation: 'rayon', cone: 'longueur', cube_lanceur: 'arête',
+};
+
 const RESOLUTIONS: { value: SpellInput['resolution']; label: string }[] = [
   { value: '', label: 'Aucun (pas de bouton Lancer)' },
   { value: 'attaque_distance', label: 'Attaque de sort à distance' },
@@ -294,11 +299,14 @@ export function SpellEditor({
                     </F>
                     <F label="Forme de la zone" guessed={g('areaShape')}>
                       <select value={form.areaShape ?? 'sphere'} onChange={(e) => set('areaShape', e.target.value as SpellInput['areaShape'])}>
-                        <option value="sphere">Sphère (rayon)</option>
-                        <option value="cube">Cube ou carré (arête)</option>
+                        <option value="sphere">Sphère sur la cible (rayon)</option>
+                        <option value="cube">Cube ou carré sur la cible (arête)</option>
+                        <option value="emanation">Émanation autour du lanceur (rayon)</option>
+                        <option value="cone">Cône depuis le lanceur (longueur)</option>
+                        <option value="cube_lanceur">Cube depuis le lanceur (arête)</option>
                       </select>
                     </F>
-                    <F label={form.areaShape === 'cube' ? 'Zone : arête en m (vide = une cible)' : 'Zone : rayon en m (vide = une cible)'} guessed={g('areaRadiusM')}>
+                    <F label={`Zone : ${AREA_SIZE_WORD[form.areaShape ?? 'sphere']} en m (vide = une cible)`} guessed={g('areaRadiusM')}>
                       <input
                         type="number"
                         min={0}
