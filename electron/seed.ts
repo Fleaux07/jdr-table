@@ -226,52 +226,57 @@ export const SPELLS: { key: string; spell: SpellData; mechanics?: SpellMechanics
   {
     key: 'spell:soins',
     spell: {
-      name: 'Soins',
-      nameEn: 'cure wounds',
+      name: "Soins",
+      nameEn: "Cure Wounds",
       level: 1,
-      school: 'évocation',
-      castingTime: '1 action',
-      range: 'contact',
-      components: 'V, S',
-      duration: 'instantanée',
+      school: "abjuration",
+      castingTime: 'action',
+      range: "contact",
+      components: "V, S",
+      duration: "instantanée",
       concentration: false,
       ritual: false,
-      description:
-        "Une créature que vous touchez récupère un nombre de points de vie égal à 1d8 + le modificateur de votre caractéristique d'incantation. Ce sort n'a pas d'effet sur les morts-vivants et les artificiels.",
-      higherLevels:
-        "Lorsque vous lancez ce sort en utilisant un emplacement de sort de niveau 2 ou supérieur, la quantité de points de vie récupérés est augmentée de 1d8 pour chaque niveau d'emplacement au-delà du niveau 1.",
-      classes: '',
-      source: '',
+      // MdJ 2024 p. 330
+      description: [
+        "La créature que vous touchez physiquement récupère un nombre de points de vie égal à 2d8 + votre modificateur de caractéristique d'incantation.",
+      ].join('\n'),
+      higherLevels: "Emplacement de niveau supérieur. Les soins augmentent de 2d8 par niveau d'emplacement au-delà du 1er.",
+      classes: "Barde, Clerc, Druide, Paladin, Rôdeur",
+      source: 'Manuel des joueurs 2024',
     },
+    mechanics: { resolution: 'automatique', saveAbility: '', damage: '2d8', rangeM: 1.5, rays: null, rollEffect: 'soins', addAbilityMod: true },
   },
+
   {
     key: 'spell:prestidigitation',
     spell: {
-      name: 'Prestidigitation',
-      nameEn: '',
+      name: "Prestidigitation",
+      nameEn: "Prestidigitation",
       level: 0,
-      school: 'transmutation',
-      castingTime: 'Action',
-      range: '3 m',
-      components: 'V, S',
-      duration: "Jusqu'à 1 heure",
+      school: "transmutation",
+      castingTime: 'action',
+      range: "3 m",
+      components: "V, S",
+      duration: "jusqu'à 1 heure",
       concentration: false,
       ritual: false,
+      // MdJ 2024 p. 320
       description: [
-        "Vous créez un effet magique dans la portée du sort. Choisissez l'effet dans les options ci-dessous. Si vous lancez ce sort plusieurs fois, vous pouvez garder actif jusqu'à trois de ses effets non instantanés simultanément.",
-        "Effet sensoriel. Vous créez instantanément un effet sensoriel inoffensif, comme une pluie d'étincelles, un souffle de vent, des notes de musique tenues ou une odeur étrange.",
-        'Jeu avec le feu. Vous allumez ou soufflez instantanément une bougie, une torche ou un petit feu de camp.',
-        'Nettoyage ou maculage. Vous nettoyez ou souillez instantanément un objet ne mesurant pas plus que 0,03 m3 (30 litres).',
-        'Sensation mineure. Vous refroidissez, réchauffez ou parfumez au maximum 0,03 m3 (30 litres) de matière inerte pour 1 heure.',
-        'Marque magique. Vous faites apparaitre une couleur, une petite marque ou un symbole sur un objet ou une surface, pendant 1 heure.',
-        "Création mineure. Vous créez une babiole non magique, ou une image illusoire, qui peut tenir dans votre main. Il dure jusqu'à la fin de votre prochain tour. Une babiole ne peut pas infliger de dommage et n'a aucune valeur.",
+        "Vous produisez un effet magique à portée. Choisissez l'effet parmi les options ci-après. Si vous lancez ce sort plusieurs fois, vous pouvez faire coexister jusqu'à trois de ces effets non instantanés.",
+        "Effet sensoriel. Vous produisez un effet sensoriel instantané et inoffensif, comme une pluie d'étincelles, une petite rafale, quelques notes de musique ou une odeur étrange.",
+        "Jeu avec le feu. Vous allumez ou éteignez une bougie, une torche ou un petit feu de camp, en un instant.",
+        "Nettoyage ou maculage. Vous nettoyez ou souillez en un instant un objet dont le volume ne dépasse pas 30 litres (ou 0,03 m3).",
+        "Sensation mineure. Vous refroidissez, réchauffez ou parfumez de la matière inerte pendant 1 heure, à condition que son volume ne dépasse pas 30 litres (ou 0,03 m3).",
+        "Marque magique. Vous faites apparaître pendant 1 heure, sur un objet ou une surface, une couleur, une petite marque ou un symbole.",
+        "Création mineure. Vous créez une babiole non magique ou une image illusoire qui tient dans votre main. Elle persiste jusqu'à la fin de votre tour suivant. Une telle babiole ne peut pas infliger de dégâts et n'a aucune valeur monétaire.",
       ].join('\n'),
-      higherLevels: '',
-      classes: 'Barde, Ensorceleur, Occultiste, Magicien',
-      source: '',
+      higherLevels: "",
+      classes: "Barde, Ensorceleur, Magicien, Occultiste",
+      source: 'Manuel des joueurs 2024',
     },
     mechanics: { resolution: '', saveAbility: '', damage: '', rangeM: 3, rays: null },
   },
+
   {
     key: 'spell:injonction',
     spell: {
@@ -305,28 +310,30 @@ export const SPELLS: { key: string; spell: SpellData; mechanics?: SpellMechanics
   {
     key: 'spell:trait-ensorcele',
     spell: {
-      name: 'Trait ensorcelé',
-      nameEn: '',
+      name: "Trait ensorcelé",
+      nameEn: "Witch Bolt",
       level: 1,
-      school: 'évocation',
-      castingTime: 'Action',
-      range: '18 m',
-      components: 'V, S, M (une petite branche frappée par la foudre)',
+      school: "évocation",
+      castingTime: 'action',
+      range: "18 m",
+      components: "V, S, M (une petite branche frappée par la foudre)",
       duration: "jusqu'à 1 minute",
       concentration: true,
       ritual: false,
+      // MdJ 2024 p. 340
       description: [
-        "Un rayon d'énergie crépitante se dirige vers une créature à portée, formant un arc de foudre entre vous et la cible. Effectuez une attaque de sort à distance contre elle. Si l'attaque touche, la cible subit 2d12 dégâts de foudre.",
-        "À chacun de vos tours suivants, vous pouvez prendre une action Bonus pour infliger automatiquement 1d12 dégâts de foudre à la cible, même si la première attaque a échoué. Le sort prend fin si la cible se trouve hors de portée du sort ou si elle bénéficie d'un Abri total contre vous.",
+        "Un rayon d'énergie crépitante file vers une créature à portée en formant un arc de foudre entre elle et vous. Effectuez contre elle une attaque de sort à distance. Si l'attaque touche, la cible subit 2d12 dégâts de foudre.",
+        "À chacun de vos tours suivants, vous pouvez par une action Bonus lui infliger automatiquement 1d12 dégâts de foudre, même si la première attaque est ratée.",
+        "Le sort se termine si la cible se retrouve hors de portée ou encore si elle bénéficie d'un Abri total vis-à-vis de vous.",
       ].join('\n'),
-      higherLevels:
-        "Emplacement de niveau supérieur. Les dégâts initiaux augmentent de 1d12 pour chaque niveau d'emplacement de sort supérieur à 1.",
-      classes: 'Ensorceleur, Occultiste, Magicien',
-      source: '',
+      higherLevels: "Emplacement de niveau supérieur. Les dégâts initiaux augmentent de 1d12 par niveau d'emplacement au-delà du 1er.",
+      classes: "Ensorceleur, Magicien, Occultiste",
+      source: 'Manuel des joueurs 2024',
     },
-    // Attaque de sort à distance, 2d12 foudre, 18 m : lançable depuis le téléphone
+    // Attaque de sort à distance, 2d12 foudre, 18 m
     mechanics: { resolution: 'attaque_distance', saveAbility: '', damage: '2d12 foudre', rangeM: 18, rays: null },
   },
+
 ];
 
 /**
