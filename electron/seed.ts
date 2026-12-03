@@ -276,29 +276,30 @@ export const SPELLS: { key: string; spell: SpellData; mechanics?: SpellMechanics
     key: 'spell:injonction',
     spell: {
       name: 'Injonction',
-      nameEn: '',
+      nameEn: 'Command',
       level: 1,
       school: 'enchantement',
-      castingTime: 'Action',
+      castingTime: 'action',
       range: '18 m',
       components: 'V',
-      duration: 'Instantanée',
+      duration: 'instantanée',
       concentration: false,
       ritual: false,
+      // MdJ 2024 p. 296
       description: [
-        "Vous donnez un ordre d'un seul mot à une créature que vous pouvez voir à portée. La cible doit réussir un jet de sauvegarde de Sagesse ou suivre l'ordre à son prochain tour. Choisissez l'ordre parmi ces options :",
-        "Approche. La cible se dirige vers vous par le chemin le plus court et le plus direct, mettant fin à son tour si elle se trouve à 1,50 mètre ou moins de vous.",
-        "Lâche. La cible laisse tomber ce qu'elle tient et termine son tour.",
-        "Fuis. La cible passe son tour à s'éloigner de vous par le moyen le plus rapide.",
+        "Vous adressez un simple mot de commande à une créature que vous voyez à portée. La cible doit réussir un jet de sauvegarde de Sagesse sous peine de devoir s'y soumettre à son tour suivant. Choisissez votre ordre parmi les options suivantes :",
+        "Approche. La cible se déplace dans votre direction par le chemin le plus court et direct, et termine son tour si elle se retrouve dans un rayon de 1,50 m de vous.",
+        "Halte. À son tour, la cible ne se déplace pas, et n'entreprend ni action ni action Bonus.",
+        "Lâche. La cible lâche ce qu'elle tient et termine son tour.",
+        "Fuis. La cible consacre son tour à s'éloigner de vous par le moyen le plus rapide.",
         "Rampe. La cible subit l'état À terre et termine son tour.",
-        "Halte. À son tour, la cible ne bouge pas et n'effectue aucune action ni action Bonus.",
       ].join('\n'),
       higherLevels:
-        "Emplacement de niveau supérieur. Vous pouvez affecter une créature supplémentaire pour chaque niveau d'emplacement de sort supérieur à 1.",
+        "Emplacement de niveau supérieur. Vous pouvez affecter une créature supplémentaire par niveau d'emplacement au-delà du 1er.",
       classes: 'Barde, Clerc, Paladin',
-      source: '',
+      source: 'Manuel des joueurs 2024',
     },
-    // Jet de sauvegarde de Sagesse, 18 m (pas encore lançable depuis le téléphone : seuls les sorts d'attaque le sont)
+    // MdJ 2024 p. 296 : jet de sauvegarde de Sagesse, 18 m
     mechanics: { resolution: 'sauvegarde', saveAbility: 'wis', damage: '', rangeM: 18, rays: null },
   },
   {
