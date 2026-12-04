@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { exportCampaign } from './campaignFile.js';
 import {
   SPELL_FX,
   AREA_SHAPES,
@@ -20,7 +21,14 @@ import {
   type Combat,
   type CharacterAttack,
   type CharacterClass,
-  type CharacterData,
+  type CharacterChoice,
+  type ClassInfo,
+  type CharacterFeat,
+  type FeatCategory,
+  type FeatInfo,
+  type CreatureSize,
+  type RaceInfo,
+  type TraitEffect,
   type CharacterFeature,
   type CharacterItem,
   type CharacterSpell,
@@ -44,8 +52,9 @@ import {
   type TokenTemplate,
   type Token,
 } from '../src/shared/types.js';
+import { guessScaling } from '../src/shared/spellScaling.js';
 import { imageSize } from './imageSize.js';
-import { PLAYER_CHARACTERS, SPELLS, SRD_CREATURES, SRD_NPCS } from './seed.js';
+import { CLASSES, FEATS, RACES, SPELLS } from './seed.js';
 
 /**
  * Migrations du schéma, dans l'ordre. On n'en modifie JAMAIS une déjà publiée :
@@ -518,6 +527,117 @@ const MIGRATIONS: string[] = [
   UPDATE spells SET area_shape2 = area_shape;
   ALTER TABLE spells DROP COLUMN area_shape;
   ALTER TABLE spells RENAME COLUMN area_shape2 TO area_shape;
+  `,
+
+  /* 18 — montée en puissance des sorts en base (MdJ 2024 p. 236) au lieu de la lire dans le texte au lancement */ `
+  ALTER TABLE spells ADD COLUMN cantrip_dice TEXT NOT NULL DEFAULT '';               -- JSON { "5": "2d10" } (sort mineur)
+  ALTER TABLE spells ADD COLUMN upcast_dice TEXT NOT NULL DEFAULT '';                -- « 1d6 » par niveau d'emplacement
+  ALTER TABLE spells ADD COLUMN upcast_targets INTEGER NOT NULL DEFAULT 0;           -- cibles / rayons en plus par niveau
+  `,
+
+  /* 19 — sous-classes en catalogue (rattachées à leur classe) ; la fiche choisit au lieu d'écrire */ `
+  ALTER TABLE classes ADD COLUMN subclass_level INTEGER;   -- niveau de classe où l'on choisit la sous-classe (ex. 3)
+  CREATE TABLE subclasses (
+    id           TEXT PRIMARY KEY,
+    class_id     TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+    name         TEXT NOT NULL,                     -- « Protecteur Fiélon »
+    description  TEXT NOT NULL DEFAULT '',
+    source       TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX subclasses_name ON subclasses(class_id, name COLLATE NOCASE);
+  ALTER TABLE character_classes ADD COLUMN subclass_id TEXT REFERENCES subclasses(id) ON DELETE SET NULL;
+  -- Les sous-classes déjà écrites sur les fiches deviennent des entrées du catalogue (rien n'est perdu).
+  INSERT INTO subclasses (id, class_id, name)
+    SELECT lower(hex(randomblob(16))), class_id, trim(subclass) FROM character_classes
+    WHERE trim(subclass) != '' GROUP BY class_id, trim(subclass) COLLATE NOCASE;
+  UPDATE character_classes SET subclass_id = (
+    SELECT s.id FROM subclasses s WHERE s.class_id = character_classes.class_id AND s.name = trim(character_classes.subclass) COLLATE NOCASE
+  );
+  ALTER TABLE character_classes DROP COLUMN subclass;
+  `,
+
+  /* 20 — espèces en catalogue (MdJ 2024 p. 177 : type de créature, taille, Vitesse, traits spéciaux) : variantes
+          (héritage, lignée, ancêtre), traits par niveau avec effets calculables, choix du personnage (builder) */ `
+  -- La table garde son nom « races » ; l'interface dit « Espèce », comme le livre de 2024.
+  ALTER TABLE races ADD COLUMN creature_type TEXT NOT NULL DEFAULT 'Humanoïde';
+  ALTER TABLE races ADD COLUMN size_options TEXT NOT NULL DEFAULT '[]';  -- JSON ["medium","small"] ; [] = la colonne size seule
+  ALTER TABLE races ADD COLUMN variant_label TEXT NOT NULL DEFAULT '';   -- « Héritage fiélon », « Ancêtre draconique » ; '' = pas de variante
+
+  -- Variante d'une espèce, choisie à la création : héritage du tieffelin, lignée de l'elfe, dragon du drakéide…
+  CREATE TABLE race_variants (
+    id           TEXT PRIMARY KEY,
+    race_id      TEXT NOT NULL REFERENCES races(id) ON DELETE CASCADE,
+    name         TEXT NOT NULL,                     -- « Infernal »
+    description  TEXT NOT NULL DEFAULT '',
+    source       TEXT NOT NULL DEFAULT '',
+    sort_order   INTEGER NOT NULL DEFAULT 0,
+    created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX race_variants_name ON race_variants(race_id, name COLLATE NOCASE);
+
+  -- Trait spécial d'une espèce (ou d'une seule de ses variantes), obtenu à partir d'un niveau de personnage.
+  CREATE TABLE race_traits (
+    id           TEXT PRIMARY KEY,
+    race_id      TEXT NOT NULL REFERENCES races(id) ON DELETE CASCADE,
+    variant_id   TEXT REFERENCES race_variants(id) ON DELETE CASCADE,  -- NULL = toutes les variantes
+    name         TEXT NOT NULL,                     -- « Vision dans le noir »
+    description  TEXT NOT NULL DEFAULT '',          -- texte du livre
+    min_level    INTEGER NOT NULL DEFAULT 1 CHECK (min_level BETWEEN 1 AND 20),  -- niveau de PERSONNAGE
+    effects      TEXT NOT NULL DEFAULT '[]',        -- JSON TraitEffect[] : ce que l'appli calcule (vide = texte seul)
+    source       TEXT NOT NULL DEFAULT '',
+    sort_order   INTEGER NOT NULL DEFAULT 0,
+    created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX race_traits_race ON race_traits(race_id);
+
+  -- Le personnage : variante et taille choisies (la taille parmi size_options de l'espèce).
+  ALTER TABLE characters ADD COLUMN race_variant_id TEXT REFERENCES race_variants(id) ON DELETE SET NULL;
+  ALTER TABLE characters ADD COLUMN size TEXT
+    CHECK (size IS NULL OR size IN ('tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'));
+
+  -- Choix faits pour un trait (character builder) : caractéristique d'incantation des sorts d'espèce, compétence
+  -- au choix… Un trait déclare ses choix dans effects ({ "type": "choix", "key": … }) ; la réponse est ici.
+  -- source_kind/source_id : d'où vient le choix ('race_trait' + id du trait ; plus tard classe, historique, don).
+  CREATE TABLE character_choices (
+    character_id  TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    source_kind   TEXT NOT NULL CHECK (source_kind IN ('race_trait', 'classe', 'sous_classe', 'historique', 'don')),
+    source_id     TEXT NOT NULL,
+    choice_key    TEXT NOT NULL,                    -- « spell_ability »
+    value         TEXT NOT NULL,                    -- JSON : "cha", ["arcana","history"]…
+    PRIMARY KEY (character_id, source_kind, source_id, choice_key)
+  );
+  `,
+
+  /* 21 — catalogue des dons (MdJ 2024 chapitre 5) et dons des personnages */ `
+  CREATE TABLE feats (
+    id            TEXT PRIMARY KEY,                 -- stable : « feat:doue »
+    name          TEXT NOT NULL,
+    category      TEXT NOT NULL CHECK (category IN ('origines', 'general', 'style_combat', 'faveur_epique')),
+    prerequisite  TEXT NOT NULL DEFAULT '',         -- texte du livre ; '' = aucun
+    repeatable    INTEGER NOT NULL DEFAULT 0,       -- 0/1 « Répétable »
+    description   TEXT NOT NULL DEFAULT '',
+    effects       TEXT NOT NULL DEFAULT '[]',       -- JSON TraitEffect[] (mêmes effets que les traits d'espèce)
+    source        TEXT NOT NULL DEFAULT '',
+    created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX feats_name ON feats(name COLLATE NOCASE);
+
+  -- Un don du personnage : une ligne par don pris (un don répétable peut avoir plusieurs lignes).
+  -- Ses choix (compétences de Doué…) sont dans character_choices, source_kind 'don', source_id = id de cette ligne.
+  CREATE TABLE character_feats (
+    id            TEXT PRIMARY KEY,
+    character_id  TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    feat_id       TEXT NOT NULL REFERENCES feats(id) ON DELETE CASCADE,
+    origin_kind   TEXT NOT NULL CHECK (origin_kind IN ('race_trait', 'historique', 'classe', 'manuel')),
+    origin_id     TEXT NOT NULL DEFAULT '',
+    sort_order    INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX character_feats_character ON character_feats(character_id);
   `,
 ];
 
@@ -1052,6 +1172,9 @@ export function openDatabase(dataDir: string) {
       damage: String(r.damage ?? ''),
       rangeM: r.range_m == null ? null : Number(r.range_m),
       rays: r.rays ? parse<Record<string, number> | null>(r.rays, null) : null,
+      cantripDice: r.cantrip_dice ? parse<Record<string, string> | null>(r.cantrip_dice, null) : null,
+      upcastDice: String(r.upcast_dice ?? ''),
+      upcastTargets: Number(r.upcast_targets ?? 0),
       soundImpactId: (r.sound_impact_id as string | null) ?? null,
       soundImpactUrl: r.impact_file ? `/uploads/sounds/${String(r.impact_file)}` : null,
       soundImpactName: r.impact_name ? String(r.impact_name) : undefined,
@@ -1098,6 +1221,22 @@ export function openDatabase(dataDir: string) {
    */
   /** Rayon de zone : un nombre de mètres > 0, sinon pas de zone. */
   const areaOk = (v: unknown) => (v == null || (v as unknown) === '' || !(Number(v) > 0) ? null : Math.min(300, Number(v)));
+  /** Dés « 2d10 » (sinon '') — montée en puissance (MdJ 2024 p. 236). */
+  const diceOk = (v: unknown) => {
+    const m = typeof v === 'string' ? /^\s*(\d{1,2})\s*d\s*(\d{1,3})\s*$/i.exec(v) : null;
+    return m ? `${Number(m[1])}d${Number(m[2])}` : '';
+  };
+  /** Sort mineur : { niveau de personnage : dés } en JSON, '' si vide. */
+  const cantripOk = (v: unknown) => {
+    if (!v || typeof v !== 'object') return '';
+    const out = Object.fromEntries(
+      Object.entries(v as Record<string, unknown>)
+        .map(([k, d]) => [String(Math.round(Number(k))), diceOk(d)] as const)
+        .filter(([k, d]) => Number(k) >= 1 && Number(k) <= 20 && d),
+    );
+    return Object.keys(out).length ? json(out) : '';
+  };
+  const targetsOk = (v: unknown) => Math.min(10, Math.max(0, Math.round(Number(v) || 0)));
 
   function upsertSpell(id: string | null, sp: SpellInput): Spell {
     const str = (v: unknown, max = 20000) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -1125,6 +1264,7 @@ export function openDatabase(dataDir: string) {
         `UPDATE spells SET name = ?, name_en = ?, level = ?, school = ?, casting_time = ?, range = ?, components = ?,
            duration = ?, concentration = ?, ritual = ?, description = ?, higher_levels = ?, classes = ?, source = ?,
            resolution = ?, save_ability = ?, save_success = ?, area_radius_m = ?, area_shape = ?, damage = ?, range_m = ?, rays = ?, roll_effect = ?, add_ability_mod = ?,
+           cantrip_dice = ?, upcast_dice = ?, upcast_targets = ?,
            fx = ?, fx_color = ?, sound_id = ?, sound_impact_id = ?, updated_at = datetime('now')
          WHERE id = ?`,
       ).run(
@@ -1134,6 +1274,7 @@ export function openDatabase(dataDir: string) {
         resolutions.includes(sp.resolution) ? sp.resolution : '', abilities.includes(sp.saveAbility) ? sp.saveAbility : '',
         sp.saveSuccess === 'aucun' ? 'aucun' : 'moitie', areaOk(sp.areaRadiusM), shapeOk(sp.areaShape), str(sp.damage, 60), rangeM, rays && Object.keys(rays).length ? json(rays) : '',
         sp.rollEffect === 'soins' ? 'soins' : 'degats', sp.addAbilityMod ? 1 : 0,
+        level === 0 ? cantripOk(sp.cantripDice) : '', level > 0 ? diceOk(sp.upcastDice) : '', level > 0 ? targetsOk(sp.upcastTargets) : 0,
         (SPELL_FX as readonly string[]).includes(sp.fx) ? sp.fx : '', /^#[0-9a-f]{6}$/i.test(str(sp.fxColor)) ? sp.fxColor : '',
         soundOk(sp.soundId), soundOk(sp.soundImpactId), sid,
       );
@@ -1178,11 +1319,12 @@ export function openDatabase(dataDir: string) {
   function setSpellMechanics(id: string, m: SpellMechanics) {
     db.prepare(
       `UPDATE spells SET resolution = ?, save_ability = ?, save_success = ?, area_radius_m = ?, area_shape = ?, damage = ?, range_m = ?, rays = ?, roll_effect = ?,
-         add_ability_mod = ?, updated_at = datetime('now')
+         add_ability_mod = ?, cantrip_dice = ?, upcast_dice = ?, upcast_targets = ?, updated_at = datetime('now')
        WHERE id = ?`,
     ).run(
       m.resolution, m.saveAbility, m.saveSuccess === 'aucun' ? 'aucun' : 'moitie', areaOk(m.areaRadiusM), shapeOk(m.areaShape), m.damage, m.rangeM, m.rays ? json(m.rays) : '',
-      m.rollEffect === 'soins' ? 'soins' : 'degats', m.addAbilityMod ? 1 : 0, id,
+      m.rollEffect === 'soins' ? 'soins' : 'degats', m.addAbilityMod ? 1 : 0,
+      cantripOk(m.cantripDice), diceOk(m.upcastDice), targetsOk(m.upcastTargets), id,
     );
   }
 
@@ -1266,6 +1408,34 @@ export function openDatabase(dataDir: string) {
       });
     }
   }
+  /**
+   * Une seule fois (migration v18) : remplit la montée en puissance de chaque sort d'après son texte, puis corrige
+   * les sorts dont la phrase n'est pas reconnue ou se lit mal. Ensuite, seule la base fait foi (éditeur).
+   */
+  function fillSpellScaling() {
+    if (getSetting('spell_scaling_v18', false)) return;
+    // Texte relu dans le livre : la proposition automatique ne suffit pas pour ces sorts.
+    const FIXES: Record<string, Partial<Pick<Spell, 'upcastDice' | 'upcastTargets'>>> = {
+      // MdJ 2024 p. 258 : les dégâts de feu ET les dégâts radiants augmentent de 1d6 → 2d6 (dégâts : « 10d6 feu et radiants »)
+      'Colonne de flamme': { upcastDice: '2d6' },
+      // MdJ 2024 p. 336 : radiants ET tonnerre augmentent de 1d10 → 2d10 (dégâts : « 4d10 radiants et tonnerre »)
+      'Tempête radieuse de Jallarzi': { upcastDice: '2d10' },
+      // MdJ 2024 p. 303 : poing serré (5d8 force, la ligne de dégâts du sort) +2d8 par niveau
+      'Main de Bigby': { upcastDice: '2d8' },
+      // Le 1d6 de son texte concerne les dégâts de froid de l'explosion, pas les 1d10 perforants lancés par l'appli.
+      'Couteau de glace': { upcastDice: '' },
+    };
+    const rows = db.prepare('SELECT id, name, level, higher_levels FROM spells').all() as Row[];
+    const upd = db.prepare('UPDATE spells SET cantrip_dice = ?, upcast_dice = ?, upcast_targets = ? WHERE id = ?');
+    tx(() => {
+      for (const r of rows) {
+        const g = { ...guessScaling(Number(r.level), String(r.higher_levels ?? '')), ...FIXES[String(r.name)] };
+        upd.run(g.cantripDice ? json(g.cantripDice) : '', g.upcastDice, g.upcastTargets, String(r.id));
+      }
+      setSetting('spell_scaling_v18', true);
+    });
+  }
+
   /** Retrouve un sort par son nom (sans tenir compte des majuscules), ou le crée vide. */
   function findOrCreateSpell(name: string, nameEn = '', level = 0): string {
     const found = db.prepare('SELECT id FROM spells WHERE name = ? COLLATE NOCASE').get(name.trim()) as Row | undefined;
@@ -1370,41 +1540,6 @@ export function openDatabase(dataDir: string) {
     return getCreature(id)!;
   }
 
-  /** Une seule fois par PNJ : ajoute les fiches de SRD_NPCS (ex. l'Acolyte). */
-  function seedNpcs() {
-    for (const { key, creature } of SRD_NPCS) {
-      if (getSetting(key, false)) continue;
-      tx(() => {
-        saveCreature(creature);
-        setSetting(key, true);
-      });
-    }
-  }
-
-  /**
-   * Relie à leur fiche les pions de « Mes pions » qui portent le même nom qu'une créature
-   * (ex. ton pion « Acolyte » ↔ la fiche Acolyte). Leurs exemplaires posés reçoivent la fiche et
-   * leurs PV maximum. Ne touche jamais à un pion déjà relié.
-   */
-  function linkProfilesByName() {
-    tx(() => {
-      const pairs = db
-        .prepare(
-          `SELECT tt.id AS tpl_id, c.id AS creature_id, c.hp_max FROM token_templates tt
-           JOIN creatures c ON c.name = tt.name COLLATE NOCASE
-           WHERE tt.creature_id IS NULL`,
-        )
-        .all() as Row[];
-      for (const p of pairs) {
-        db.prepare('UPDATE token_templates SET creature_id = ? WHERE id = ?').run(String(p.creature_id), String(p.tpl_id));
-        db.prepare(
-          `UPDATE tokens SET creature_id = ?, hp_current = COALESCE(hp_current, ?)
-           WHERE template_id = ? AND creature_id IS NULL`,
-        ).run(String(p.creature_id), Number(p.hp_max), String(p.tpl_id));
-      }
-    });
-  }
-
   function deleteCreature(id: string) {
     db.prepare('DELETE FROM creatures WHERE id = ?').run(id);
   }
@@ -1424,6 +1559,296 @@ export function openDatabase(dataDir: string) {
 
   const ABILITY_KEYS: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 
+  // ------------------------------------------------------------ classes et sous-classes (catalogue)
+  /** Sous-classe d'une classe par son nom (majuscules ignorées) ou par un ancien nom (alias de CLASSES). */
+  function findSubclass(classId: string, name: string): string | null {
+    const byName = (n: string) =>
+      (db.prepare('SELECT id FROM subclasses WHERE class_id = ? AND name = ? COLLATE NOCASE').get(classId, n.trim()) as Row | undefined)?.id;
+    const direct = byName(name);
+    if (direct) return String(direct);
+    const cls = db.prepare('SELECT name FROM classes WHERE id = ?').get(classId) as Row | undefined;
+    const known = CLASSES.find((k) => k.name.toLowerCase() === String(cls?.name ?? '').toLowerCase());
+    const sc = known?.subclasses.find((s) => s.aliases?.some((a) => a.toLowerCase() === name.trim().toLowerCase()));
+    const viaAlias = sc && byName(sc.name);
+    return viaAlias ? String(viaAlias) : null;
+  }
+
+  /** Une seule fois par classe : complète le catalogue avec les classes de CLASSES (Manuel des joueurs 2024). */
+  function seedClasses() {
+    for (const k of CLASSES) {
+      if (getSetting(k.key, false)) continue;
+      tx(() => {
+        const classId = findOrCreate('classes', k.name);
+        db.prepare(
+          `UPDATE classes SET hit_die = ?, spell_ability = ?, save_profs = ?, subclass_level = ?, source = ?, updated_at = datetime('now') WHERE id = ?`,
+        ).run(k.hitDie, k.spellAbility, json(k.saveProfs), k.subclassLevel, k.source, classId);
+        for (const sc of k.subclasses) {
+          let id = (db.prepare('SELECT id FROM subclasses WHERE class_id = ? AND name = ? COLLATE NOCASE').get(classId, sc.name) as Row | undefined)?.id as
+            | string
+            | undefined;
+          // Ancien nom écrit sur une fiche (« Fiélon ») : renommé au nom du livre, les fiches restent liées.
+          for (const alias of sc.aliases ?? []) {
+            if (id) break;
+            const old = db.prepare('SELECT id FROM subclasses WHERE class_id = ? AND name = ? COLLATE NOCASE').get(classId, alias) as Row | undefined;
+            if (old) {
+              id = String(old.id);
+              db.prepare('UPDATE subclasses SET name = ? WHERE id = ?').run(sc.name, id);
+            }
+          }
+          if (!id) {
+            id = newId();
+            db.prepare('INSERT INTO subclasses (id, class_id, name) VALUES (?, ?, ?)').run(id, classId, sc.name);
+          }
+          db.prepare(`UPDATE subclasses SET source = ?, updated_at = datetime('now') WHERE id = ?`).run(sc.source, id);
+        }
+        setSetting(k.key, true);
+      });
+    }
+  }
+
+  // ------------------------------------------------------------ espèces (catalogue) — MdJ 2024 p. 177, 186-197
+  const SIZES: CreatureSize[] = ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'];
+  const TRAIT_EFFECTS = ['vision_noir', 'resistance', 'vitesse', 'vol', 'maitrise', 'sort', 'utilisations', 'choix', 'initiative', 'pv_max_par_niveau'];
+
+  /** Une seule fois par espèce : complète le catalogue avec les espèces de RACES (Manuel des joueurs 2024). */
+  function seedRaces() {
+    for (const k of RACES) {
+      if (getSetting(k.key, false)) continue;
+      tx(() => {
+        const raceId = findOrCreate('races', k.name);
+        db.prepare(
+          `UPDATE races SET size = ?, size_options = ?, speed_m = ?, creature_type = ?, variant_label = ?, source = ?,
+             updated_at = datetime('now') WHERE id = ?`,
+        ).run(k.sizes[0], json(k.sizes), k.speedM, k.creatureType, k.variantLabel, k.source, raceId);
+        // Le catalogue de l'espèce est remplacé en entier par celui du livre (les variantes déjà choisies sont gardées par nom).
+        const variantIds = new Map<string, string>();
+        k.variants.forEach((v, i) => {
+          const old = db.prepare('SELECT id FROM race_variants WHERE race_id = ? AND name = ? COLLATE NOCASE').get(raceId, v.name) as Row | undefined;
+          const vid = old ? String(old.id) : newId();
+          if (!old) db.prepare('INSERT INTO race_variants (id, race_id, name) VALUES (?, ?, ?)').run(vid, raceId, v.name);
+          db.prepare(`UPDATE race_variants SET description = ?, source = ?, sort_order = ?, updated_at = datetime('now') WHERE id = ?`).run(
+            v.description, v.source, i, vid,
+          );
+          variantIds.set(v.name.toLowerCase(), vid);
+        });
+        // Identifiant STABLE (espèce / variante / nom) : les choix enregistrés par les personnages (character_choices)
+        // restent attachés à leur trait quand le catalogue est remis à jour.
+        const keep: string[] = [];
+        k.traits.forEach((t, i) => {
+          const variantId = t.variant ? variantIds.get(t.variant.toLowerCase()) : null;
+          if (t.variant && !variantId) throw new Error(`Espèce ${k.name} : variante inconnue « ${t.variant} » pour le trait ${t.name}`);
+          const tid = `${k.key}/${(t.variant ?? '*').toLowerCase()}/${t.name.toLowerCase()}`;
+          keep.push(tid);
+          db.prepare(
+            `INSERT INTO race_traits (id, race_id, variant_id, name, description, min_level, effects, source, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET variant_id = excluded.variant_id, name = excluded.name, description = excluded.description,
+               min_level = excluded.min_level, effects = excluded.effects, source = excluded.source, sort_order = excluded.sort_order,
+               updated_at = datetime('now')`,
+          ).run(tid, raceId, variantId ?? null, t.name, t.description, t.minLevel, json(t.effects), t.source, i);
+        });
+        const old = (db.prepare('SELECT id FROM race_traits WHERE race_id = ?').all(raceId) as Row[]).map((r) => String(r.id));
+        for (const tid of old.filter((x) => !keep.includes(x))) db.prepare('DELETE FROM race_traits WHERE id = ?').run(tid);
+        setSetting(k.key, true);
+      });
+    }
+  }
+
+  /** Le catalogue des espèces, avec variantes et traits (listes de choix de la fiche et du builder). */
+  function listRaces(): RaceInfo[] {
+    const variants = db.prepare('SELECT * FROM race_variants ORDER BY sort_order, name COLLATE NOCASE').all() as Row[];
+    const traits = db.prepare('SELECT * FROM race_traits ORDER BY min_level, sort_order').all() as Row[];
+    return (db.prepare('SELECT * FROM races ORDER BY name COLLATE NOCASE').all() as Row[]).map((r) => {
+      const sizes = parse<CreatureSize[]>(r.size_options, []).filter((s) => SIZES.includes(s));
+      return {
+        id: String(r.id),
+        name: String(r.name),
+        creatureType: String(r.creature_type ?? ''),
+        sizes: sizes.length ? sizes : [r.size as CreatureSize],
+        speedM: Number(r.speed_m),
+        variantLabel: String(r.variant_label ?? ''),
+        variants: variants
+          .filter((v) => v.race_id === r.id)
+          .map((v) => ({ id: String(v.id), name: String(v.name), description: String(v.description) })),
+        traits: traits
+          .filter((t) => t.race_id === r.id)
+          .map((t) => ({
+            id: String(t.id),
+            variantId: (t.variant_id as string | null) ?? null,
+            name: String(t.name),
+            description: String(t.description),
+            minLevel: Number(t.min_level),
+            effects: parse<TraitEffect[]>(t.effects, []).filter((e) => TRAIT_EFFECTS.includes(e?.type)),
+            source: String(t.source),
+          })),
+        source: String(r.source),
+      };
+    });
+  }
+
+  type ChoiceDecl = Extract<TraitEffect, { type: 'choix' }>;
+
+  /**
+   * Vérifie une réponse à un choix déclaré par le catalogue (trait d'espèce ou don). Renvoie les valeurs gardées,
+   * ou null si la réponse est refusée. `siblings` : les autres réponses de la même source (liste de sorts choisie).
+   */
+  function checkChoice(decl: ChoiceDecl, raw: unknown, siblings: Map<string, unknown>): string[] | null {
+    const values = (Array.isArray(raw) ? raw : [raw]).filter((v): v is string => typeof v === 'string' && v.trim() !== '');
+    if (values.length === 0 || values.length > decl.count || new Set(values).size !== values.length) return null;
+    const inKind = (v: string): boolean => {
+      switch (decl.kind) {
+        case 'competence':
+          return v in SKILLS;
+        case 'caracteristique':
+          return ABILITY_KEYS.includes(v as Ability);
+        case 'don': {
+          // Un don du catalogue, de la catégorie imposée (« don d'origines », MdJ 2024 p. 199)
+          const f = db.prepare('SELECT category FROM feats WHERE id = ?').get(v) as Row | undefined;
+          return !!f && (!decl.featCategory || f.category === decl.featCategory);
+        }
+        case 'sort': {
+          // Un sort du catalogue, du niveau demandé, de la liste de sorts choisie (ex. Initié à la magie, p. 201)
+          const s = db.prepare('SELECT level, classes FROM spells WHERE name = ? COLLATE NOCASE').get(v) as Row | undefined;
+          if (!s || (decl.spellLevel != null && Number(s.level) !== decl.spellLevel)) return false;
+          const list = decl.spellListFrom ? siblings.get(decl.spellListFrom) : null;
+          if (decl.spellListFrom && typeof list !== 'string') return false;
+          return !list || String(s.classes).toLowerCase().split(/\s*,\s*/).includes(String(list).toLowerCase());
+        }
+        default:
+          return true; // outil, langue, texte : nom libre (pas encore de catalogue)
+      }
+    };
+    return values.every((v) => inKind(v) && (!decl.options.length || decl.options.includes(v))) ? values : null;
+  }
+
+  /** Enregistre les réponses d'une source (trait ou ligne de don) : seules celles que la source déclare. */
+  function saveChoices(characterId: string, kind: 'race_trait' | 'don', sourceId: string, effects: TraitEffect[], answers: CharacterChoice[]) {
+    const decls = effects.filter((e): e is ChoiceDecl => e.type === 'choix');
+    const given = new Map(answers.filter((a) => a.sourceKind === kind && a.sourceId === sourceId).map((a) => [a.key, a.value]));
+    // Les choix sans dépendance d'abord (la liste de sorts avant les sorts qui en dépendent).
+    const kept = new Map<string, unknown>();
+    for (const decl of [...decls].sort((a, b) => Number(!!a.spellListFrom) - Number(!!b.spellListFrom))) {
+      if (!given.has(decl.key)) continue;
+      const values = checkChoice(decl, given.get(decl.key), kept);
+      if (!values) continue;
+      const value = decl.count === 1 ? values[0] : values;
+      kept.set(decl.key, value);
+      db.prepare('INSERT INTO character_choices (character_id, source_kind, source_id, choice_key, value) VALUES (?, ?, ?, ?, ?)').run(
+        characterId, kind, sourceId, decl.key, json(value),
+      );
+    }
+    return kept;
+  }
+
+  /**
+   * Variante, taille, choix des traits d'espèce et dons, vérifiés contre les catalogues : une variante d'une autre espèce,
+   * une taille que l'espèce n'offre pas, un choix qu'aucun trait ne déclare ou un don non répétable pris deux fois
+   * sont ignorés.
+   */
+  function saveRaceChoices(characterId: string, raceId: string | null, c: Character) {
+    const race = raceId ? listRaces().find((x) => x.id === raceId) : undefined;
+    const variantId = race?.variants.some((v) => v.id === c.raceVariantId) ? c.raceVariantId : null;
+    const size = race && c.size && race.sizes.includes(c.size) ? c.size : null;
+    db.prepare('UPDATE characters SET race_variant_id = ?, size = ? WHERE id = ?').run(variantId, size, characterId);
+    const answers = Array.isArray(c.choices) ? c.choices.filter((x) => x && typeof x === 'object') : [];
+
+    db.prepare("DELETE FROM character_choices WHERE character_id = ? AND source_kind IN ('race_trait', 'don')").run(characterId);
+    // Dons accordés par un trait (ex. Polyvalent de l'humain, MdJ 2024 p. 193) : [trait, id du don]
+    const granted: [string, string][] = [];
+    for (const t of race?.traits ?? []) {
+      if (t.variantId && t.variantId !== variantId) continue;
+      const kept = saveChoices(characterId, 'race_trait', t.id, t.effects, answers);
+      for (const e of t.effects) {
+        if (e.type !== 'choix' || e.grants !== 'don' || !kept.has(e.key)) continue;
+        for (const featId of [kept.get(e.key)].flat() as string[]) granted.push([t.id, featId]);
+      }
+    }
+    saveFeats(characterId, c, granted, answers);
+  }
+
+  /**
+   * Dons du personnage : ceux accordés par un trait (recréés d'après le choix) + ceux ajoutés à la main.
+   * Une ligne garde son id tant que le don ne change pas : les choix du don (character_choices) restent attachés.
+   */
+  function saveFeats(characterId: string, c: Character, granted: [string, string][], answers: CharacterChoice[]) {
+    const old = db.prepare('SELECT * FROM character_feats WHERE character_id = ?').all(characterId) as Row[];
+    const catalog = new Map(listFeats().map((f) => [f.id, f]));
+    const rows: { id: string; featId: string; originKind: CharacterFeat['originKind']; originId: string }[] = [];
+    // 1. accordés par un trait d'espèce
+    for (const [traitId, featId] of granted) {
+      const prev = old.find((r) => r.origin_kind === 'race_trait' && r.origin_id === traitId && r.feat_id === featId);
+      rows.push({ id: prev ? String(prev.id) : newId(), featId, originKind: 'race_trait', originId: traitId });
+    }
+    // 2. ajoutés à la main par le MJ
+    for (const f of Array.isArray(c.feats) ? c.feats : []) {
+      if (f?.originKind !== 'manuel' || !catalog.has(f.featId)) continue;
+      const prev = old.find((r) => r.id === f.id && r.origin_kind === 'manuel' && r.feat_id === f.featId);
+      rows.push({ id: prev ? String(prev.id) : newId(), featId: f.featId, originKind: 'manuel', originId: '' });
+    }
+    // Un don ne se prend qu'une fois, sauf s'il est « Répétable » (MdJ 2024 p. 199)
+    const seen = new Set<string>();
+    const kept = rows.filter((r) => {
+      if (!catalog.get(r.featId)!.repeatable && seen.has(r.featId)) return false;
+      seen.add(r.featId);
+      return true;
+    });
+    db.prepare('DELETE FROM character_feats WHERE character_id = ?').run(characterId);
+    kept.forEach((r, i) => {
+      db.prepare('INSERT INTO character_feats (id, character_id, feat_id, origin_kind, origin_id, sort_order) VALUES (?, ?, ?, ?, ?, ?)').run(
+        r.id, characterId, r.featId, r.originKind, r.originId, i,
+      );
+      saveChoices(characterId, 'don', r.id, catalog.get(r.featId)!.effects, answers);
+    });
+  }
+
+  // ------------------------------------------------------------ dons (catalogue) — MdJ 2024 chapitre 5
+  const FEAT_CATEGORIES: FeatCategory[] = ['origines', 'general', 'style_combat', 'faveur_epique'];
+
+  /** Une seule fois par version de FEATS : complète / met à jour le catalogue des dons (id stables). */
+  function seedFeats() {
+    const version = FEATS.map((f) => f.id).join('|');
+    if (getSetting('feats_seeded', '') === version) return;
+    tx(() => {
+      for (const f of FEATS) {
+        db.prepare(
+          `INSERT INTO feats (id, name, category, prerequisite, repeatable, description, effects, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET name = excluded.name, category = excluded.category, prerequisite = excluded.prerequisite,
+             repeatable = excluded.repeatable, description = excluded.description, effects = excluded.effects, source = excluded.source,
+             updated_at = datetime('now')`,
+        ).run(f.id, f.name, f.category, f.prerequisite, f.repeatable ? 1 : 0, f.description, json(f.effects), f.source);
+      }
+      setSetting('feats_seeded', version);
+    });
+  }
+
+  function listFeats(): FeatInfo[] {
+    return (db.prepare('SELECT * FROM feats ORDER BY name COLLATE NOCASE').all() as Row[]).map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      category: (FEAT_CATEGORIES.includes(r.category as FeatCategory) ? r.category : 'general') as FeatCategory,
+      prerequisite: String(r.prerequisite),
+      repeatable: Number(r.repeatable) === 1,
+      description: String(r.description),
+      effects: parse<TraitEffect[]>(r.effects, []).filter((e) => TRAIT_EFFECTS.includes(e?.type)),
+      source: String(r.source),
+    }));
+  }
+
+  /** Le catalogue des classes et de leurs sous-classes (listes de choix de la fiche). */
+  function listClasses(): ClassInfo[] {
+    const subs = db.prepare('SELECT id, class_id, name FROM subclasses ORDER BY name COLLATE NOCASE').all() as Row[];
+    return (db.prepare('SELECT * FROM classes ORDER BY name COLLATE NOCASE').all() as Row[]).map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      hitDie: String(r.hit_die),
+      spellAbility: (r.spell_ability as Ability | null) ?? null,
+      saveProfs: parse<Ability[]>(r.save_profs, []),
+      subclassLevel: r.subclass_level == null ? null : Number(r.subclass_level),
+      source: String(r.source),
+      subclasses: subs.filter((s) => s.class_id === r.id).map((s) => ({ id: String(s.id), name: String(s.name) })),
+    }));
+  }
+
   function getCharacter(id: string): Character | null {
     const r = db
       .prepare(
@@ -1438,15 +1863,17 @@ export function openDatabase(dataDir: string) {
     const classes = (
       db
         .prepare(
-          `SELECT cc.*, c.name, c.hit_die, c.spell_ability FROM character_classes cc
-           JOIN classes c ON c.id = cc.class_id WHERE cc.character_id = ? ORDER BY cc.sort_order`,
+          `SELECT cc.*, c.name, c.hit_die, c.spell_ability, s.name AS subclass_name FROM character_classes cc
+           JOIN classes c ON c.id = cc.class_id LEFT JOIN subclasses s ON s.id = cc.subclass_id
+           WHERE cc.character_id = ? ORDER BY cc.sort_order`,
         )
         .all(id) as Row[]
     ).map(
       (c): CharacterClass => ({
         classId: String(c.class_id),
         name: String(c.name),
-        subclass: String(c.subclass),
+        subclassId: (c.subclass_id as string | null) ?? null,
+        subclass: String(c.subclass_name ?? ''),
         level: Number(c.level),
         hitDie: String(c.hit_die),
         spellAbility: (c.spell_ability as Ability | null) ?? null,
@@ -1547,12 +1974,48 @@ export function openDatabase(dataDir: string) {
     for (const c of classes) if (c.hitDie) dice.set(c.hitDie, (dice.get(c.hitDie) ?? 0) + c.level);
     const hitDice = [...dice].map(([die, n]) => `${n}${die}`).join(' + ');
 
+    // Dons du personnage et leurs effets calculables (ex. Vigilant : + bonus de maîtrise à l'Initiative, MdJ 2024 p. 202)
+    const feats = (
+      db
+        .prepare(
+          `SELECT cf.*, f.name, f.category, f.effects FROM character_feats cf JOIN feats f ON f.id = cf.feat_id
+           WHERE cf.character_id = ? ORDER BY cf.sort_order`,
+        )
+        .all(id) as Row[]
+    ).map((f) => ({
+      row: {
+        id: String(f.id),
+        featId: String(f.feat_id),
+        name: String(f.name),
+        category: f.category as FeatCategory,
+        originKind: f.origin_kind as CharacterFeat['originKind'],
+        originId: String(f.origin_id),
+      } satisfies CharacterFeat,
+      effects: parse<TraitEffect[]>(f.effects, []),
+    }));
+    const featEffects = feats.flatMap((f) => f.effects);
+    const initiativeBonus = featEffects.reduce(
+      (n, e) => n + (e.type === 'initiative' ? (e.bonus === 'maitrise' ? pb : Number(e.bonus) || 0) : 0),
+      0,
+    );
+
     return {
       id: String(r.id),
       name: String(r.name),
       playerName: String(r.player_name),
       raceId: (r.race_id as string | null) ?? null,
       raceName: String(r.race_name ?? ''),
+      raceVariantId: (r.race_variant_id as string | null) ?? null,
+      size: (r.size as CreatureSize | null) ?? null,
+      choices: (
+        db.prepare('SELECT source_kind, source_id, choice_key, value FROM character_choices WHERE character_id = ?').all(id) as Row[]
+      ).map((x) => ({
+        sourceKind: x.source_kind as CharacterChoice['sourceKind'],
+        sourceId: String(x.source_id),
+        key: String(x.choice_key),
+        value: parse<unknown>(x.value, null),
+      })),
+      feats: feats.map((x) => x.row),
       backgroundId: (r.background_id as string | null) ?? null,
       backgroundName: String(r.background_name ?? ''),
       alignment: String(r.alignment),
@@ -1607,7 +2070,7 @@ export function openDatabase(dataDir: string) {
         saves,
         skills,
         passivePerception: 10 + skills.perception,
-        initiative: mods.dex + (bonuses.initiative ?? 0),
+        initiative: mods.dex + (bonuses.initiative ?? 0) + initiativeBonus,
         hitDice,
         spellAbility,
         spellSaveDc: spellAbility ? 8 + pb + mods[spellAbility] : null,
@@ -1711,16 +2174,22 @@ export function openDatabase(dataDir: string) {
         c.portraitUrl ? assetIdForUrl(c.portraitUrl, 'token') : null, id,
       );
 
+      saveRaceChoices(id, raceId, c);
+
       db.prepare('DELETE FROM character_classes WHERE character_id = ?').run(id);
-      named<CharacterClass>(c.classes).forEach((k, i) => {
-        const ability = ABILITY_KEYS.includes(k.spellAbility as Ability) ? k.spellAbility : null;
-        const classId = findOrCreate('classes', str(k.name));
-        db.prepare(`UPDATE classes SET hit_die = ?, spell_ability = ?, updated_at = datetime('now') WHERE id = ?`).run(
-          str(k.hitDie), ability, classId,
-        );
+      // La classe et la sous-classe sont CHOISIES dans le catalogue : rien n'est créé ni modifié ici
+      // (dé de vie et incantation appartiennent à la classe). Ligne sans classe connue : ignorée.
+      (Array.isArray(c.classes) ? c.classes : []).forEach((k, i) => {
+        const classId =
+          typeof k.classId === 'string' && db.prepare('SELECT 1 FROM classes WHERE id = ?').get(k.classId) ? k.classId : null;
+        if (!classId) return;
+        const subclassId =
+          typeof k.subclassId === 'string' && db.prepare('SELECT 1 FROM subclasses WHERE id = ? AND class_id = ?').get(k.subclassId, classId)
+            ? k.subclassId
+            : null;
         db.prepare(
-          'INSERT OR IGNORE INTO character_classes (character_id, class_id, subclass, level, sort_order) VALUES (?, ?, ?, ?, ?)',
-        ).run(id, classId, str(k.subclass), Math.min(20, int(k.level, 1, 1)), i);
+          'INSERT OR IGNORE INTO character_classes (character_id, class_id, subclass_id, level, sort_order) VALUES (?, ?, ?, ?, ?)',
+        ).run(id, classId, subclassId, Math.min(20, int(k.level, 1, 1)), i);
       });
 
       db.prepare('DELETE FROM character_spells WHERE character_id = ?').run(id);
@@ -1785,80 +2254,6 @@ export function openDatabase(dataDir: string) {
     return getCharacter(id);
   }
 
-  /** Crée un personnage et tout ce qui va avec (à appeler dans une transaction). Catalogues : retrouvés par nom, sinon créés. */
-  function createCharacter(c: CharacterData): string {
-    const id = newId();
-    const raceId = c.race ? findOrCreate('races', c.race.name, { size: c.race.size, speed_m: c.race.speedM }) : null;
-    const backgroundId = c.background ? findOrCreate('backgrounds', c.background.name) : null;
-    const a = c.abilities;
-    db.prepare(
-      `INSERT INTO characters (id, name, player_name, race_id, background_id, alignment, xp, str, dex, con, int, wis, cha,
-         save_profs, skill_profs, ac, speed_m, hp_max, prof_weapons, prof_armor, prof_tools, languages,
-         cp, sp, ep, gp, pp, personality, ideals, bonds, flaws, age, height, weight, eyes, skin, hair,
-         appearance, backstory, notes, access_code)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      id, c.name, c.playerName, raceId, backgroundId, c.alignment, c.xp, a.str, a.dex, a.con, a.int, a.wis, a.cha,
-      json(c.saveProfs), json(c.skillProfs), c.ac, c.speedM, c.hpMax, c.profWeapons, c.profArmor, c.profTools, c.languages,
-      c.coins.cp, c.coins.sp, c.coins.ep, c.coins.gp, c.coins.pp, c.personality, c.ideals, c.bonds, c.flaws,
-      c.age, c.height, c.weight, c.eyes, c.skin, c.hair, c.appearance, c.backstory, c.notes,
-      newAccessCode(),
-    );
-
-    const classIds = new Map<string, string>();
-    c.classes.forEach((k, i) => {
-      const classId = findOrCreate('classes', k.name, {
-        hit_die: k.hitDie, spell_ability: k.spellAbility, save_profs: json(k.saveProfs),
-      });
-      classIds.set(k.name.toLowerCase(), classId);
-      db.prepare('INSERT INTO character_classes (character_id, class_id, subclass, level, sort_order) VALUES (?, ?, ?, ?, ?)').run(
-        id, classId, k.subclass, k.level, i,
-      );
-    });
-    c.spells.forEach((s, i) =>
-      db.prepare('INSERT OR IGNORE INTO character_spells (character_id, spell_id, sort_order) VALUES (?, ?, ?)').run(
-        id, findOrCreateSpell(s.name, '', s.level), i,
-      ),
-    );
-    for (const s of c.spellSlots) {
-      db.prepare('INSERT INTO character_spell_slots (character_id, level, kind, max) VALUES (?, ?, ?, ?)').run(id, s.level, s.kind, s.max);
-    }
-    c.items.forEach((it, i) => {
-      const extra: Row = {};
-      if (it.category) extra.category = it.category;
-      if (it.properties) extra.properties = it.properties;
-      db.prepare('INSERT INTO character_items (id, character_id, item_id, quantity, sort_order) VALUES (?, ?, ?, ?, ?)').run(
-        newId(), id, findOrCreate('items', it.name, extra), it.quantity, i,
-      );
-    });
-    c.attacks.forEach((at, i) =>
-      db.prepare(
-        'INSERT INTO character_attacks (id, character_id, name, attack_bonus, damage, notes, item_id, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      ).run(newId(), id, at.name, at.attackBonus, at.damage, at.notes, at.item ? findOrCreate('items', at.item) : null, i),
-    );
-    c.features.forEach((f, i) => {
-      const sourceId =
-        f.sourceType === 'classe' ? (classIds.get(f.source.toLowerCase()) ?? findOrCreate('classes', f.source))
-        : f.sourceType === 'race' ? findOrCreate('races', f.source)
-        : f.sourceType === 'historique' ? findOrCreate('backgrounds', f.source)
-        : null;
-      const featureId = findOrCreate('features', f.name, { source_type: f.sourceType, source_id: sourceId, level: f.level ?? null });
-      db.prepare('INSERT OR IGNORE INTO character_features (character_id, feature_id, sort_order) VALUES (?, ?, ?)').run(id, featureId, i);
-    });
-    return id;
-  }
-
-  /** Une seule fois par personnage : importe les fiches de PLAYER_CHARACTERS (ex. Nalna). */
-  function seedCharacters() {
-    for (const c of PLAYER_CHARACTERS) {
-      if (!c.key || getSetting(c.key, false)) continue;
-      tx(() => {
-        createCharacter(c);
-        setSetting(c.key!, true);
-      });
-    }
-  }
-
   /** Image (portrait) d'un personnage. */
   function setCharacterPortrait(characterId: string, imageUrl: string) {
     db.prepare(`UPDATE characters SET token_asset_id = ?, updated_at = datetime('now') WHERE id = ?`).run(
@@ -1872,7 +2267,7 @@ export function openDatabase(dataDir: string) {
   }
 
   // ------------------------------------------------------------ premier lancement
-  /** Reprend les données d'avant la base (scene.json + images) et ajoute les exemples SRD. */
+  /** Reprend les données d'avant la base (scene.json + images). */
   function firstRunImport() {
     const legacy = path.join(dataDir, 'scene.json');
     if (fs.existsSync(legacy) && listScenes().length === 0) {
@@ -1898,13 +2293,6 @@ export function openDatabase(dataDir: string) {
         if (/\.(png|jpe?g|webp|gif)$/i.test(file)) registerExistingFile(file, 'handout');
       }
     });
-
-    if (!getSetting('srd_seeded', false)) {
-      tx(() => {
-        for (const c of SRD_CREATURES) saveCreature(c);
-        setSetting('srd_seeded', true);
-      });
-    }
   }
 
   // ------------------------------------------------------------ sauvegardes
@@ -1928,17 +2316,20 @@ export function openDatabase(dataDir: string) {
 
   firstRunImport();
   linkExistingTokens();
-  seedNpcs();
+  seedFeats();
+  seedClasses();
+  seedRaces();
   seedSpells();
-  seedCharacters();
-  if (!getSetting('profiles_linked_v4', false)) {
-    linkProfilesByName(); // une seule fois : relie ton pion « Acolyte » à sa fiche
-    setSetting('profiles_linked_v4', true);
-  }
+  fillSpellScaling();
 
   return {
     file: dbFile,
+    dataDir,
     uploadsDir,
+    /** Version de base que cette appli sait lire (nombre de migrations). */
+    schemaVersion: MIGRATIONS.length,
+    /** Exporte toute la campagne (base + images + sons) dans un fichier .jdr. */
+    exportCampaign: (outFile: string) => exportCampaign(db, uploadsDir, outFile),
     registerAsset,
     listAssets,
     listDecalImages,
@@ -1976,6 +2367,9 @@ export function openDatabase(dataDir: string) {
     upsertSpell,
     spellUsage,
     deleteSpell,
+    listClasses,
+    listRaces,
+    listFeats,
     saveSpellByName,
     setSpellMechanics,
     getGmSettings,

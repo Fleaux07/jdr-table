@@ -494,6 +494,7 @@ body.phone { overflow: auto; background: #16151a; }
 .ph-attack-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
 .ph-cast-btn.melee { background: color-mix(in srgb, #b8bcc8 30%, var(--panel-2)); border-color: #b8bcc8; flex-shrink: 0; }
 .file-btn {
+  color: inherit; text-decoration: none; /* aussi pour un lien (📤 Exporter la campagne) */
   display: inline-flex; align-items: center; cursor: pointer; padding: 5px 9px;
   background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;
 }
@@ -724,3 +725,6 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--accen
 }
 .ph-turn.mine { background: #ff7a2f; color: #fff; font-size: 1.15rem; animation: ph-turn-pulse 1.4s ease-in-out infinite; }
 @keyframes ph-turn-pulse { 50% { background: #e05a1f; } }
+
+/* Fiche : avertissement non bloquant (ex. sous-classe choisie avant son niveau) */
+.warn { color: #e0a030; }

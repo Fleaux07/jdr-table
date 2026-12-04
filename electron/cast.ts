@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { tokenDistanceCells } from '../src/shared/geometry.js';
-import { cantripDice, upcastDice } from '../src/shared/spellScaling.js';
+import { cantripDiceAt, parseDiceText } from '../src/shared/spellScaling.js';
 import { abilityMod, FROM_CASTER, type AreaShape } from '../src/shared/types.js';
 import { tokenInZone, zoneGeometry } from '../src/shared/geometry.js';
 import type {
@@ -47,7 +47,9 @@ interface CastSource {
   /** Sort à jet de sauvegarde de la cible (null = attaque ou jet de dé seulement). */
   save: { ability: Ability; dc: number; onSuccess: 'moitie' | 'aucun'; areaRadiusM: number | null; areaShape: AreaShape } | null;
   level: number; // niveau du sort (0 = sort mineur, ou arme)
-  higherLevels: string; // « Emplacement de niveau supérieur » / « Amélioration de sort mineur » (texte du sort)
+  cantripDice: Record<string, string> | null; // sort mineur : dés selon le niveau du personnage
+  upcastDice: string; // dés en plus par niveau d'emplacement
+  upcastTargets: number; // cibles / rayons en plus par niveau d'emplacement
   casterLevel: number; // niveau du personnage (sorts mineurs)
   slotChoices: number[]; // niveaux d'emplacement possibles (vide = sort mineur ou arme)
 }
@@ -61,21 +63,30 @@ const ABILITY_NAMES: Record<Ability, string> = {
   str: 'Force', dex: 'Dextérité', con: 'Constitution', int: 'Intelligence', wis: 'Sagesse', cha: 'Charisme',
 };
 
-/** Dés du sort ou de l'arme (sort mineur et niveau d'emplacement compris), avec le modificateur s'il s'ajoute. */
+/**
+ * Dés du sort ou de l'arme (sort mineur et niveau d'emplacement compris), avec le modificateur s'il s'ajoute.
+ * La montée en puissance vient des colonnes du sort (cantrip_dice, upcast_dice), et non plus du texte.
+ */
 function diceOf(src: CastSource, slotLevel: number | null) {
   const d = parseDice(src.damage);
   if (d.sides && src.level === 0) {
-    // Sort mineur : les dés montent avec le niveau du personnage, comme écrit dans le sort (MdJ 2024 p. 246, 340).
-    const c = cantripDice(src.higherLevels, src.casterLevel);
+    // Sort mineur : les dés montent avec le niveau du personnage (MdJ 2024 p. 246, 340).
+    const c = cantripDiceAt(src.cantripDice, src.casterLevel);
     if (c) Object.assign(d, c);
   }
-  const up = upcastDice(src.higherLevels);
+  const up = parseDiceText(src.upcastDice);
+  // Des dés d'une autre taille que ceux des dégâts ne s'ajoutent pas (l'appli ne lance qu'une sorte de dé).
   if (d.sides && up && up.sides === d.sides && slotLevel != null && slotLevel > src.level) {
-    // Emplacement de niveau supérieur : le sort est de ce niveau et gagne les dés écrits dans sa description
-    // (MdJ 2024 p. 236).
+    // Emplacement de niveau supérieur : le sort est de ce niveau et gagne les dés de sa description (MdJ 2024 p. 236).
     d.count += up.count * (slotLevel - src.level);
   }
   return { ...d, bonus: d.bonus + src.extraBonus };
+}
+
+/** Rayons / cibles : selon le niveau du personnage, + les cibles en plus par niveau d'emplacement (MdJ 2024 p. 236). */
+function raysFor(src: CastSource, slotLevel: number | null): number {
+  const extra = slotLevel != null && slotLevel > src.level ? src.upcastTargets * (slotLevel - src.level) : 0;
+  return Math.min(10, raysForLevel(src.rays, src.casterLevel) + extra);
 }
 
 /**
@@ -412,7 +423,9 @@ export class CastManager {
         ? { ability: spell.saveAbility as Ability, dc: character.derived.spellSaveDc!, onSuccess: spell.saveSuccess, areaRadiusM: spell.areaRadiusM, areaShape: spell.areaShape }
         : null,
       level: spell.level,
-      higherLevels: spell.higherLevels,
+      cantripDice: spell.cantripDice,
+      upcastDice: spell.upcastDice,
+      upcastTargets: spell.upcastTargets,
       casterLevel: character.derived.level,
       // On dépense un emplacement au moins égal au niveau du sort (MdJ 2024 p. 235) : ceux de la fiche.
       slotChoices: spell.level === 0 ? [] : slotLevelsFor(character, spell.level),
@@ -443,7 +456,9 @@ export class CastManager {
       extraBonus: 0,
       save: null,
       level: 0,
-      higherLevels: '',
+      cantripDice: null,
+      upcastDice: '',
+      upcastTargets: 0,
       casterLevel: character.derived.level,
       slotChoices: [],
     });
@@ -465,7 +480,7 @@ export class CastManager {
       color: spell.color,
       casterTokenId: caster.id,
       attackBonus,
-      rays: raysForLevel(spell.rays, character.derived.level),
+      rays: raysFor(spell, spell.slotChoices[0] ?? null),
       rayIndex: 0,
       step: 'target',
       candidates: [],
@@ -503,6 +518,7 @@ export class CastManager {
     if (!s || s.step !== 'target' || s.rayIndex !== 0 || !s.spell.slotChoices.includes(level)) return;
     s.slotLevel = level;
     s.dice = diceOf(s.spell, s.slotLevel);
+    s.rays = raysFor(s.spell, s.slotLevel); // ex. projectile magique : un trait de plus par niveau (MdJ 2024 p. 320)
     this.changed();
   }
 

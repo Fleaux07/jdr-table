@@ -498,6 +498,11 @@ export interface Spell {
   damage: string; // « 1d10 force »
   rangeM: number | null; // portée en mètres (pour proposer les cibles à portée)
   rays: Record<string, number> | null; // nombre de rayons selon le niveau du personnage : { "1": 1, "5": 2 }
+  // Montée en puissance, recopiée du paragraphe « Amélioration de sort mineur » / « Emplacement de niveau supérieur »
+  // (MdJ 2024 p. 236) : enregistrée en base, l'appli ne la devine plus dans le texte au lancement.
+  cantripDice: Record<string, string> | null; // sort mineur : dés à partir d'un niveau de personnage { "5": "2d10", "11": "3d10" }
+  upcastDice: string; // dés en plus par niveau d'emplacement au-delà du niveau du sort (« 1d6 »), '' = aucun
+  upcastTargets: number; // cibles ou rayons en plus par niveau d'emplacement au-delà du niveau du sort
   rollEffect: 'degats' | 'soins'; // le jet de dés inflige des dégâts, ou soigne la cible
   addAbilityMod: boolean; // ajouter le modificateur de la caractéristique d'incantation au jet (ex. Soins : 1d8 + mod)
   soundImpactId: string | null; // son joué quand le jet d'attaque est validé (touché ou raté)
@@ -523,6 +528,7 @@ export type SpellData = Omit<
   Spell,
   | 'id' | 'fx' | 'fxColor' | 'soundId' | 'soundUrl' | 'soundName' | 'resolution' | 'saveAbility' | 'saveSuccess' | 'areaRadiusM' | 'areaShape' | 'damage' | 'rangeM'
   | 'rays' | 'soundImpactId' | 'soundImpactUrl' | 'soundImpactName' | 'rollEffect' | 'addAbilityMod'
+  | 'cantripDice' | 'upcastDice' | 'upcastTargets'
 >;
 
 /** Tout ce que l'éditeur de sorts enregistre (texte de la fiche + lancer + effet et sons). */
@@ -538,7 +544,7 @@ export interface SpellUsage {
 
 /** Ce qu'il faut pour lancer un sort avec un jet de dé (rempli d'après le texte du sort). */
 export type SpellMechanics = Pick<Spell, 'resolution' | 'saveAbility' | 'damage' | 'rangeM' | 'rays'> &
-  Partial<Pick<Spell, 'rollEffect' | 'addAbilityMod' | 'saveSuccess' | 'areaRadiusM' | 'areaShape'>>;
+  Partial<Pick<Spell, 'rollEffect' | 'addAbilityMod' | 'saveSuccess' | 'areaRadiusM' | 'areaShape' | 'cantripDice' | 'upcastDice' | 'upcastTargets'>>;
 
 /**
  * Forme d'une zone d'effet (MdJ 2024 p. 364, 365, 375). Taille = rayon (Sphère, Émanation), arête (Cube),
@@ -785,14 +791,30 @@ export const ALIGNMENTS = [
 
 export type FeatureSource = 'classe' | 'race' | 'historique' | 'don' | 'autre';
 
-/** Une classe jouée par le personnage (plusieurs en cas de multiclassage). */
+/**
+ * Une classe jouée par le personnage (plusieurs en cas de multiclassage), choisie dans le catalogue des classes.
+ * Dé de vie et caractéristique d'incantation viennent de la classe (catalogue) : la fiche ne les modifie pas.
+ */
 export interface CharacterClass {
   classId: string;
-  name: string; // « Occultiste »
-  subclass: string; // « Fiélon »
+  name: string; // « Occultiste » (nom de la classe du catalogue)
+  subclassId: string | null; // sous-classe du catalogue (null = pas encore choisie)
+  subclass: string; // nom de la sous-classe, pour l'affichage : « Protecteur Fiélon »
   level: number;
   hitDie: string; // « d8 »
   spellAbility: Ability | null; // caractéristique d'incantation (null = pas de sorts)
+}
+
+/** Une classe du catalogue, avec ses sous-classes (liste de choix de la fiche). */
+export interface ClassInfo {
+  id: string;
+  name: string;
+  hitDie: string;
+  spellAbility: Ability | null;
+  saveProfs: Ability[];
+  subclassLevel: number | null; // niveau de classe où l'on choisit la sous-classe
+  source: string;
+  subclasses: { id: string; name: string }[];
 }
 
 export interface CharacterSpell {
@@ -847,6 +869,117 @@ export interface CharacterSummary {
   accessCode: string;
 }
 
+// ------------------------------------------------------------------ Espèces (MdJ 2024 p. 177, 186-197)
+
+/**
+ * Ce qu'un trait apporte, sous une forme que l'appli sait calculer. Un trait sans effet reste un texte à lire
+ * (ex. Révélation céleste). Les valeurs viennent du livre, page citée dans le catalogue.
+ */
+export type TraitEffect =
+  | { type: 'vision_noir'; m: number } // Vision dans le noir sur m mètres
+  | { type: 'resistance'; damage: string } // Résistance à un type de dégâts : « feu », « nécrotiques »
+  | { type: 'vitesse'; m: number } // Vitesse de base de l'espèce remplacée par m (si un trait la change)
+  | { type: 'vol'; equalsSpeed: true } // Vitesse de vol égale à la Vitesse (pendant l'effet du trait)
+  | { type: 'maitrise'; kind: 'competence' | 'outil' | 'arme' | 'armure'; key: string } // maîtrise fixe
+  | {
+      // Sort connu grâce au trait (nom du catalogue des sorts)
+      type: 'sort';
+      spell: string;
+      alwaysPrepared: boolean; // toujours préparé (ne compte pas dans les sorts préparés)
+      freeCast: 'repos_long' | null; // lançable une fois sans emplacement, récupéré par ce repos
+      abilityChoice: string | null; // clé du choix (effet « choix ») qui donne sa caractéristique d'incantation
+      ability: Ability | null; // caractéristique fixée par le livre (null = celle du choix)
+    }
+  | {
+      // Utilisations limitées du trait (Souffle, Mains guérisseuses…)
+      type: 'utilisations';
+      uses: number | 'maitrise'; // nombre fixe, ou le bonus de maîtrise
+      recharge: 'repos_court' | 'repos_long';
+    }
+  | {
+      // Un choix à faire (character builder) ; la réponse est enregistrée dans CharacterChoice
+      type: 'choix';
+      key: string; // « spell_ability »
+      label: string; // « Caractéristique d'incantation »
+      // competence_ou_outil : clé de SKILLS, ou nom d'un outil (pas encore de catalogue des outils)
+      kind: 'caracteristique' | 'competence' | 'outil' | 'competence_ou_outil' | 'langue' | 'liste_sorts' | 'sort' | 'don' | 'texte';
+      options: string[]; // valeurs possibles ([] = toutes celles du genre ; compétences : clés de SKILLS)
+      count: number; // combien choisir
+      // Ce que la réponse donne au personnage (absent = elle sert seulement de réglage, ex. caractéristique d'un sort)
+      grants?: 'maitrise' | 'don' | 'sort';
+      featCategory?: FeatCategory; // kind 'don' : catégorie imposée (« Origines »)
+      spellLevel?: number; // kind 'sort' : niveau des sorts proposés (0 = sorts mineurs)
+      spellListFrom?: string; // kind 'sort' : clé du choix « liste_sorts » qui donne la classe dont viennent les sorts
+    }
+  | { type: 'initiative'; bonus: number | 'maitrise' } // ajouté au jet d'Initiative
+  | { type: 'pv_max_par_niveau'; n: number }; // maximum de points de vie + n × niveau de personnage
+
+// ------------------------------------------------------------------ Dons (MdJ 2024 chapitre 5, p. 198-213)
+
+/** Catégories de dons (MdJ 2024 p. 199). */
+export type FeatCategory = 'origines' | 'general' | 'style_combat' | 'faveur_epique';
+export const FEAT_CATEGORY_LABELS: Record<FeatCategory, string> = {
+  origines: 'Origines',
+  general: 'Général',
+  style_combat: 'Style de combat',
+  faveur_epique: 'Faveur épique',
+};
+
+/** Un don du catalogue. */
+export interface FeatInfo {
+  id: string; // stable : « feat:doue »
+  name: string;
+  category: FeatCategory;
+  prerequisite: string; // texte du livre (« niveau 4 ou supérieur ») ; '' = aucun
+  repeatable: boolean; // « Répétable » : peut être pris plusieurs fois (MdJ 2024 p. 199)
+  description: string;
+  effects: TraitEffect[];
+  source: string;
+}
+
+/** Un don du personnage. Un don répétable peut apparaître plusieurs fois (une ligne chacune). */
+export interface CharacterFeat {
+  id: string; // ligne (les choix du don y sont rattachés : CharacterChoice.sourceKind 'don')
+  featId: string;
+  name: string;
+  category: FeatCategory;
+  // D'où vient le don : un trait d'espèce (Polyvalent), l'historique, une classe, ou ajouté par le MJ
+  originKind: 'race_trait' | 'historique' | 'classe' | 'manuel';
+  originId: string; // id du trait / de l'historique… ; '' pour « manuel »
+}
+
+/** Un trait spécial d'espèce (ou d'une seule variante), obtenu à partir d'un niveau de personnage. */
+export interface RaceTrait {
+  id: string;
+  variantId: string | null; // null = toutes les variantes de l'espèce
+  name: string;
+  description: string;
+  minLevel: number; // niveau de PERSONNAGE
+  effects: TraitEffect[];
+  source: string;
+}
+
+/** Une espèce du catalogue, avec ses variantes et ses traits (listes de choix de la fiche et du builder). */
+export interface RaceInfo {
+  id: string;
+  name: string;
+  creatureType: string; // « Humanoïde »
+  sizes: CreatureSize[]; // tailles possibles (une seule = pas de choix)
+  speedM: number;
+  variantLabel: string; // « Héritage fiélon » ; '' = pas de variante
+  variants: { id: string; name: string; description: string }[];
+  traits: RaceTrait[];
+  source: string;
+}
+
+/** Réponse du personnage à un choix d'un trait (ou plus tard d'une classe, d'un historique, d'un don). */
+export interface CharacterChoice {
+  sourceKind: 'race_trait' | 'classe' | 'sous_classe' | 'historique' | 'don';
+  sourceId: string;
+  key: string;
+  value: unknown; // "cha", ["arcana", "history"]…
+}
+
 /** Fiche d'un personnage joueur : ce que le joueur écrit (enregistré) + ce que la fiche calcule. */
 export interface Character {
   id: string;
@@ -854,6 +987,10 @@ export interface Character {
   playerName: string;
   raceId: string | null;
   raceName: string;
+  raceVariantId: string | null; // variante choisie de l'espèce (héritage, lignée, ancêtre)
+  size: CreatureSize | null; // taille choisie (null = celle de l'espèce)
+  choices: CharacterChoice[]; // réponses aux choix des traits (character builder)
+  feats: CharacterFeat[]; // dons (MdJ 2024 chapitre 5)
   backgroundId: string | null;
   backgroundName: string;
   alignment: string;

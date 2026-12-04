@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { EMPTY_SPELL, parseRangeM, parseSpellText, raysToText, textToRays } from '../character/spellParser';
+import { cantripToText, EMPTY_SPELL, parseRangeM, parseSpellText, raysToText, textToCantrip, textToRays } from '../character/spellParser';
 import { SpellText, spellLevelLine } from '../character/SpellText';
-import { scalingSummary } from '../shared/spellScaling';
+import { guessScaling, parseDiceText, scalingSummary } from '../shared/spellScaling';
 import { soundsApi, spellsApi } from '../net/useSync';
 import { FX_LABELS, SPELL_FX, type Sound, type Spell, type SpellInput } from '../shared/types';
 
@@ -68,6 +68,7 @@ export function SpellEditor({
   const [guessed, setGuessed] = useState<Set<keyof SpellInput>>(new Set());
   const [paste, setPaste] = useState<string | null>(spellId == null && !duplicateOf ? '' : null);
   const [raysText, setRaysText] = useState('');
+  const [cantripText, setCantripText] = useState('');
   const [sounds, setSounds] = useState<Sound[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -86,6 +87,7 @@ export function SpellEditor({
         if (duplicateOf && !spellId) input.name = `${sp.name} (copie)`;
         setForm(input);
         setRaysText(raysToText(sp.rays));
+        setCantripText(cantripToText(sp.cantripDice));
         setLoaded(true);
         if (duplicateOf && !spellId) setDirty(true);
       })
@@ -112,6 +114,7 @@ export function SpellEditor({
     if (!paste?.trim()) return;
     const { spell, guessed: g } = parseSpellText(paste);
     setForm((f) => ({ ...f, ...spell }));
+    setCantripText(cantripToText(spell.cantripDice ?? null));
     setGuessed(new Set(g));
     setPaste(null);
     setDirty(true);
@@ -121,7 +124,7 @@ export function SpellEditor({
     setSaving(true);
     setError(null);
     try {
-      const sp = await spellsApi.save(spellId, { ...form, rays: textToRays(raysText) });
+      const sp = await spellsApi.save(spellId, { ...form, rays: textToRays(raysText), cantripDice: textToCantrip(cantripText) });
       setDirty(false);
       onSaved(sp);
     } catch (e) {
@@ -161,9 +164,28 @@ export function SpellEditor({
 
   // Aperçu : exactement la fiche que verront les joueurs
   const preview: Spell = useMemo(
-    () => ({ ...form, id: spellId ?? 'nouveau', rays: textToRays(raysText) }) as Spell,
-    [form, raysText, spellId],
+    () => ({ ...form, id: spellId ?? 'nouveau', rays: textToRays(raysText), cantripDice: textToCantrip(cantripText) }) as Spell,
+    [form, raysText, cantripText, spellId],
   );
+
+  // Montée en puissance : proposition d'après le paragraphe « … niveau supérieur » (à vérifier)
+  const guessFromText = () => {
+    const s = guessScaling(form.level, form.higherLevels);
+    setForm((f) => ({ ...f, upcastDice: s.upcastDice, upcastTargets: s.upcastTargets }));
+    setCantripText(cantripToText(s.cantripDice));
+    setGuessed((old) => new Set([...old, 'cantripDice', 'upcastDice', 'upcastTargets']));
+    setDirty(true);
+  };
+  const scalingPreview = scalingSummary(form.level, {
+    cantripDice: textToCantrip(cantripText),
+    upcastDice: form.upcastDice ?? '',
+    upcastTargets: form.upcastTargets ?? 0,
+  });
+  const upcastMismatch = (() => {
+    const up = parseDiceText(form.upcastDice ?? '');
+    const dmg = /(\d+)\s*d\s*(\d+)/i.exec(form.damage);
+    return form.level > 0 && !!up && !!dmg && Number(dmg[2]) !== up.sides;
+  })();
   const g = (k: keyof SpellInput) => guessed.has(k);
   const soundUrl = (id: string | null) => sounds.find((s) => s.id === id)?.url;
 
@@ -358,11 +380,47 @@ export function SpellEditor({
                   </F>
                 )}
               </div>
-              {form.resolution && scalingSummary(form.level, form.higherLevels) && (
-                <p className="muted small">
-                  📈 Lu dans « {form.level === 0 ? 'Amélioration de sort mineur' : 'Emplacement de niveau supérieur'} » :{' '}
-                  {scalingSummary(form.level, form.higherLevels)}.
-                </p>
+              {form.resolution && (
+                <>
+                  <h3>📈 Montée en puissance</h3>
+                  <div className="se-grid">
+                    {form.level === 0 ? (
+                      <F label="Dés selon le niveau du personnage (niveau:dés)" guessed={g('cantripDice')}>
+                        <input
+                          value={cantripText}
+                          placeholder="5:2d10, 11:3d10, 17:4d10"
+                          onChange={(e) => {
+                            setCantripText(e.target.value);
+                            setDirty(true);
+                            if (g('cantripDice')) setGuessed((s) => new Set([...s].filter((x) => x !== 'cantripDice')));
+                          }}
+                        />
+                      </F>
+                    ) : (
+                      <>
+                        <F label="Dés en plus par niveau d'emplacement (ex. « 1d6 »)" guessed={g('upcastDice')}>
+                          <input value={form.upcastDice ?? ''} placeholder="aucun" onChange={(e) => set('upcastDice', e.target.value)} />
+                        </F>
+                        <F label="Cibles ou rayons en plus par niveau d'emplacement" guessed={g('upcastTargets')}>
+                          <input
+                            type="number"
+                            min={0}
+                            max={10}
+                            value={form.upcastTargets ?? 0}
+                            onChange={(e) => set('upcastTargets', Math.max(0, Number(e.target.value) || 0))}
+                          />
+                        </F>
+                      </>
+                    )}
+                  </div>
+                  <p className="muted small">
+                    {scalingPreview ? `Au lancement : ${scalingPreview}.` : 'Le sort ne monte pas en puissance au lancement.'}{' '}
+                    <button type="button" className="link" onClick={guessFromText} disabled={!form.higherLevels.trim()}>
+                      Proposer d'après le texte
+                    </button>
+                    {upcastMismatch && ' ⚠️ Ces dés ne sont pas ceux des dégâts : ils ne seront pas ajoutés.'}
+                  </p>
+                </>
               )}
               {form.resolution === 'automatique' && (
                 <p className="muted small">

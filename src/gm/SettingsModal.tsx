@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { gmSettingsApi, soundsApi, uploadImage } from '../net/useSync';
+import { campaignApi, gmSettingsApi, soundsApi, uploadImage, type CampaignInfo } from '../net/useSync';
 import type { GmSettings, Sound } from '../shared/types';
 
 /** Paramètres du MJ (⚙️), enregistrés dans la base : ils restent après un redémarrage. */
@@ -22,6 +22,29 @@ export function SettingsModal({
       const snd = await soundsApi.upload(file);
       setSounds(await soundsApi.list());
       await set({ meleeSoundId: snd.id });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  // Import d'une campagne : fichier vérifié par le serveur, puis confirmation du MJ
+  const [incoming, setIncoming] = useState<CampaignInfo | null>(null);
+  const [importing, setImporting] = useState<'lecture' | 'redemarrage' | null>(null);
+  const inspectCampaign = async (file: File) => {
+    setImporting('lecture');
+    setIncoming(null);
+    try {
+      setIncoming(await campaignApi.inspect(file));
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setImporting(null);
+    }
+  };
+  const confirmImport = async () => {
+    try {
+      await campaignApi.confirm();
+      setImporting('redemarrage');
     } catch (e) {
       setError((e as Error).message);
     }
@@ -166,6 +189,51 @@ export function SettingsModal({
                       />
                     </label>
                   ))}
+                </div>
+              )}
+            </section>
+            <section className="setting">
+              <h3>Campagne (changer de PC, sauvegarde)</h3>
+              <p className="muted small">
+                Un seul fichier .jdr avec tout : personnages, bestiaire, sorts, cartes, paramètres, images et sons.
+              </p>
+              <div className="field">
+                <a className="file-btn" href={campaignApi.exportUrl} download title="Enregistrer toute la campagne dans un fichier .jdr">
+                  📤 Exporter la campagne
+                </a>
+                <label className="file-btn" title="Remplacer la campagne de ce PC par celle d'un fichier .jdr">
+                  📥 Importer une campagne…
+                  <input
+                    type="file"
+                    accept=".jdr"
+                    hidden
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (f) inspectCampaign(f);
+                    }}
+                  />
+                </label>
+              </div>
+              {importing === 'lecture' && <p className="muted small">Lecture du fichier…</p>}
+              {importing === 'redemarrage' && <p className="muted small">Import en cours : l'appli redémarre…</p>}
+              {incoming && importing !== 'redemarrage' && (
+                <div className="warn">
+                  <p>
+                    Fichier du {new Date(incoming.exportedAt).toLocaleString('fr-FR')} : {incoming.characters} personnage(s),{' '}
+                    {incoming.creatures} créature(s), {incoming.spells} sort(s), {incoming.scenes} carte(s), {incoming.files}{' '}
+                    image(s)/son(s).
+                  </p>
+                  <p>
+                    ⚠️ Il <b>remplace</b> la campagne de ce PC. Celle-ci n'est pas perdue : elle est mise de côté dans le dossier
+                    des données, <code>backups/avant-import-…</code>. L'appli va redémarrer.
+                  </p>
+                  <div className="row">
+                    <button onClick={confirmImport}>Remplacer et redémarrer</button>
+                    <button className="ghost" onClick={() => setIncoming(null)}>
+                      Annuler
+                    </button>
+                  </div>
                 </div>
               )}
             </section>

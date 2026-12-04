@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { soundsApi, spellsApi } from '../net/useSync';
 import { FX_LABELS, SPELL_FX, type FxKind, type Sound, type Spell } from '../shared/types';
 import { SpellText, spellLevelLine } from '../character/SpellText';
+import { scalingSummary } from '../shared/spellScaling';
 import { SpellEditor } from './SpellEditor';
 
 const DEFAULT_FX_COLOR = '#5be37d'; // vert « soin »
@@ -99,6 +100,7 @@ function CastSettings({ spell, onChange }: { spell: Spell; onChange: (s: Spell) 
           {spell.damage && ` · ${spell.damage}`}
           {spell.rangeM != null && ` · ${spell.rangeM.toLocaleString('fr-FR')} m`}
           {spell.rays && ` · rayons : ${Object.entries(spell.rays).map(([lvl, n]) => `${n} au niv. ${lvl}`).join(', ')}`}
+          {scalingSummary(spell.level, spell) && ` · 📈 ${scalingSummary(spell.level, spell)}`}
         </p>
       )}
       <div className="row">

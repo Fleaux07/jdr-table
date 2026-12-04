@@ -1,6 +1,7 @@
 import net from 'node:net';
 import path from 'node:path';
 import { app, BrowserWindow, Menu, screen, shell } from 'electron';
+import { applyPendingImport } from './campaignFile.js';
 import { openDatabase } from './db.js';
 import { startServer } from './server.js';
 
@@ -21,6 +22,12 @@ async function main() {
 
   // Base de données : %APPDATA%\jdr-table\campagne.db (+ copie de sauvegarde à chaque lancement)
   const dataDir = app.getPath('userData');
+  // Une campagne importée (⚙️ Paramètres) attend le redémarrage : on l'applique AVANT d'ouvrir la base.
+  try {
+    if (applyPendingImport(dataDir)) console.log('Campagne importée.');
+  } catch (e) {
+    console.error('Import de la campagne impossible :', e);
+  }
   const db = openDatabase(dataDir);
   try {
     db.backup();
@@ -35,6 +42,10 @@ async function main() {
     db,
     webDir: path.join(app.getAppPath(), 'dist-web'),
     openDataFolder: () => void shell.openPath(dataDir),
+    relaunch: () => {
+      app.relaunch();
+      app.quit();
+    },
   });
   let closed = false;
   app.on('before-quit', () => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, Asset, AssetKind, CastVisual, Character, CombatAlert, PhoneTurn, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, SpellInput, SpellSummary, SpellUsage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
+import type { Action, Asset, AssetKind, CastVisual, Character, ClassInfo, FeatInfo, RaceInfo, CombatAlert, PhoneTurn, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, SpellInput, SpellSummary, SpellUsage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
 import { FX_DURATION, preloadSprite, type ActiveFx } from '../board/FxLayer';
 import { EXPLOSION_SPRITE } from '../shared/types';
 
@@ -207,6 +207,32 @@ export async function uploadImage(file: File, kind: AssetKind): Promise<Asset> {
   return asset;
 }
 
+/** Ce que contient un fichier de campagne (.jdr) avant import. */
+export interface CampaignInfo {
+  exportedAt: string;
+  dbVersion: number;
+  files: number;
+  characters: number;
+  creatures: number;
+  spells: number;
+  scenes: number;
+}
+
+/** Campagne entière (base + images + sons) en un fichier .jdr. */
+export const campaignApi = {
+  exportUrl: '/api/campaign/export',
+  inspect: async (file: File) => {
+    const res = await fetch('/api/campaign/import', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+    if (!res.ok) throw new Error(await res.text());
+    return (await res.json()) as CampaignInfo;
+  },
+  /** Met le fichier en attente : l'appli redémarre et l'applique. */
+  confirm: async () => {
+    const res = await fetch('/api/campaign/import/confirm', { method: 'POST' });
+    if (!res.ok) throw new Error(await res.text());
+  },
+};
+
 /** Ouvre le dossier des données (base + images) dans l'Explorateur Windows. */
 export function openDataFolder() {
   return fetch('/api/open-data-folder', { method: 'POST' });
@@ -285,6 +311,21 @@ export const spellsApi = {
 // ---------------------------------------------------------------- personnages joueurs
 
 const charUrl = (id: string) => `/api/characters/${encodeURIComponent(id)}`;
+
+/** Catalogue des classes (et sous-classes) : choix de la fiche. */
+export const classesApi = {
+  list: () => api<ClassInfo[]>('/api/classes'),
+};
+
+/** Catalogue des espèces (variantes, traits par niveau) : choix de la fiche. */
+export const racesApi = {
+  list: () => api<RaceInfo[]>('/api/races'),
+};
+
+/** Catalogue des dons (MdJ 2024 chapitre 5). */
+export const featsApi = {
+  list: () => api<FeatInfo[]>('/api/feats'),
+};
 
 export const charactersApi = {
   list: () => api<CharacterSummary[]>('/api/characters'),

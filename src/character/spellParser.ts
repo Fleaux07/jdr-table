@@ -1,3 +1,4 @@
+import { guessScaling } from '../shared/spellScaling';
 import type { Ability, SpellInput } from '../shared/types';
 
 /** Un sort vide pour l'éditeur. */
@@ -24,6 +25,9 @@ export const EMPTY_SPELL: SpellInput = {
   damage: '',
   rangeM: null,
   rays: null,
+  cantripDice: null,
+  upcastDice: '',
+  upcastTargets: 0,
   rollEffect: 'degats',
   addAbilityMod: false,
   fx: '',
@@ -169,7 +173,23 @@ export function parseSpellText(text: string): { spell: Partial<SpellInput>; gues
     sp.damage = `${dmg[1].replace(/\s/g, '')} ${dmg[2].toLowerCase()}`;
     guessed.push('damage');
   }
+  // Montée en puissance (MdJ 2024 p. 236), lue dans « Amélioration de sort mineur » / « Emplacement de niveau supérieur »
+  const scaling = guessScaling(sp.level ?? 0, sp.higherLevels);
+  Object.assign(sp, scaling);
+  if (scaling.cantripDice) guessed.push('cantripDice');
+  if (scaling.upcastDice) guessed.push('upcastDice');
+  if (scaling.upcastTargets) guessed.push('upcastTargets');
   return { spell: sp, guessed };
+}
+
+/** « 5:2d10, 11:3d10 » ↔ { "5": "2d10", "11": "3d10" } (dés d'un sort mineur à partir d'un niveau de personnage). */
+export function cantripToText(dice: Record<string, string> | null): string {
+  return dice ? Object.entries(dice).map(([lvl, d]) => `${lvl}:${d}`).join(', ') : '';
+}
+export function textToCantrip(text: string): Record<string, string> | null {
+  const out: Record<string, string> = {};
+  for (const m of text.matchAll(/(\d+)\s*:\s*(\d+\s*d\s*\d+)/gi)) out[m[1]] = m[2].replace(/\s/g, '').toLowerCase();
+  return Object.keys(out).length ? out : null;
 }
 
 /** « 5:2, 11:3, 17:4 » ↔ { "5": 2, "11": 3, "17": 4 } (nombre de rayons à partir d'un niveau de personnage). */

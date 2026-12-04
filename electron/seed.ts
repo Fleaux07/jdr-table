@@ -1,191 +1,8 @@
-import type { CharacterData, Creature, SpellData, SpellMechanics } from '../src/shared/types.js';
+import type { Ability, CreatureSize, FeatInfo, SpellData, SpellMechanics, TraitEffect } from '../src/shared/types.js';
 
-/**
- * Exemples ajoutés à la création de la base.
- * Contenu issu du System Reference Document 5.1 (Wizards of the Coast), licence CC-BY-4.0.
- */
-const SOURCE = 'SRD 5.1 (CC-BY-4.0)';
-
-const base = {
-  kind: 'monster',
-  saves: {},
-  skills: {},
-  damageVulnerabilities: '',
-  damageResistances: '',
-  damageImmunities: '',
-  conditionImmunities: '',
-  classLevel: '',
-  bonusActions: [],
-  reactions: [],
-  legendaryActions: [],
-  notes: '',
-  tokenAssetId: null,
-  source: SOURCE,
-  spellcasting: null,
-} satisfies Partial<Creature>;
-
-export const SRD_CREATURES: Omit<Creature, 'id'>[] = [
-  {
-    ...base,
-    name: 'Gobelin',
-    size: 'small',
-    creatureType: 'humanoïde (gobelinoïde)',
-    alignment: 'neutre mauvais',
-    ac: 15,
-    acNote: 'armure de cuir, bouclier',
-    hpMax: 7,
-    hitDice: '2d6',
-    speed: { walk: 9 },
-    abilities: { str: 8, dex: 14, con: 10, int: 10, wis: 8, cha: 8 },
-    skills: { Discrétion: 6 },
-    senses: 'vision dans le noir 18 m',
-    passivePerception: 9,
-    languages: 'commun, gobelin',
-    cr: '1/4',
-    xp: 50,
-    proficiencyBonus: 2,
-    traits: [
-      {
-        name: 'Fuite agile',
-        desc: "Le gobelin peut effectuer l'action Se désengager ou Se cacher par une action bonus à chacun de ses tours.",
-      },
-    ],
-    actions: [
-      {
-        name: 'Cimeterre',
-        desc: 'Attaque au corps à corps avec une arme : +4 pour toucher, allonge 1,50 m, une cible. Touché : 5 (1d6 + 2) dégâts tranchants.',
-      },
-      {
-        name: 'Arc court',
-        desc: 'Attaque à distance avec une arme : +4 pour toucher, portée 24/96 m, une cible. Touché : 5 (1d6 + 2) dégâts perforants.',
-      },
-    ],
-  },
-  {
-    ...base,
-    name: 'Loup',
-    size: 'medium',
-    creatureType: 'bête',
-    alignment: 'sans alignement',
-    ac: 13,
-    acNote: 'armure naturelle',
-    hpMax: 11,
-    hitDice: '2d8 + 2',
-    speed: { walk: 12 },
-    abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 },
-    skills: { Discrétion: 4, Perception: 3 },
-    senses: '',
-    passivePerception: 13,
-    languages: '—',
-    cr: '1/4',
-    xp: 50,
-    proficiencyBonus: 2,
-    traits: [
-      {
-        name: 'Odorat et ouïe aiguisés',
-        desc: "Le loup a un avantage aux jets de Sagesse (Perception) qui reposent sur l'ouïe ou l'odorat.",
-      },
-      {
-        name: 'Tactique de groupe',
-        desc: "Le loup a un avantage aux jets d'attaque contre une créature si au moins un de ses alliés se trouve à 1,50 m ou moins de la créature et n'est pas incapable d'agir.",
-      },
-    ],
-    actions: [
-      {
-        name: 'Morsure',
-        desc: 'Attaque au corps à corps avec une arme : +4 pour toucher, allonge 1,50 m, une cible. Touché : 7 (2d4 + 2) dégâts perforants. Si la cible est une créature, elle doit réussir un jet de sauvegarde de Force DD 11 pour ne pas tomber à terre.',
-      },
-    ],
-  },
-  {
-    ...base,
-    name: 'Ogre',
-    size: 'large',
-    creatureType: 'géant',
-    alignment: 'chaotique mauvais',
-    ac: 11,
-    acNote: 'armure de peau',
-    hpMax: 59,
-    hitDice: '7d10 + 21',
-    speed: { walk: 12 },
-    abilities: { str: 19, dex: 8, con: 16, int: 5, wis: 7, cha: 7 },
-    senses: 'vision dans le noir 18 m',
-    passivePerception: 8,
-    languages: 'commun, géant',
-    cr: '2',
-    xp: 450,
-    proficiencyBonus: 2,
-    traits: [],
-    actions: [
-      {
-        name: 'Massue',
-        desc: 'Attaque au corps à corps avec une arme : +6 pour toucher, allonge 1,50 m, une cible. Touché : 13 (2d8 + 4) dégâts contondants.',
-      },
-      {
-        name: 'Javeline',
-        desc: 'Attaque au corps à corps ou à distance avec une arme : +6 pour toucher, allonge 1,50 m ou portée 9/36 m, une cible. Touché : 11 (2d6 + 4) dégâts perforants.',
-      },
-    ],
-  },
-];
-
-/**
- * PNJ ajoutés après coup : chacun n'est ajouté qu'une fois (clé enregistrée dans settings).
- * Traduction du SRD 5.1 ; distances converties en mètres (5 ft = 1,50 m, 30 ft = 9 m).
- */
-export const SRD_NPCS: { key: string; creature: Omit<Creature, 'id'> }[] = [
-  {
-    key: 'npc:acolyte',
-    creature: {
-      ...base,
-      kind: 'npc',
-      name: 'Acolyte',
-      size: 'medium',
-      creatureType: 'humanoïde (toutes races)',
-      alignment: 'tout alignement',
-      ac: 10,
-      acNote: '',
-      hpMax: 9,
-      hitDice: '2d8',
-      speed: { walk: 9 },
-      abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 14, cha: 11 },
-      skills: { Médecine: 4, Religion: 2 },
-      senses: '',
-      passivePerception: 12,
-      languages: 'une langue au choix (généralement le commun)',
-      cr: '1/4',
-      xp: 50,
-      proficiencyBonus: 2,
-      traits: [],
-      actions: [
-        {
-          name: 'Gourdin',
-          desc: 'Attaque au corps à corps avec une arme : +2 pour toucher, allonge 1,50 m, une cible. Touché : 2 (1d4) dégâts contondants.',
-        },
-      ],
-      notes:
-        "Les acolytes sont des membres subalternes du clergé, qui répondent généralement à un prêtre. Ils remplissent diverses fonctions au temple et reçoivent de leur divinité un modeste pouvoir d'incantation.",
-      source: `${SOURCE}, traduit`,
-      // « The acolyte is a 1st-level spellcaster… has the following cleric spells prepared »
-      spellcasting: {
-        ability: 'wis',
-        saveDc: 12,
-        attackBonus: 4,
-        casterLevel: 1,
-        spellList: 'clerc',
-        slots: { 1: 3 },
-        spells: [
-          { name: 'lumière', nameEn: 'light', level: 0, uses: 'à volonté' },
-          { name: 'flamme sacrée', nameEn: 'sacred flame', level: 0, uses: 'à volonté' },
-          { name: 'thaumaturgie', nameEn: 'thaumaturgy', level: 0, uses: 'à volonté' },
-          { name: 'bénédiction', nameEn: 'bless', level: 1, uses: '' },
-          { name: 'soins', nameEn: 'cure wounds', level: 1, uses: '' },
-          { name: 'sanctuaire', nameEn: 'sanctuary', level: 1, uses: '' },
-        ],
-      },
-    },
-  },
-];
+// Catalogues de RÈGLES uniquement (sorts de départ, classes, espèces, dons), appliqués une fois chacun.
+// Les données de CAMPAGNE (bestiaire, PNJ, personnages joueurs) ne sont pas dans le code : elles vivent dans la base
+// et passent d'un PC à l'autre par ⚙️ Paramètres → Exporter / Importer la campagne (.jdr).
 
 /**
  * Sorts remplis à la main par le MJ : chacun n'est appliqué qu'une fois (clé dans settings).
@@ -337,88 +154,270 @@ export const SPELLS: { key: string; spell: SpellData; mechanics?: SpellMechanics
 ];
 
 /**
- * Personnages joueurs, recopiés depuis leur fiche papier (seulement ce qui y est écrit).
- * Chacun n'est importé qu'une fois (clé dans settings).
+ * Catalogue des classes et de leurs sous-classes (Manuel des joueurs 2024). Chacune n'est appliquée qu'une fois
+ * (clé dans settings) : une classe déjà en base (même nom) est complétée, pas recréée.
+ * `aliases` : anciens noms de la sous-classe écrits sur les fiches, renommés au nom du livre.
  */
-export const PLAYER_CHARACTERS: CharacterData[] = [
+export const CLASSES: {
+  key: string;
+  name: string;
+  hitDie: string;
+  spellAbility: Ability | null;
+  saveProfs: Ability[];
+  subclassLevel: number;
+  source: string;
+  subclasses: { name: string; aliases?: string[]; source: string }[];
+}[] = [
   {
-    key: 'pc:nalna',
-    name: 'Nalna',
-    playerName: '',
-    race: { name: 'Tieffelin', size: 'medium', speedM: 9 },
-    background: { name: 'Hanté' },
-    alignment: 'Loyal neutre',
-    xp: 0,
-    abilities: { str: 12, dex: 12, con: 14, int: 14, wis: 11, cha: 14 },
+    key: 'class:occultiste',
+    name: 'Occultiste',
+    // MdJ 2024 p. 135 (Traits de base) : d8 par niveau, Sagesse et Charisme ; p. 136 : Charisme, caractéristique d'incantation
+    hitDie: 'd8',
+    spellAbility: 'cha',
     saveProfs: ['wis', 'cha'],
-    skillProfs: { arcana: 1, intimidation: 1, investigation: 1, survival: 1 },
-    ac: 12,
+    // MdJ 2024 p. 136 : « Niveau 3 : Sous-classe d'Occultiste »
+    subclassLevel: 3,
+    source: 'Manuel des joueurs 2024, p. 134',
+    // MdJ 2024 p. 143 : Protecteur Fiélon
+    subclasses: [{ name: 'Protecteur Fiélon', aliases: ['Fiélon'], source: 'Manuel des joueurs 2024, p. 143' }],
+  },
+];
+
+/**
+ * Catalogue des dons (Manuel des joueurs 2024, chapitre 5). Ids stables (« feat:… ») : les dons des personnages y
+ * sont liés. Pour l'instant : les 10 dons d'origines (p. 200-202). Un don ne se prend qu'une fois, sauf « Répétable »
+ * (p. 199). Les effets que l'appli ne sait pas calculer restent dans le texte.
+ */
+const MDJ_FEAT = (p: number) => `Manuel des joueurs 2024, p. ${p}`;
+export const FEATS: FeatInfo[] = [
+  {
+    id: 'feat:bagarreur-de-tavernes',
+    name: 'Bagarreur de tavernes',
+    category: 'origines',
+    prerequisite: '',
+    repeatable: false,
+    description: [
+      'Vous recevez les bénéfices suivants.',
+      "Attaque à mains nues améliorée. Lorsque vous touchez avec votre attaque à mains nues et infligez des dégâts, vous pouvez infliger un total de dégâts contondants égal à 1d4 + votre modificateur de Force à la place des dégâts normaux d'attaque à mains nues.",
+      "Relancer des dégâts. Chaque fois que vous jouez un dé de dégâts pour votre attaque à mains nues, vous pouvez relancer le dé si le résultat est un 1, le nouveau jet s'appliquant alors.",
+      'Armement improvisé. Vous avez la maîtrise des armes improvisées.',
+      "Bourrade. Lorsque vous touchez une créature avec une attaque à mains nues dans le cadre de votre action Attaque à votre tour, vous pouvez infliger les dégâts de l'attaque à la cible et la repousser de 1,50 m. Vous ne pouvez recourir à ce bénéfice qu'une seule fois par tour.",
+    ].join('\n'),
+    // MdJ 2024 p. 200 : Armement improvisé
+    effects: [{ type: 'maitrise', kind: 'arme', key: 'armes improvisées' }],
+    source: MDJ_FEAT(200),
+  },
+  {
+    id: 'feat:chanceux',
+    name: 'Chanceux',
+    category: 'origines',
+    prerequisite: '',
+    repeatable: false,
+    description: [
+      'Vous recevez les bénéfices suivants.',
+      'Points de chance. Vous disposez d\'un nombre de points de chance égal à votre bonus de maîtrise et pouvez les dépenser pour obtenir les bénéfices suivants. Vous récupérez les points de chance dépensés en terminant un Repos long.',
+      "Avantage. Lorsque vous jouez un d20 dans le cadre d'un Test d20, vous pouvez dépenser 1 point de chance pour vous octroyer l'Avantage à ce jet.",
+      "Désavantage. Lorsqu'une créature joue un d20 dans le cadre d'un jet d'attaque contre vous, vous pouvez dépenser 1 point de chance pour lui imposer le Désavantage à ce jet.",
+    ].join('\n'),
+    // MdJ 2024 p. 200 : points de chance = bonus de maîtrise, récupérés par un Repos long
+    effects: [{ type: 'utilisations', uses: 'maitrise', recharge: 'repos_long' }],
+    source: MDJ_FEAT(200),
+  },
+  {
+    id: 'feat:doue',
+    name: 'Doué',
+    category: 'origines',
+    prerequisite: '',
+    repeatable: true,
+    description: [
+      "Vous recevez la maîtrise d'une combinaison au choix de trois compétences ou outils.",
+      "Répétable. Vous pouvez sélectionner ce don plus d'une fois.",
+    ].join('\n'),
+    // MdJ 2024 p. 201 : trois compétences ou outils au choix
+    effects: [
+      { type: 'choix', key: 'maitrises', label: 'Compétences ou outils maîtrisés', kind: 'competence_ou_outil', options: [], count: 3, grants: 'maitrise' },
+    ],
+    source: MDJ_FEAT(201),
+  },
+  {
+    id: 'feat:faconneur',
+    name: 'Façonneur',
+    category: 'origines',
+    prerequisite: '',
+    repeatable: false,
+    description: [
+      'Vous recevez les bénéfices suivants.',
+      "Maîtrise d'outils. Vous recevez la maîtrise de trois outils d'artisan choisis dans la table Façonnage rapide.",
+      "Ristourne. Chaque fois que vous achetez un objet non magique, vous bénéficiez d'une réduction de 20 %.",
+      "Façonnage rapide. Lorsque vous terminez un Repos long, vous pouvez fabriquer une pièce d'équipement de la table Façonnage rapide, à condition de disposer des outils d'artisan associés à cet objet et d'en avoir la maîtrise. L'objet dure jusqu'à ce que vous terminiez un autre Repos long, après quoi il se désagrège.",
+      'Façonnage rapide (outils d\'artisan : équipement fabriqué)',
+      'Outils de bricoleur : boîte à amadou, cloche, pelle',
+      'Outils de charpentier : échelle, torche',
+      'Outils de forgeron : billes, chausse-trappes, grappin, pot en fer, seau',
+      'Outils de maçon : palan',
+      'Outils de menuisier : gourdin, massue, bâton de combat',
+      'Outils de potier : cruche, lampe',
+      'Outils de tanneur : étui, sacoche',
+      'Outils de tisserand : corde, filet, panier, tente',
+    ].join('\n'),
+    // MdJ 2024 p. 201 : trois outils parmi ceux de la table Façonnage rapide
+    effects: [
+      {
+        type: 'choix', key: 'outils', label: "Outils d'artisan maîtrisés", kind: 'outil', count: 3, grants: 'maitrise',
+        options: [
+          'Outils de bricoleur', 'Outils de charpentier', 'Outils de forgeron', 'Outils de maçon',
+          'Outils de menuisier', 'Outils de potier', 'Outils de tanneur', 'Outils de tisserand',
+        ],
+      },
+    ],
+    source: MDJ_FEAT(201),
+  },
+  {
+    id: 'feat:guerisseur',
+    name: 'Guérisseur',
+    category: 'origines',
+    prerequisite: '',
+    repeatable: false,
+    description: [
+      'Vous recevez les bénéfices suivants.',
+      "Soigneur de bataille. Si vous disposez d'une trousse de soins, vous pouvez en dépenser une utilisation pour soigner une créature dans un rayon de 1,50 m par une action Utilisation. La créature soignée peut dépenser l'un de ses dés de vie, et c'est vous qui lancez ce dé. La créature récupère autant de points de vie que le total obtenu + votre bonus de maîtrise.",
+      "Relance des soins. Chaque fois que vous lancez un dé pour déterminer le nombre de points de vie que vous faites récupérer avec un sort ou le bénéfice Soigneur de bataille de ce don, vous pouvez relancer le dé si le résultat est un 1, le nouveau jet s'appliquant alors.",
+    ].join('\n'),
+    effects: [],
+    source: MDJ_FEAT(201),
+  },
+  {
+    id: 'feat:initie-a-la-magie',
+    name: 'Initié à la magie',
+    category: 'origines',
+    prerequisite: '',
+    repeatable: true,
+    description: [
+      'Vous recevez les bénéfices suivants.',
+      "Deux sorts mineurs. Vous apprenez deux sorts mineurs de votre choix issus de la liste de sorts du Clerc, du Druide ou du Magicien. L'Intelligence, la Sagesse ou le Charisme est votre caractéristique d'incantation pour les sorts de ce don (décidez laquelle à l'acquisition du don).",
+      "Sort du 1er niveau. Choisissez un sort du 1er niveau dans la même liste de sorts où vous avez choisi les sorts mineurs de ce don. Ce sort est toujours considéré comme préparé pour vous. Vous pouvez le lancer une fois sans dépenser d'emplacement de sort et récupérez cette aptitude en terminant un Repos long. Vous pouvez aussi lancer ce même sort avec vos éventuels emplacements de sort.",
+      "Changement de sort. Chaque fois que vous gagnez un niveau, vous pouvez remplacer l'un des sorts choisis dans le cadre de ce don par un autre sort du même niveau figurant dans la liste de sorts choisie.",
+      "Répétable. Vous pouvez sélectionner ce don plus d'une fois, mais devez choisir une liste de sorts différente à chaque fois.",
+    ].join('\n'),
+    // MdJ 2024 p. 201 : liste (Clerc, Druide, Magicien), caractéristique (Int, Sag, Cha), 2 sorts mineurs, 1 sort du 1er niveau
+    effects: [
+      { type: 'choix', key: 'liste', label: 'Liste de sorts', kind: 'liste_sorts', options: ['Clerc', 'Druide', 'Magicien'], count: 1 },
+      { type: 'choix', key: 'spell_ability', label: "Caractéristique d'incantation", kind: 'caracteristique', options: ['int', 'wis', 'cha'], count: 1 },
+      { type: 'choix', key: 'sorts_mineurs', label: 'Sorts mineurs', kind: 'sort', options: [], count: 2, grants: 'sort', spellLevel: 0, spellListFrom: 'liste' },
+      { type: 'choix', key: 'sort_niveau_1', label: 'Sort du 1er niveau', kind: 'sort', options: [], count: 1, grants: 'sort', spellLevel: 1, spellListFrom: 'liste' },
+    ],
+    source: MDJ_FEAT(201),
+  },
+  {
+    id: 'feat:musicien',
+    name: 'Musicien',
+    category: 'origines',
+    prerequisite: '',
+    repeatable: false,
+    description: [
+      'Vous recevez les bénéfices suivants.',
+      'Formation aux instruments. Vous recevez la maîtrise de trois instruments de musique de votre choix.',
+      "Chant d'encouragement. À la fin d'un Repos court ou long, vous pouvez jouer un morceau sur l'un des instruments de musique dont vous avez la maîtrise et octroyer l'Inspiration héroïque aux alliés qui l'entendent. Vous pouvez affecter de cette manière un nombre d'alliés égal à votre bonus de maîtrise.",
+    ].join('\n'),
+    // MdJ 2024 p. 201 : trois instruments au choix (pas encore de catalogue des outils : nom libre)
+    effects: [{ type: 'choix', key: 'instruments', label: 'Instruments de musique maîtrisés', kind: 'outil', options: [], count: 3, grants: 'maitrise' }],
+    source: MDJ_FEAT(201),
+  },
+  {
+    id: 'feat:robuste',
+    name: 'Robuste',
+    category: 'origines',
+    prerequisite: '',
+    repeatable: false,
+    description:
+      'Votre maximum de points de vie augmente d\'un montant égal au double de votre niveau de personnage quand vous recevez ce don. Chaque fois que vous gagnez un niveau de personnage par la suite, votre maximum de points de vie augmente de 2 pv supplémentaires.',
+    // MdJ 2024 p. 202 : + 2 × niveau de personnage
+    effects: [{ type: 'pv_max_par_niveau', n: 2 }],
+    source: MDJ_FEAT(202),
+  },
+  {
+    id: 'feat:sauvagerie-martiale',
+    name: 'Sauvagerie martiale',
+    category: 'origines',
+    prerequisite: '',
+    repeatable: false,
+    description:
+      "Vous êtes formé à porter des coups dévastateurs. Une fois par tour, lorsque vous touchez une cible avec une arme, vous pouvez lancer deux fois les dés de dégâts de l'arme et utiliser l'un ou l'autre résultat contre la cible.",
+    effects: [],
+    source: MDJ_FEAT(202),
+  },
+  {
+    id: 'feat:vigilant',
+    name: 'Vigilant',
+    category: 'origines',
+    prerequisite: '',
+    repeatable: false,
+    description: [
+      'Vous recevez les bénéfices suivants.',
+      "Maîtrise de l'Initiative. Lorsque vous jouez l'Initiative, ajoutez votre bonus de maîtrise au jet.",
+      "Échange d'Initiative. Aussitôt après avoir joué l'Initiative, vous pouvez échanger votre Initiative avec celle d'un allié volontaire pour le combat à venir. Un tel échange est impossible si vous-même ou l'allié désigné subissez l'état Neutralisé.",
+    ].join('\n'),
+    // MdJ 2024 p. 202 : + bonus de maîtrise à l'Initiative
+    effects: [{ type: 'initiative', bonus: 'maitrise' }],
+    source: MDJ_FEAT(202),
+  },
+];
+
+/**
+ * Catalogue des espèces (Manuel des joueurs 2024, p. 177 et 186-197). Chacune n'est appliquée qu'une fois (clé dans
+ * settings). Une espèce comprend un type de créature, une taille (parfois au choix), une Vitesse et des traits spéciaux
+ * (p. 177) ; elle ne donne PAS de bonus de caractéristique (ils viennent de l'historique, p. 177).
+ * Chaque trait cite sa page ; `variant` = nom de la variante qui seule le reçoit ; `minLevel` = niveau de personnage.
+ * Lot 2 : à remplir espèce par espèce, page lue.
+ */
+export const RACES: {
+  key: string;
+  name: string;
+  creatureType: string;
+  sizes: CreatureSize[]; // la première est la taille par défaut
+  speedM: number;
+  variantLabel: string;
+  source: string;
+  variants: { name: string; description: string; source: string }[];
+  traits: { name: string; variant?: string; minLevel: number; description: string; effects: TraitEffect[]; source: string }[];
+}[] = [
+  {
+    // MdJ 2024 p. 193 : Traits des humains
+    key: 'race:humain',
+    name: 'Humain',
+    creatureType: 'Humanoïde',
+    // « M (moyenne, entre 1,20 m et 2,15 m) ou P (petite, de 60 cm à 1,20 m), à choisir lors de la sélection de l'espèce »
+    sizes: ['medium', 'small'],
     speedM: 9,
-    hpMax: 10,
-    profWeapons: 'armes courantes',
-    profArmor: 'armures légères',
-    profTools: '',
-    languages: 'commun, céleste, commun des profondeurs, infernal',
-    coins: { cp: 0, sp: 0, ep: 0, gp: 90, pp: 0 },
-    personality: '...',
-    ideals: '',
-    bonds: '',
-    flaws: 'aucun',
-    age: '20',
-    height: '1,65 m',
-    weight: '60 kg',
-    eyes: 'marron',
-    skin: 'rouge',
-    hair: 'roux',
-    appearance: 'belle',
-    backstory: 'Hanté\n...',
-    notes:
-      'Race sur la fiche : « Tieffelin (f) ». « Liste de sorts étendue » porte un astérisque sur la fiche. ' +
-      "Équipement (total indiqué sur la fiche) : 60,75 kg, coût 177,4 po.",
-    classes: [{ name: 'Occultiste', subclass: 'Fiélon', level: 1, hitDie: 'd8', spellAbility: 'cha', saveProfs: ['wis', 'cha'] }],
-    spells: [
-      { name: 'Décharge occulte', level: 0 },
-      { name: 'Prestidigitation', level: 0 },
-      { name: 'Trait ensorcelé', level: 1 },
-      { name: 'Injonction', level: 1 },
-    ],
-    spellSlots: [{ level: 1, kind: 'pacte', max: 1 }],
-    items: [
-      { name: 'Dague', quantity: 2, category: 'arme', properties: 'finesse, légère, lancer (portée 6 m/18 m)' },
-      { name: 'Hachette', quantity: 1, category: 'arme', properties: 'légère, lancer (portée 6 m/18 m)' },
-      { name: 'Armure de cuir', quantity: 1, category: 'armure' },
-      { name: 'Focaliseur arcanique/sceptre', quantity: 1 },
-      { name: 'Sac à dos', quantity: 1 },
-      { name: 'Pied-de-biche', quantity: 2 },
-      { name: 'Marteau', quantity: 2 },
-      { name: 'Piton', quantity: 10 },
-      { name: 'Torche', quantity: 13 },
-      { name: "Boîte d'allume-feu", quantity: 2 },
-      { name: 'Rations/1 jour', quantity: 10 },
-      { name: 'Gourde', quantity: 1 },
-      { name: 'Corde en chanvre de 15 m', quantity: 1 },
-      { name: 'Coffre', quantity: 1 },
-      { name: 'Symbole sacré/amulette', quantity: 1 },
-      { name: 'Eau bénite/flasque', quantity: 1 },
-      { name: 'Menottes', quantity: 1 },
-      { name: 'Miroir en acier', quantity: 1 },
-      { name: 'Huile/flasque', quantity: 1 },
-      { name: 'Vêtements communs', quantity: 1 },
-      { name: 'Pieu en bois', quantity: 3 },
-      { name: 'Babiole spéciale', quantity: 1 },
-    ],
-    attacks: [
-      { name: 'Dague', attackBonus: '+3', damage: '1d4+1 perforant', notes: 'finesse, légère, lancer (portée 6 m/18 m)', item: 'Dague' },
-      { name: 'Hachette', attackBonus: '+3', damage: '1d6+1 tranchant', notes: 'légère, lancer (portée 6 m/18 m)', item: 'Hachette' },
-    ],
-    features: [
-      { name: 'Liste de sorts étendue', sourceType: 'classe', source: 'Occultiste', level: 1 },
-      { name: 'Bénédiction du ténébreux', sourceType: 'classe', source: 'Occultiste', level: 1 },
-      { name: 'Magie de pacte', sourceType: 'classe', source: 'Occultiste', level: 1 },
-      { name: 'Vision dans le noir (18 m)', sourceType: 'race', source: 'Tieffelin' },
-      { name: 'Résistance infernale (feu)', sourceType: 'race', source: 'Tieffelin' },
-      { name: 'Ascendance infernale (thaumaturgie à volonté)', sourceType: 'race', source: 'Tieffelin' },
-      { name: 'Coeur des ténèbres', sourceType: 'historique', source: 'Hanté' },
+    variantLabel: '', // pas de variante
+    source: 'Manuel des joueurs 2024, p. 193',
+    variants: [],
+    traits: [
+      {
+        name: 'Compétent',
+        minLevel: 1,
+        description: "Vous recevez la maîtrise d'une compétence de votre choix.",
+        effects: [
+          { type: 'choix', key: 'competence', label: 'Compétence maîtrisée', kind: 'competence', options: [], count: 1, grants: 'maitrise' },
+        ],
+        source: 'Manuel des joueurs 2024, p. 193',
+      },
+      {
+        // Inspiration héroïque (case de la fiche, MdJ 2024 p. 368) : à cocher par le MJ après un Repos long (pas encore de repos dans l'appli)
+        name: 'Ingénieux',
+        minLevel: 1,
+        description: "Vous recevez l'Inspiration héroïque chaque fois que vous terminez un Repos long.",
+        effects: [],
+        source: 'Manuel des joueurs 2024, p. 193',
+      },
+      {
+        // Choix dans le catalogue des dons (FEATS), catégorie Origines ; la réponse est l'id du don
+        name: 'Polyvalent',
+        minLevel: 1,
+        description: "Vous recevez le don d'origines de votre choix (cf. chapitre 5). Doué est recommandé.",
+        effects: [{ type: 'choix', key: 'don', label: "Don d'origines", kind: 'don', options: [], count: 1, grants: 'don', featCategory: 'origines' }],
+        source: 'Manuel des joueurs 2024, p. 193',
+      },
     ],
   },
 ];

@@ -20,6 +20,7 @@ import type {
 } from '../src/shared/types.js';
 import type { Db } from './db.js';
 import { CastManager } from './cast.js';
+import { inspectCampaign, stagePendingImport } from './campaignFile.js';
 import { isDead, SPELL_FX } from '../src/shared/types.js';
 import { concentrationDc, type CombatEventMap } from './combat.js';
 import { SceneStore, toPlayerView } from './state.js';
@@ -31,6 +32,7 @@ export interface ServerOptions {
   dev: boolean; // en dev : Vite sert le site avec rechargement à chaud
   port: number;
   openDataFolder: () => void; // ouvre le dossier des données dans l'Explorateur
+  relaunch: () => void; // redémarre l'appli (après un import de campagne)
 }
 
 interface Client {
@@ -123,6 +125,57 @@ export async function startServer(opts: ServerOptions) {
     res.json({ ok: true });
   });
 
+  // --- Campagne entière (base + images + sons) en un fichier .jdr : changer de PC, sauvegarde ailleurs ---
+  app.get('/api/campaign/export', gmOnly, (_req, res) => {
+    store.saveNow(); // la scène en cours aussi
+    const d = new Date();
+    const p2 = (n: number) => String(n).padStart(2, '0');
+    const name = `JDR-campagne-${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}.jdr`;
+    const tmp = path.join(os.tmpdir(), `jdr-export-${process.pid}-${Date.now()}.jdr`);
+    try {
+      db.exportCampaign(tmp);
+    } catch (e) {
+      fs.rmSync(tmp, { force: true });
+      res.status(500).send('Export impossible : ' + (e as Error).message);
+      return;
+    }
+    res.download(tmp, name, () => fs.rmSync(tmp, { force: true }));
+  });
+
+  // Import en deux temps : 1) on reçoit et vérifie le fichier, le MJ voit ce qu'il contient ;
+  // 2) il confirme : le fichier est mis en attente et l'appli redémarre pour l'appliquer.
+  const candidate = path.join(os.tmpdir(), `jdr-import-${process.pid}.jdr`);
+  app.post('/api/campaign/import', gmOnly, (req, res) => {
+    fs.rmSync(candidate, { force: true });
+    const out = fs.createWriteStream(candidate);
+    req.pipe(out); // en flux : pas de limite de taille en mémoire (sons, grandes cartes)
+    out.on('error', (e) => res.status(500).send('Fichier illisible : ' + e.message));
+    out.on('finish', () => {
+      try {
+        res.json(inspectCampaign(candidate, db.schemaVersion));
+      } catch (e) {
+        fs.rmSync(candidate, { force: true });
+        res.status(400).send((e as Error).message);
+      }
+    });
+  });
+  app.post('/api/campaign/import/confirm', gmOnly, (_req, res) => {
+    if (!fs.existsSync(candidate)) {
+      res.status(400).send("Aucun fichier reçu : choisis d'abord le fichier .jdr.");
+      return;
+    }
+    try {
+      inspectCampaign(candidate, db.schemaVersion); // encore une fois, au cas où
+      stagePendingImport(db.dataDir, candidate);
+      fs.rmSync(candidate, { force: true });
+    } catch (e) {
+      res.status(400).send((e as Error).message);
+      return;
+    }
+    res.json({ ok: true });
+    setTimeout(() => opts.relaunch(), 300); // laisse partir la réponse
+  });
+
   // --- Cartes enregistrées (réservé au MJ) ---
   app.get('/api/scenes', gmOnly, (_req, res) => {
     store.saveNow(); // la liste doit refléter les toutes dernières modifications
@@ -156,6 +209,12 @@ export async function startServer(opts: ServerOptions) {
 
   // --- Personnages joueurs (gestion réservée au MJ ; le téléphone reçoit sa fiche par la connexion temps réel) ---
   app.get('/api/characters', gmOnly, (_req, res) => res.json(db.listCharacters()));
+  // Catalogue des classes et sous-classes : listes de choix de la fiche
+  app.get('/api/classes', gmOnly, (_req, res) => res.json(db.listClasses()));
+  // Catalogue des espèces (variantes et traits) : choix de la fiche et du futur builder
+  app.get('/api/races', gmOnly, (_req, res) => res.json(db.listRaces()));
+  // Catalogue des dons (MdJ 2024 chapitre 5) : section Dons de la fiche
+  app.get('/api/feats', gmOnly, (_req, res) => res.json(db.listFeats()));
   app.get('/api/characters/:id', gmOnly, (req, res) => {
     const c = db.getCharacter(String(req.params.id));
     if (!c) return res.status(404).send('Personnage introuvable');

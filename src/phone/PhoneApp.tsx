@@ -169,7 +169,7 @@ function CombatTab({ c, send }: { c: Character; send: (m: ClientMessage) => void
       <div className="ph-boxes">
         <Box label="Dés de vie" value={d.hitDice || '—'} sub={c.hitDiceUsed ? `${c.hitDiceUsed} utilisé(s)` : undefined} />
         <Box label="Perception passive" value={d.passivePerception} />
-        <Box label="Inspiration" value={c.inspiration ? '✨' : '—'} />
+        <Box label="Inspiration héroïque" value={c.inspiration ? '✨' : '—'} />
       </div>
       {(c.deathSuccesses > 0 || c.deathFailures > 0) && (
         <p className="ph-note">

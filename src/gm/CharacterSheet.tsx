@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ABILITY_LIST, COIN_LABELS, COIN_NAMES, FEATURE_SOURCE_LABELS, abilityShort, signed, spellLevelLabel } from '../character/common';
-import { charactersApi, uploadImage } from '../net/useSync';
+import { charactersApi, classesApi, featsApi, uploadImage } from '../net/useSync';
 import { SpellCompendium } from './SpellCompendium';
 import {
   ALIGNMENTS,
@@ -9,6 +9,10 @@ import {
   type Character,
   type CharacterAttack,
   type CharacterClass,
+  type ClassInfo,
+  type FeatCategory,
+  type FeatInfo,
+  FEAT_CATEGORY_LABELS,
   type CharacterFeature,
   type CharacterItem,
   type CharacterSpellSlot,
@@ -158,6 +162,12 @@ export function CharacterSheet({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [compendiumOpen, setCompendiumOpen] = useState(false);
+  const [catalog, setCatalog] = useState<ClassInfo[]>([]); // classes et sous-classes à choisir
+  const [featCatalog, setFeatCatalog] = useState<FeatInfo[]>([]); // dons à choisir (MdJ 2024 chapitre 5)
+  useEffect(() => {
+    classesApi.list().then(setCatalog).catch(() => {});
+    featsApi.list().then(setFeatCatalog).catch(() => {});
+  }, []);
 
   // Chargement (et rechargement quand la fiche change ailleurs, ex. PV modifiés sur le pion).
   useEffect(() => {
@@ -323,35 +333,63 @@ export function CharacterSheet({
         <Rows<CharacterClass>
           items={c.classes}
           onChange={(classes) => update({ classes })}
-          blank={() => ({ classId: '', name: '', subclass: '', level: 1, hitDie: 'd8', spellAbility: null })}
+          blank={() => ({ classId: '', name: '', subclassId: null, subclass: '', level: 1, hitDie: '', spellAbility: null })}
           addLabel="classe (multiclassage)"
-          render={(k, set) => (
-            <>
-              <LazyInput className="grow" placeholder="Classe" value={k.name} onCommit={(v) => set({ name: v })} />
-              <input className="grow" placeholder="Sous-classe" value={k.subclass} onChange={(e) => set({ subclass: e.target.value })} />
-              <label className="inline" title="Niveau">
-                niv.
-                <input type="number" className="tiny" min={1} max={20} value={k.level} onChange={(e) => set({ level: toNum(e.target.value, 1) })} />
-              </label>
-              <select value={k.hitDie} onChange={(e) => set({ hitDie: e.target.value })} title="Dé de vie">
-                {['d6', 'd8', 'd10', 'd12'].map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-              <select
-                value={k.spellAbility ?? ''}
-                onChange={(e) => set({ spellAbility: (e.target.value || null) as Ability | null })}
-                title="Caractéristique d'incantation"
-              >
-                <option value="">pas de sorts</option>
-                {ABILITY_LIST.map((a) => (
-                  <option key={a.key} value={a.key}>
-                    sorts : {a.short}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
+          render={(k, set) => {
+            const info = catalog.find((x) => x.id === k.classId);
+            const tooEarly = !!k.subclassId && info?.subclassLevel != null && k.level < info.subclassLevel;
+            return (
+              <>
+                <select
+                  className="grow"
+                  value={k.classId}
+                  onChange={(e) => {
+                    const next = catalog.find((x) => x.id === e.target.value);
+                    if (next) set({ classId: next.id, name: next.name, subclassId: null, subclass: '', hitDie: next.hitDie, spellAbility: next.spellAbility });
+                  }}
+                  title="Classe (catalogue)"
+                >
+                  {!info && <option value="">— choisir une classe —</option>}
+                  {catalog.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="grow"
+                  value={k.subclassId ?? ''}
+                  disabled={!info}
+                  onChange={(e) => {
+                    const sc = info?.subclasses.find((s) => s.id === e.target.value);
+                    set({ subclassId: sc?.id ?? null, subclass: sc?.name ?? '' });
+                  }}
+                  title={info?.subclassLevel ? `Sous-classe : au niveau ${info.subclassLevel} de ${info.name}` : 'Sous-classe'}
+                >
+                  <option value="">— pas de sous-classe —</option>
+                  {info?.subclasses.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <label className="inline" title="Niveau">
+                  niv.
+                  <input type="number" className="tiny" min={1} max={20} value={k.level} onChange={(e) => set({ level: toNum(e.target.value, 1) })} />
+                </label>
+                {info && (
+                  <span className="muted small" title="Vient de la classe (catalogue)">
+                    {info.hitDie || '—'} · {info.spellAbility ? `sorts : ${abilityShort(info.spellAbility)}` : 'pas de sorts'}
+                  </span>
+                )}
+                {tooEarly && (
+                  <span className="warn small" title={`La sous-classe se choisit au niveau ${info!.subclassLevel} de ${info!.name}`}>
+                    ⚠️ sous-classe au niv. {info!.subclassLevel}
+                  </span>
+                )}
+              </>
+            );
+          }}
         />
       </Section>
 
@@ -388,9 +426,9 @@ export function CharacterSheet({
           <Calc label="Perception passive" value={d.passivePerception} />
         </div>
         <div className="row">
-          <label className="check">
+          <label className="check" title="MdJ 2024 p. 368 : dépensez-la pour rejouer aussitôt un dé que vous venez de lancer (nouveau jet conservé). On l'a ou pas : elle ne se cumule pas.">
             <input type="checkbox" checked={c.inspiration} onChange={(e) => update({ inspiration: e.target.checked })} />
-            Inspiration
+            Inspiration héroïque
           </label>
           <span className="muted small">Jets contre la mort :</span>
           <DeathBoxes label="Succès" value={c.deathSuccesses} onChange={(v) => update({ deathSuccesses: v })} />
@@ -540,6 +578,67 @@ export function CharacterSheet({
             </>
           )}
         />
+      </Section>
+
+      <Section title="Dons" open={c.feats.length > 0}>
+        {c.feats.length === 0 && <p className="muted small">Aucun don.</p>}
+        {c.feats.map((f, i) => {
+          const info = featCatalog.find((x) => x.id === f.featId);
+          return (
+            <details key={f.id || `new-${i}`} className="cs-feat">
+              <summary>
+                <b>{f.name}</b> <span className="muted small">· {FEAT_CATEGORY_LABELS[f.category]}</span>
+                {info?.repeatable && <span className="muted small"> · répétable</span>}
+                {f.originKind === 'race_trait' ? (
+                  <span className="muted small" title="Accordé par un trait d'espèce : changer le choix du trait pour le retirer">
+                    {' '}
+                    · par l'espèce
+                  </span>
+                ) : (
+                  <button
+                    className="ghost cs-remove"
+                    title="Retirer ce don"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      update({ feats: c.feats.filter((_, j) => j !== i) });
+                    }}
+                  >
+                    ✕
+                  </button>
+                )}
+              </summary>
+              {info?.description.split('\n').map((line, k) => {
+                // « Intitulé. texte » : intitulé en gras, comme dans le livre
+                const m = /^([^.]{2,60}?)\. (.*)$/.exec(line);
+                return <p key={k} className="small">{m ? <><b>{m[1]}.</b> {m[2]}</> : line}</p>;
+              })}
+              {info && <p className="muted small">{info.source}</p>}
+            </details>
+          );
+        })}
+        <select
+          value=""
+          onChange={(e) => {
+            const f = featCatalog.find((x) => x.id === e.target.value);
+            if (f) update({ feats: [...c.feats, { id: '', featId: f.id, name: f.name, category: f.category, originKind: 'manuel', originId: '' }] });
+          }}
+          title="Un don ne se prend qu'une fois, sauf s'il est « Répétable » (MdJ 2024 p. 199)"
+        >
+          <option value="">＋ ajouter un don…</option>
+          {(Object.keys(FEAT_CATEGORY_LABELS) as FeatCategory[]).map((cat) => {
+            const list = featCatalog.filter((x) => x.category === cat);
+            return list.length ? (
+              <optgroup key={cat} label={FEAT_CATEGORY_LABELS[cat]}>
+                {list.map((x) => (
+                  <option key={x.id} value={x.id} disabled={!x.repeatable && c.feats.some((cf) => cf.featId === x.id)}>
+                    {x.name}
+                    {x.repeatable ? ' (répétable)' : ''}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null;
+          })}
+        </select>
       </Section>
 
       <Section title="Capacités et traits" open={false}>

@@ -2,3 +2,12 @@ node_modules/
 dist-web/
 dist-electron/
 release/
+
+# Données de campagne : jamais dans git (elles passent par Exporter / Importer la campagne)
+*.db
+*.db-wal
+*.db-shm
+*.jdr
+uploads/
+backups/
+.claude/worktrees/
