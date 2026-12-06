@@ -1608,7 +1608,7 @@ export function openDatabase(dataDir: string) {
 
   // ------------------------------------------------------------ espèces (catalogue) — MdJ 2024 p. 177, 186-197
   const SIZES: CreatureSize[] = ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'];
-  const TRAIT_EFFECTS = ['vision_noir', 'resistance', 'vitesse', 'vol', 'maitrise', 'sort', 'utilisations', 'choix', 'initiative', 'pv_max_par_niveau'];
+  const TRAIT_EFFECTS = ['vision_noir', 'resistance', 'vitesse', 'vol', 'maitrise', 'sort', 'utilisations', 'choix', 'initiative', 'pv_max_par_niveau', 'avantage_sauvegarde'];
 
   /** Une seule fois par espèce : complète le catalogue avec les espèces de RACES (Manuel des joueurs 2024). */
   function seedRaces() {

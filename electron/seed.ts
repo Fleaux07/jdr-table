@@ -368,8 +368,25 @@ export const FEATS: FeatInfo[] = [
  * settings). Une espèce comprend un type de créature, une taille (parfois au choix), une Vitesse et des traits spéciaux
  * (p. 177) ; elle ne donne PAS de bonus de caractéristique (ils viennent de l'historique, p. 177).
  * Chaque trait cite sa page ; `variant` = nom de la variante qui seule le reçoit ; `minLevel` = niveau de personnage.
- * Lot 2 : à remplir espèce par espèce, page lue.
+ * Lot 2 : Tieffelin, Elfe, Gnome (lignages magiques). Lots 3-4 : à remplir espèce par espèce, page lue.
  */
+const MDJ = MDJ_FEAT;
+
+// Sorts des traits d'espèce. Leur caractéristique d'incantation : Int, Sag ou Cha, choisie avec la variante
+// (choix « spell_ability », MdJ 2024 p. 189, 190, 197).
+const SPELL_ABILITY_CHOICE: TraitEffect = {
+  type: 'choix', key: 'spell_ability', label: "Caractéristique d'incantation", kind: 'caracteristique', options: ['int', 'wis', 'cha'], count: 1,
+};
+/** Sort mineur connu grâce au trait. */
+const cantrip = (spell: string): TraitEffect => ({ type: 'sort', spell, alwaysPrepared: false, freeCast: null, abilityChoice: 'spell_ability', ability: null });
+/**
+ * Sort de niveau 1+ des lignages / héritages (MdJ 2024 p. 189, 197) : toujours préparé, lançable une fois sans emplacement
+ * (récupéré au Repos long), et avec les emplacements de sort qu'on a.
+ */
+const lineageSpell = (spell: string): TraitEffect => ({ type: 'sort', spell, alwaysPrepared: true, freeCast: 'repos_long', abilityChoice: 'spell_ability', ability: null });
+const LINEAGE_SPELL_TEXT = (spell: string, level: number) =>
+  `Au niveau de personnage ${level}, vous apprenez le sort ${spell}. Il est toujours considéré comme préparé pour vous. Vous pouvez le lancer une fois sans dépenser d'emplacement de sort et récupérez cette aptitude en terminant un Repos long. Vous pouvez également le lancer avec vos éventuels emplacements de sort de niveau adéquat.`;
+
 export const RACES: {
   key: string;
   name: string;
@@ -418,6 +435,244 @@ export const RACES: {
         effects: [{ type: 'choix', key: 'don', label: "Don d'origines", kind: 'don', options: [], count: 1, grants: 'don', featCategory: 'origines' }],
         source: 'Manuel des joueurs 2024, p. 193',
       },
+    ],
+  },
+
+  {
+    // MdJ 2024 p. 196-197 : Tieffelin, Traits des tieffelins, table Héritages fiélons
+    key: 'race:tieffelin',
+    name: 'Tieffelin',
+    creatureType: 'Humanoïde',
+    // « M (moyenne, entre 1,20 m et 2,15 m) ou P (petite, de 90 cm à 1,20 m), à choisir lors de la sélection de l'espèce »
+    sizes: ['medium', 'small'],
+    speedM: 9,
+    variantLabel: 'Héritage fiélon',
+    source: MDJ(197),
+    variants: [
+      {
+        name: 'Abyssal',
+        description:
+          "L'entropie des Abysses, le chaos du Pandémonium et le désespoir des Carcères « parlent » à ces tieffelins. Cornes, fourrure, défenses et odeur corporelle distinctive ; la plupart ont du sang de démon.",
+        source: MDJ(196),
+      },
+      {
+        name: 'Chtonien',
+        description:
+          "Ces tieffelins ressentent l'attraction des Carcères, l'avidité de la Géhenne et la noirceur de l'Hadès. Certains ont un aspect cadavérique, d'autres la beauté surnaturelle d'une succube, ou un air de famille avec la guenaude nocturne, le yugoloth ou un autre ancêtre fiélon Neutre Mauvais.",
+        source: MDJ(196),
+      },
+      {
+        name: 'Infernal',
+        description:
+          "Cet héritage relie ces tieffelins à la Géhenne, aux Neuf Enfers et aux champs de bataille de l'Achéron. Cornes, épines, queue fourchue, yeux mordorés et vague relent de soufre ou de fumée.",
+        source: MDJ(196),
+      },
+    ],
+    traits: [
+      {
+        name: 'Héritage fiélon',
+        minLevel: 1,
+        description:
+          "Votre héritage vous octroie des aptitudes surnaturelles : choisissez-en un dans la table Héritages fiélons ; vous recevez le bénéfice de niveau 1 de l'héritage choisi. Aux niveaux de personnage 3 et 5, vous apprenez un sort de niveau supérieur, comme indiqué sur la table. L'Intelligence, la Sagesse ou le Charisme est votre caractéristique d'incantation pour les sorts que vous lancez avec ce trait (décidez-en lors de la sélection de l'héritage).",
+        effects: [SPELL_ABILITY_CHOICE],
+        source: MDJ(197),
+      },
+      {
+        name: 'Héritage abyssal',
+        variant: 'Abyssal',
+        minLevel: 1,
+        description: 'Vous bénéficiez de la Résistance aux dégâts de poison. Vous connaissez en outre le sort mineur bouffée de poison.',
+        effects: [{ type: 'resistance', damage: 'poison' }, cantrip('Bouffée de poison')],
+        source: MDJ(197),
+      },
+      { name: 'Rayon empoisonné', variant: 'Abyssal', minLevel: 3, description: LINEAGE_SPELL_TEXT('rayon empoisonné', 3), effects: [lineageSpell('Rayon empoisonné')], source: MDJ(197) },
+      { name: 'Immobilisation de personne', variant: 'Abyssal', minLevel: 5, description: LINEAGE_SPELL_TEXT('immobilisation de personne', 5), effects: [lineageSpell('Immobilisation de personne')], source: MDJ(197) },
+      {
+        name: 'Héritage chtonien',
+        variant: 'Chtonien',
+        minLevel: 1,
+        description: 'Vous bénéficiez de la Résistance aux dégâts nécrotiques. Vous connaissez en outre le sort mineur contact glacial.',
+        effects: [{ type: 'resistance', damage: 'nécrotiques' }, cantrip('Contact glacial')],
+        source: MDJ(197),
+      },
+      { name: 'Simulacre de vie', variant: 'Chtonien', minLevel: 3, description: LINEAGE_SPELL_TEXT('simulacre de vie', 3), effects: [lineageSpell('Simulacre de vie')], source: MDJ(197) },
+      { name: 'Rayon affaiblissant', variant: 'Chtonien', minLevel: 5, description: LINEAGE_SPELL_TEXT('rayon affaiblissant', 5), effects: [lineageSpell('Rayon affaiblissant')], source: MDJ(197) },
+      {
+        name: 'Héritage infernal',
+        variant: 'Infernal',
+        minLevel: 1,
+        description: 'Vous bénéficiez de la Résistance aux dégâts de feu. Vous connaissez en outre le sort mineur trait de feu.',
+        effects: [{ type: 'resistance', damage: 'feu' }, cantrip('Trait de feu')],
+        source: MDJ(197),
+      },
+      { name: 'Représailles infernales', variant: 'Infernal', minLevel: 3, description: LINEAGE_SPELL_TEXT('représailles infernales', 3), effects: [lineageSpell('Représailles infernales')], source: MDJ(197) },
+      { name: 'Ténèbres', variant: 'Infernal', minLevel: 5, description: LINEAGE_SPELL_TEXT('ténèbres', 5), effects: [lineageSpell('Ténèbres')], source: MDJ(197) },
+      {
+        name: "Présence d'outre-monde",
+        minLevel: 1,
+        description:
+          "Vous connaissez le sort mineur thaumaturgie. Lorsque vous le lancez avec ce trait, le sort utilise la même caractéristique d'incantation que celle du trait Héritage fiélon.",
+        effects: [cantrip('Thaumaturgie')],
+        source: MDJ(197),
+      },
+      { name: 'Vision dans le noir', minLevel: 1, description: 'Vous disposez de la Vision dans le noir sur 18 m.', effects: [{ type: 'vision_noir', m: 18 }], source: MDJ(197) },
+    ],
+  },
+
+  {
+    // MdJ 2024 p. 188-189 : Elfe, Traits des elfes, table Lignages elfiques
+    key: 'race:elfe',
+    name: 'Elfe',
+    creatureType: 'Humanoïde',
+    sizes: ['medium'], // « M (moyenne, entre 1,50 m et 1,85 m) »
+    speedM: 9,
+    variantLabel: 'Lignage elfique',
+    source: MDJ(189),
+    variants: [
+      {
+        name: 'Drow',
+        description:
+          "Les drows, qui habitent le plus souvent en Outreterre, ont été façonnés par ce monde souterrain. Certains, bien qu'ayant renoncé à l'Outreterre, en conservent la magie.",
+        source: MDJ(188),
+      },
+      {
+        name: 'Elfe sylvestre',
+        description:
+          'Les elfes sylvestres portent en eux la magie des forêts vierges. On les appelle aussi elfes sauvages, elfes verts ou elfes forestiers.',
+        source: MDJ(188),
+      },
+      {
+        name: 'Haut-elfe',
+        description: 'Les hauts-elfes ont été imprégnés de la magie des passages successifs entre Féerie et Plan Matériel.',
+        source: MDJ(188),
+      },
+    ],
+    traits: [
+      {
+        name: 'Ascendance féerique',
+        minLevel: 1,
+        description: "Vous avez l'Avantage aux jets de sauvegarde visant à éviter l'état Charmé ou à y mettre un terme.",
+        effects: [{ type: 'avantage_sauvegarde', against: 'Charmé' }],
+        source: MDJ(189),
+      },
+      {
+        name: 'Lignage elfique',
+        minLevel: 1,
+        description:
+          "Vous appartenez à un lignage qui vous octroie des aptitudes surnaturelles : choisissez-en un dans la table Lignages elfiques ; vous recevez le bénéfice de niveau 1 de ce lignage. Aux niveaux de personnage 3 et 5, vous apprenez un sort de niveau supérieur, comme indiqué sur la table. L'Intelligence, la Sagesse ou le Charisme est votre caractéristique d'incantation pour les sorts que vous lancez avec ce trait (décidez-en lors de la sélection du lignage).",
+        effects: [SPELL_ABILITY_CHOICE],
+        source: MDJ(189),
+      },
+      {
+        name: 'Lignage drow',
+        variant: 'Drow',
+        minLevel: 1,
+        description: 'La portée de votre Vision dans le noir passe à 36 m. Vous connaissez également le sort mineur lumières dansantes.',
+        effects: [{ type: 'vision_noir', m: 36 }, cantrip('Lumières dansantes')],
+        source: MDJ(189),
+      },
+      { name: 'Lueurs féeriques', variant: 'Drow', minLevel: 3, description: LINEAGE_SPELL_TEXT('lueurs féeriques', 3), effects: [lineageSpell('Lueurs féeriques')], source: MDJ(189) },
+      { name: 'Ténèbres', variant: 'Drow', minLevel: 5, description: LINEAGE_SPELL_TEXT('ténèbres', 5), effects: [lineageSpell('Ténèbres')], source: MDJ(189) },
+      {
+        name: 'Lignage sylvestre',
+        variant: 'Elfe sylvestre',
+        minLevel: 1,
+        description: 'Votre Vitesse passe à 10,50 m. Vous connaissez également le sort mineur druidisme.',
+        effects: [{ type: 'vitesse', m: 10.5 }, cantrip('Druidisme')],
+        source: MDJ(189),
+      },
+      { name: 'Grande foulée', variant: 'Elfe sylvestre', minLevel: 3, description: LINEAGE_SPELL_TEXT('grande foulée', 3), effects: [lineageSpell('Grande foulée')], source: MDJ(189) },
+      { name: 'Passage sans trace', variant: 'Elfe sylvestre', minLevel: 5, description: LINEAGE_SPELL_TEXT('passage sans trace', 5), effects: [lineageSpell('Passage sans trace')], source: MDJ(189) },
+      {
+        // Le remplacement après un Repos long n'est pas suivi par l'appli : le MJ change le sort de la fiche à la main.
+        name: 'Lignage haut-elfe',
+        variant: 'Haut-elfe',
+        minLevel: 1,
+        description:
+          'Vous connaissez le sort mineur prestidigitation. Chaque fois que vous terminez un Repos long, vous pouvez remplacer ce sort mineur par un autre sort mineur de la liste de sorts du Magicien.',
+        effects: [cantrip('Prestidigitation')],
+        source: MDJ(189),
+      },
+      { name: 'Détection de la magie', variant: 'Haut-elfe', minLevel: 3, description: LINEAGE_SPELL_TEXT('détection de la magie', 3), effects: [lineageSpell('Détection de la magie')], source: MDJ(189) },
+      { name: 'Foulée brumeuse', variant: 'Haut-elfe', minLevel: 5, description: LINEAGE_SPELL_TEXT('foulée brumeuse', 5), effects: [lineageSpell('Foulée brumeuse')], source: MDJ(189) },
+      {
+        name: 'Sens aiguisés',
+        minLevel: 1,
+        description: 'Vous bénéficiez de la maîtrise de la compétence Intuition, Perception ou Survie au choix.',
+        effects: [
+          { type: 'choix', key: 'competence', label: 'Compétence maîtrisée', kind: 'competence', options: ['insight', 'perception', 'survival'], count: 1, grants: 'maitrise' },
+        ],
+        source: MDJ(189),
+      },
+      {
+        name: 'Transe',
+        minLevel: 1,
+        description:
+          'Vous vous passez de sommeil et la magie ne peut pas vous endormir. Vous pouvez terminer un Repos long en 4 heures si vous les passez en transe méditative durant laquelle vous restez en éveil.',
+        effects: [],
+        source: MDJ(189),
+      },
+      { name: 'Vision dans le noir', minLevel: 1, description: 'Vous disposez de la Vision dans le noir sur 18 m.', effects: [{ type: 'vision_noir', m: 18 }], source: MDJ(189) },
+    ],
+  },
+
+  {
+    // MdJ 2024 p. 190 : Gnome, Traits des gnomes
+    key: 'race:gnome',
+    name: 'Gnome',
+    creatureType: 'Humanoïde',
+    sizes: ['small'], // « P (petite, entre 90 cm et 1,20 m) »
+    speedM: 9,
+    variantLabel: 'Lignage gnome',
+    source: MDJ(190),
+    variants: [
+      // Le livre ne décrit les lignages gnomes que par leurs traits (p. 190)
+      { name: 'Gnome des forêts', description: '', source: MDJ(190) },
+      { name: 'Gnome des roches', description: '', source: MDJ(190) },
+    ],
+    traits: [
+      {
+        name: 'Lignage gnome',
+        minLevel: 1,
+        description:
+          "Vous appartenez à un lignage qui vous octroie des aptitudes surnaturelles. Choisissez l'une des options ; quelle que soit celle que vous choisissez, l'Intelligence, la Sagesse ou le Charisme est votre caractéristique d'incantation pour les sorts que vous lancez avec ce trait (décidez-en lors de la sélection du lignage).",
+        effects: [SPELL_ABILITY_CHOICE],
+        source: MDJ(190),
+      },
+      {
+        name: 'Gnome des forêts',
+        variant: 'Gnome des forêts',
+        minLevel: 1,
+        description:
+          "Vous connaissez le sort mineur illusion mineure. Le sort communication avec les animaux est en outre considéré pour vous comme toujours préparé. Vous pouvez le lancer sans emplacement de sort autant de fois que votre bonus de maîtrise, et récupérez ce quota en terminant un Repos long. Vous pouvez en outre dépenser les emplacements de sort adaptés dont vous disposez pour lancer ce sort.",
+        effects: [
+          cantrip('Illusion mineure'),
+          { type: 'sort', spell: 'Communication avec les animaux', alwaysPrepared: true, freeCast: null, abilityChoice: 'spell_ability', ability: null },
+          { type: 'utilisations', uses: 'maitrise', recharge: 'repos_long' },
+        ],
+        source: MDJ(190),
+      },
+      {
+        name: 'Gnome des roches',
+        variant: 'Gnome des roches',
+        minLevel: 1,
+        description:
+          "Vous connaissez les sorts mineurs prestidigitation et réparation. Vous pouvez en outre consacrer 10 minutes à lancer prestidigitation pour créer un appareil mécanique de taille TP (CA 5, 1 pv) tel qu'un jouet, un allume-feu ou une boîte à musique. À sa création, vous déterminez sa fonction en choisissant un effet parmi ceux de prestidigitation ; l'appareil produit cet effet chaque fois que vous-même ou une autre créature entreprenez une action Bonus pour l'activer par simple contact. Si l'effet choisi comporte des options, vous devez en choisir une pour l'appareil à sa création (par exemple, pour « allumage-extinction », l'appareil allume ou éteint le feu, pas les deux). Vous pouvez avoir trois appareils actifs de ce type à la fois ; chacun tombe en morceaux 8 heures après sa création ou lorsque vous le démantelez par simple contact en entreprenant l'action Utilisation.",
+        effects: [cantrip('Prestidigitation'), cantrip('Réparation')],
+        source: MDJ(190),
+      },
+      {
+        name: 'Ruse gnome',
+        minLevel: 1,
+        description: "Vous avez l'Avantage aux jets de sauvegarde d'Intelligence, de Sagesse et de Charisme.",
+        effects: [
+          { type: 'avantage_sauvegarde', against: 'int' },
+          { type: 'avantage_sauvegarde', against: 'wis' },
+          { type: 'avantage_sauvegarde', against: 'cha' },
+        ],
+        source: MDJ(190),
+      },
+      { name: 'Vision dans le noir', minLevel: 1, description: 'Vous disposez de la Vision dans le noir sur 18 m.', effects: [{ type: 'vision_noir', m: 18 }], source: MDJ(190) },
     ],
   },
 ];

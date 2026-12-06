@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ABILITY_LIST, COIN_LABELS, COIN_NAMES, FEATURE_SOURCE_LABELS, abilityShort, signed, spellLevelLabel } from '../character/common';
-import { charactersApi, classesApi, featsApi, uploadImage } from '../net/useSync';
+import { charactersApi, classesApi, featsApi, racesApi, uploadImage } from '../net/useSync';
+import { RacePanel } from './RacePanel';
 import { SpellCompendium } from './SpellCompendium';
 import {
   ALIGNMENTS,
@@ -10,6 +11,7 @@ import {
   type CharacterAttack,
   type CharacterClass,
   type ClassInfo,
+  type RaceInfo,
   type FeatCategory,
   type FeatInfo,
   FEAT_CATEGORY_LABELS,
@@ -164,7 +166,9 @@ export function CharacterSheet({
   const [compendiumOpen, setCompendiumOpen] = useState(false);
   const [catalog, setCatalog] = useState<ClassInfo[]>([]); // classes et sous-classes à choisir
   const [featCatalog, setFeatCatalog] = useState<FeatInfo[]>([]); // dons à choisir (MdJ 2024 chapitre 5)
+  const [raceCatalog, setRaceCatalog] = useState<RaceInfo[]>([]); // espèces à choisir
   useEffect(() => {
+    racesApi.list().then(setRaceCatalog).catch(() => {});
     classesApi.list().then(setCatalog).catch(() => {});
     featsApi.list().then(setFeatCatalog).catch(() => {});
   }, []);
@@ -319,11 +323,28 @@ export function CharacterSheet({
       <Section title="Identité">
         <div className="cs-grid">
           <Txt label="Joueur" value={c.playerName} onChange={(v) => update({ playerName: v })} />
-          <LazyTxt label="Race" value={c.raceName} onChange={(v) => update({ raceName: v })} />
+          <label className="cs-field">
+            <span>Race</span>
+            <select value={c.raceName} onChange={(e) => update({ raceName: e.target.value })} title="Espèce (catalogue)">
+              <option value="">— choisir une espèce —</option>
+              {c.raceName && !raceCatalog.some((r) => r.name === c.raceName) && <option value={c.raceName}>{c.raceName}</option>}
+              {[...raceCatalog]
+                .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+                .map((r) => (
+                  <option key={r.id} value={r.name}>
+                    {r.name}
+                  </option>
+                ))}
+            </select>
+          </label>
           <LazyTxt label="Historique" value={c.backgroundName} onChange={(v) => update({ backgroundName: v })} />
           <Txt label="Alignement" value={c.alignment} list="cs-alignments" onChange={(v) => update({ alignment: v })} />
           <Num label="Points d'expérience" value={c.xp} onChange={(v) => update({ xp: v })} />
         </div>
+        {(() => {
+          const race = raceCatalog.find((r) => r.name === c.raceName);
+          return race ? <RacePanel c={c} race={race} featCatalog={featCatalog} update={update} /> : null;
+        })()}
         <datalist id="cs-alignments">
           {ALIGNMENTS.map((a) => (
             <option key={a} value={a} />

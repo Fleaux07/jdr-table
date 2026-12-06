@@ -887,7 +887,8 @@ export type TraitEffect =
       spell: string;
       alwaysPrepared: boolean; // toujours préparé (ne compte pas dans les sorts préparés)
       freeCast: 'repos_long' | null; // lançable une fois sans emplacement, récupéré par ce repos
-      abilityChoice: string | null; // clé du choix (effet « choix ») qui donne sa caractéristique d'incantation
+      // clé du choix (effet « choix ») qui donne sa caractéristique d'incantation, cherché dans tous les traits de l'espèce
+      abilityChoice: string | null;
       ability: Ability | null; // caractéristique fixée par le livre (null = celle du choix)
     }
   | {
@@ -911,6 +912,9 @@ export type TraitEffect =
       spellLevel?: number; // kind 'sort' : niveau des sorts proposés (0 = sorts mineurs)
       spellListFrom?: string; // kind 'sort' : clé du choix « liste_sorts » qui donne la classe dont viennent les sorts
     }
+  // Avantage aux jets de sauvegarde : contre un état (« Charmé » : pour l'éviter ou y mettre un terme) ou d'une
+  // caractéristique (clé : « int »)
+  | { type: 'avantage_sauvegarde'; against: string }
   | { type: 'initiative'; bonus: number | 'maitrise' } // ajouté au jet d'Initiative
   | { type: 'pv_max_par_niveau'; n: number }; // maximum de points de vie + n × niveau de personnage
 
