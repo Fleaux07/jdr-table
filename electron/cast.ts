@@ -437,6 +437,50 @@ export class CastManager {
     });
   }
 
+  /**
+   * Trait d'espèce à zone (Souffle du drakéide, MdJ 2024 p. 187) : forme choisie à chaque fois, jet de sauvegarde des
+   * créatures dans la zone, dégâts du niveau actuel. Les utilisations (bonus de maîtrise / Repos long) ne sont pas
+   * décomptées par l'appli.
+   */
+  startRaceAction(character: Character, traitId: string, shape: AreaShape) {
+    const action = character.raceActions.find((a) => a.traitId === traitId);
+    const form = action?.shapes.find((s) => s.shape === shape);
+    if (!action || !form) return this.onNotice?.(character.id, "Ce trait d'espèce n'est pas disponible : rouvre ta fiche.");
+    // Effet visuel d'après le type de dégâts (choix de l'appli, pas dans le livre)
+    const type = action.damage.split(' ').slice(1).join(' ');
+    const look: Record<string, [FxKind, string]> = {
+      feu: ['explosion', '#ff6a1a'],
+      froid: ['halo', '#9fdcff'],
+      foudre: ['foudre', '#7db8ff'],
+      acide: ['acide', '#9be04a'],
+      poison: ['acide', '#5fbf3a'],
+    };
+    const [fx, color] = look[type] ?? ['halo', '#ffb347'];
+    this.begin(character, 0, {
+      kind: 'spell',
+      name: action.name,
+      icon: '🐉',
+      rangeM: form.m, // on vise dans la longueur de la zone
+      damage: action.damage, // dés du niveau actuel (calculés par la fiche)
+      fx,
+      color,
+      startSoundUrl: null,
+      impactSoundUrl: null,
+      rays: null,
+      sprite: null,
+      auto: false,
+      heals: false,
+      extraBonus: 0,
+      save: { ability: action.save, dc: action.dc, onSuccess: action.onSuccess, areaRadiusM: form.m, areaShape: form.shape },
+      level: 0,
+      cantripDice: null,
+      upcastDice: '',
+      upcastTargets: 0,
+      casterLevel: character.derived.level,
+      slotChoices: [],
+    });
+  }
+
   /** Attaque au corps à corps avec une ligne « Attaques » de la fiche (bonus et dégâts tels qu'écrits). */
   startAttack(character: Character, attackId: string) {
     const atk = character.attacks.find((a) => a.id === attackId);

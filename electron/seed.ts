@@ -413,6 +413,7 @@ const GIANT_BOONS: [string, string, string][] = [
 
 export const RACES: {
   key: string;
+  version?: number; // à augmenter quand l'espèce change : elle est alors réappliquée au démarrage
   name: string;
   creatureType: string;
   sizes: CreatureSize[]; // la première est la taille par défaut
@@ -873,6 +874,7 @@ export const RACES: {
   {
     // MdJ 2024 p. 187 : Drakéide, Traits des drakéides, table Ancêtres draconiques
     key: 'race:drakeide',
+    version: 2, // v2 : Souffle par ancêtre, lançable depuis le téléphone
     name: 'Drakéide',
     creatureType: 'Humanoïde',
     sizes: ['medium'], // « M (moyenne, entre 1,50 m et 2,15 m) »
@@ -898,17 +900,29 @@ export const RACES: {
         effects: [{ type: 'resistance', damage } as TraitEffect],
         source: MDJ(187),
       })),
-      {
-        // Dégâts : 1d10 ; 2d10 au niveau 5, 3d10 au niveau 11, 4d10 au niveau 17
+      // Souffle : une ligne par ancêtre (le type de dégâts en dépend), lançable depuis le téléphone
+      ...DRAGONS.map(([dragon, damage]) => ({
         name: 'Souffle',
+        variant: dragon,
         minLevel: 1,
         description: [
           "Lorsque vous entreprenez l'action Attaque à votre tour, vous pouvez remplacer l'une de vos attaques par une expiration d'énergie magique sous la forme d'un Cône de 4,50 m ou d'une Ligne de 9 m de long et 1,50 m de large (choisissez la forme à chaque fois). Chaque créature prise dans la zone effectue un jet de sauvegarde de Dextérité (DD 8 + votre modificateur de Constitution + votre bonus de maîtrise). En cas d'échec, la créature subit 1d10 dégâts du type déterminé par votre trait Ascendance draconique. En cas de réussite, elle ne subit que la moitié de ces dégâts. Les dégâts augmentent de 1d10 lorsque vous atteignez les niveaux de personnage 5 (2d10), 11 (3d10) et 17 (4d10).",
           'Vous pouvez recourir à ce Souffle autant de fois que votre bonus de maîtrise, et récupérez ce quota en terminant un Repos long.',
+          `Type de dégâts de votre ancêtre : ${damage}.`,
         ].join('\n'),
-        effects: [{ type: 'utilisations', uses: 'maitrise', recharge: 'repos_long' }],
+        effects: [
+          {
+            // DD 8 + mod. de Con + bonus de maîtrise ; 1d10, puis 2d10 (niv. 5), 3d10 (niv. 11), 4d10 (niv. 17) ;
+            // moitié en cas de réussite ; Cône de 4,50 m ou Ligne de 9 m sur 1,50 m (MdJ 2024 p. 187)
+            type: 'zone_sauvegarde', save: 'dex', dcAbility: 'con', damageType: damage,
+            dice: { '1': '1d10', '5': '2d10', '11': '3d10', '17': '4d10' },
+            shapes: [{ shape: 'cone', m: 4.5 }, { shape: 'ligne', m: 9 }],
+            onSuccess: 'moitie',
+          },
+          { type: 'utilisations', uses: 'maitrise', recharge: 'repos_long' },
+        ] as TraitEffect[],
         source: MDJ(187),
-      },
+      })),
       { name: 'Vision dans le noir', minLevel: 1, description: 'Vous disposez de la Vision dans le noir sur 18 m.', effects: [{ type: 'vision_noir', m: 18 }], source: MDJ(187) },
       {
         name: 'Vol draconique',

@@ -7,7 +7,7 @@ import { FX_LABELS, SPELL_FX, type Sound, type Spell, type SpellInput } from '..
 
 /** Ce que mesure la taille de la zone, selon sa forme (MdJ 2024 p. 364, 365, 375). */
 const AREA_SIZE_WORD: Record<NonNullable<SpellInput['areaShape']>, string> = {
-  sphere: 'rayon', cube: 'arête', emanation: 'rayon', cone: 'longueur', cube_lanceur: 'arête',
+  sphere: 'rayon', cube: 'arête', emanation: 'rayon', cone: 'longueur', cube_lanceur: 'arête', ligne: 'longueur',
 };
 
 const RESOLUTIONS: { value: SpellInput['resolution']; label: string }[] = [

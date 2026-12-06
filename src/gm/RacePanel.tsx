@@ -44,6 +44,8 @@ function effectText(e: TraitEffect): string | null {
       return `Avantage aux sauvegardes : ${ABILITY_LIST.some((a) => a.key === e.against) ? abilityName(e.against) : `état ${e.against}`}`;
     case 'initiative':
       return `Initiative + ${e.bonus === 'maitrise' ? 'bonus de maîtrise' : e.bonus}`;
+    case 'zone_sauvegarde':
+      return `Lançable du téléphone : ${e.shapes.map((s) => `${s.shape === 'cone' ? 'Cône' : s.shape === 'ligne' ? 'Ligne' : s.shape} ${String(s.m).replace('.', ',')} m`).join(' ou ')} · JS ${abilityName(e.save)} · dégâts de ${e.damageType}`;
     case 'pv_max_par_niveau':
       return `PV max + ${e.n} par niveau`;
     default:

@@ -292,6 +292,8 @@ function zoneHint(shape: NonNullable<PhoneCast['save']>['areaShape'], sizeM: num
       return `Zone de ${m(sizeM)} autour de toi : touche ton nom pour lancer (toutes les créatures prises dedans font leur jet, pas toi).`;
     case 'cone':
       return `Cône de ${m(sizeM)} : choisis une créature dans la direction voulue (celles prises dans le cône font leur jet, pas toi).`;
+    case 'ligne':
+      return `Ligne de ${m(sizeM)} sur 1,50 m : choisis une créature dans la direction voulue (celles prises dans la ligne font leur jet, pas toi).`;
     case 'cube_lanceur':
       return `Cube de ${m(sizeM)} collé à toi : choisis une créature dans la direction voulue (celles prises dedans font leur jet, pas toi).`;
     case 'cube':

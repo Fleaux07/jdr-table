@@ -208,5 +208,5 @@ export function CastCards({ casts, send, autoAc }: { casts: GmCast[]; send: (m: 
 }
 
 const ZONE_WORD: Record<AreaShape, string> = {
-  sphere: 'sphère', cube: 'cube', emanation: 'émanation', cone: 'cône', cube_lanceur: 'cube depuis le lanceur',
+  sphere: 'sphère', cube: 'cube', emanation: 'émanation', cone: 'cône', cube_lanceur: 'cube depuis le lanceur', ligne: 'ligne',
 };

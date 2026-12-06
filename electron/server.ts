@@ -21,7 +21,7 @@ import type {
 import type { Db } from './db.js';
 import { CastManager } from './cast.js';
 import { inspectCampaign, stagePendingImport } from './campaignFile.js';
-import { isDead, SPELL_FX } from '../src/shared/types.js';
+import { isDead, SPELL_FX, type AreaShape } from '../src/shared/types.js';
 import { concentrationDc, type CombatEventMap } from './combat.js';
 import { SceneStore, toPlayerView } from './state.js';
 import { pointVisibleThroughFog } from '../src/shared/geometry.js';
@@ -709,6 +709,12 @@ export async function startServer(opts: ServerOptions) {
         if (store.phoneInitiative(client.characterId, Number(msg.d20))) broadcastState();
       } else if (msg.type === 'qr' && client?.role === 'gm') {
         setQr(typeof msg.characterId === 'string' ? msg.characterId : null);
+      } else if (client?.role === 'sheet' && client.characterId && msg.type === 'race/start') {
+        // Téléphone : trait d'espèce à zone de SON personnage (Souffle) ; la forme doit être une de celles du trait.
+        const character = db.getCharacter(client.characterId);
+        if (character && typeof msg.traitId === 'string' && typeof msg.shape === 'string') {
+          casts.startRaceAction(character, msg.traitId, msg.shape as AreaShape);
+        }
       } else if (client?.role === 'sheet' && client.characterId && (msg.type.startsWith('cast/') || msg.type === 'attack/start')) {
         // Téléphone : seulement SON personnage, et le serveur vérifie chaque valeur.
         const id = client.characterId;

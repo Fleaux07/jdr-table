@@ -156,7 +156,9 @@ type Box = Pick<Token, 'col' | 'row' | 'size'>;
  *   à l'origine (MdJ 2024 p. 364).
  * - 'cube_lanceur' : Cube d'arête `sizeCells` collé au pion du lanceur, du côté de la créature visée
  *   (MdJ 2024 p. 364 : l'origine est sur une face du Cube).
- * Interprétation (pas dans le livre) : l'origine d'un Cône est le bord du pion du lanceur, face à la cible ;
+ * - 'ligne' : depuis le lanceur, vers la créature visée ; longueur `sizeCells`, largeur 1 case (1,50 m : celle du
+ *   Souffle, MdJ 2024 p. 187) ; l'origine n'est pas dans la zone (MdJ 2024 p. 369).
+ * Interprétation (pas dans le livre) : l'origine d'un Cône ou d'une Ligne est le bord du pion du lanceur, face à la cible ;
  * le Cube depuis le lanceur est calé sur la grille, dans l'une des 8 directions la plus proche de la cible.
  */
 export function zoneGeometry(grid: Grid, shape: AreaShape, sizeCells: number, caster: Box, target: Box): ZoneGeometry {
@@ -175,11 +177,16 @@ export function zoneGeometry(grid: Grid, shape: AreaShape, sizeCells: number, ca
   let dx = tc.x - cc.x, dy = tc.y - cc.y;
   const len = Math.hypot(dx, dy) || 1;
   dx /= len; dy /= len;
-  if (shape === 'cone') {
+  if (shape === 'cone' || shape === 'ligne') {
     // Origine : bord du carré du pion, dans la direction visée.
     const k = c.w / 2 / Math.max(Math.abs(dx), Math.abs(dy));
     const o = { x: cc.x + dx * k, y: cc.y + dy * k };
     const L = sizeCells * g;
+    if (shape === 'ligne') {
+      const h = g / 2; // demi-largeur : 1 case de large
+      const e = { x: o.x + dx * L, y: o.y + dy * L };
+      return { kind: 'poly', points: [o.x - dy * h, o.y + dx * h, e.x - dy * h, e.y + dx * h, e.x + dy * h, e.y - dx * h, o.x + dy * h, o.y - dx * h] };
+    }
     const e = { x: o.x + dx * L, y: o.y + dy * L };
     return { kind: 'poly', points: [o.x, o.y, e.x - (dy * L) / 2, e.y + (dx * L) / 2, e.x + (dy * L) / 2, e.y - (dx * L) / 2] };
   }
@@ -215,5 +222,14 @@ export function tokenInZone(grid: Grid, z: ZoneGeometry, t: Box): boolean {
   }
   const m = 0.1 * g;
   const pts = [[(x0 + x1) / 2, (y0 + y1) / 2], [x0 + m, y0 + m], [x1 - m, y0 + m], [x0 + m, y1 - m], [x1 - m, y1 - m]];
-  return pts.some(([x, y]) => pointInPolygon(x, y, z.points));
+  if (pts.some(([x, y]) => pointInPolygon(x, y, z.points))) return true;
+  // Zone étroite (Ligne de 1 case, en diagonale) : elle peut traverser la case sans en couvrir le centre ni un coin.
+  // On regarde donc aussi si un bord de la zone passe dans la case (un peu rentrée).
+  const inBox = (x: number, y: number) => x > x0 + m && x < x1 - m && y > y0 + m && y < y1 - m;
+  const p = z.points;
+  for (let i = 0; i < p.length; i += 2) {
+    const ax = p[i], ay = p[i + 1], bx = p[(i + 2) % p.length], by = p[(i + 3) % p.length];
+    for (let k = 0; k <= 32; k++) if (inBox(ax + ((bx - ax) * k) / 32, ay + ((by - ay) * k) / 32)) return true;
+  }
+  return false;
 }

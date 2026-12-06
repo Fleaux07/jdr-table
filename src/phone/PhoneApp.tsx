@@ -165,6 +165,33 @@ function CombatTab({ c, send }: { c: Character; send: (m: ClientMessage) => void
           </ul>
         </>
       )}
+      {c.raceActions.length > 0 && (
+        <>
+          <H>Traits d'espèce</H>
+          <ul className="ph-list">
+            {c.raceActions.map((a) => (
+              <li key={a.traitId} className="ph-attack">
+                <div className="ph-attack-row">
+                  <div>
+                    <b>{a.name}</b> <span>{a.damage}</span>{' '}
+                    <small>
+                      · JS {abilityShort(a.save)} DD {a.dc}
+                      {a.onSuccess === 'moitie' ? ', moitié si réussi' : ''}
+                    </small>
+                  </div>
+                </div>
+                <div className="ph-attack-row">
+                  {a.shapes.map((s) => (
+                    <button key={s.shape} className="ph-cast-btn" onClick={() => send({ type: 'race/start', traitId: a.traitId, shape: s.shape })}>
+                      {s.shape === 'cone' ? 'Cône' : s.shape === 'ligne' ? 'Ligne' : s.shape} {s.m.toLocaleString('fr-FR')} m
+                    </button>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <H>Points de vie</H>
       <div className="ph-boxes">
         <Box label="Dés de vie" value={d.hitDice || '—'} sub={c.hitDiceUsed ? `${c.hitDiceUsed} utilisé(s)` : undefined} />

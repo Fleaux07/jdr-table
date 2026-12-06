@@ -292,6 +292,7 @@ export type ClientMessage =
   // Téléphone : lancer un sort
   | { type: 'cast/start'; spellId: string }
   | { type: 'attack/start'; attackId: string } // attaque au corps à corps (ligne « Attaques » de la fiche)
+  | { type: 'race/start'; traitId: string; shape: AreaShape } // trait d'espèce à zone (Souffle du drakéide)
   | { type: 'cast/target'; letter: string }
   | { type: 'cast/slot'; level: number } // niveau de l'emplacement dépensé (sort du 1er niveau ou plus)
   | { type: 'cast/attack'; d20: number; bonus: number }
@@ -548,12 +549,13 @@ export type SpellMechanics = Pick<Spell, 'resolution' | 'saveAbility' | 'damage'
 
 /**
  * Forme d'une zone d'effet (MdJ 2024 p. 364, 365, 375). Taille = rayon (Sphère, Émanation), arête (Cube),
- * longueur (Cône). 'sphere' et 'cube' sont centrées sur la créature visée ; les autres partent du lanceur.
+ * longueur (Cône, Ligne). 'sphere' et 'cube' sont centrées sur la créature visée ; les autres partent du lanceur.
+ * 'ligne' (MdJ 2024 p. 369) : pour l'instant seulement le Souffle du drakéide (pas proposée aux sorts : AREA_SHAPES).
  */
-export type AreaShape = 'sphere' | 'cube' | 'emanation' | 'cone' | 'cube_lanceur';
+export type AreaShape = 'sphere' | 'cube' | 'emanation' | 'cone' | 'cube_lanceur' | 'ligne';
 export const AREA_SHAPES: readonly AreaShape[] = ['sphere', 'cube', 'emanation', 'cone', 'cube_lanceur'];
 /** Les zones qui partent du lanceur : il n'y est pas compris (MdJ 2024 p. 364, 365). */
-export const FROM_CASTER: readonly AreaShape[] = ['emanation', 'cone', 'cube_lanceur'];
+export const FROM_CASTER: readonly AreaShape[] = ['emanation', 'cone', 'cube_lanceur', 'ligne'];
 
 /** Effets visuels disponibles. */
 export type FxKind = 'halo' | 'soin' | 'rayon' | 'epee' | 'explosion' | 'foudre' | 'acide' | 'occulte' | 'arc';
@@ -922,6 +924,16 @@ export type TraitEffect =
   // Avantage aux jets de sauvegarde : contre un état (« Charmé » : pour l'éviter ou y mettre un terme) ou d'une
   // caractéristique (clé : « int »)
   | { type: 'avantage_sauvegarde'; against: string }
+  | {
+      // Zone de dégâts à jet de sauvegarde, lancée depuis le téléphone (Souffle du drakéide, MdJ 2024 p. 187)
+      type: 'zone_sauvegarde';
+      save: Ability; // jet de sauvegarde des créatures dans la zone
+      dcAbility: Ability; // DD = 8 + modificateur de cette caractéristique + bonus de maîtrise
+      damageType: string; // « feu »
+      dice: Record<string, string>; // dés selon le niveau de personnage : { "1": "1d10", "5": "2d10" }
+      shapes: { shape: AreaShape; m: number }[]; // formes au choix à chaque fois (longueur en m)
+      onSuccess: 'moitie' | 'aucun';
+    }
   | { type: 'initiative'; bonus: number | 'maitrise' } // ajouté au jet d'Initiative
   | { type: 'pv_max_par_niveau'; n: number }; // maximum de points de vie + n × niveau de personnage
 
@@ -1049,6 +1061,8 @@ export interface Character {
   items: CharacterItem[];
   attacks: CharacterAttack[];
   features: CharacterFeature[];
+  /** Traits d'espèce à lancer depuis le téléphone (calculés d'après l'espèce, la variante et le niveau). */
+  raceActions: RaceAction[];
   /** Valeurs calculées (jamais enregistrées). */
   derived: {
     level: number;
@@ -1063,6 +1077,17 @@ export interface Character {
     spellSaveDc: number | null;
     spellAttack: number | null;
   };
+}
+
+/** Un trait d'espèce à zone, prêt à lancer (ex. Souffle : « 1d10 feu », DD 12, Cône 4,50 m ou Ligne 9 m). */
+export interface RaceAction {
+  traitId: string;
+  name: string;
+  damage: string; // dés du niveau actuel + type : « 2d10 feu »
+  save: Ability;
+  dc: number;
+  onSuccess: 'moitie' | 'aucun';
+  shapes: { shape: AreaShape; m: number }[];
 }
 
 /** Le personnage tel qu'on le saisit (sans les valeurs calculées ni les noms joints). */

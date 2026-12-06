@@ -27,6 +27,7 @@ import {
   type FeatCategory,
   type FeatInfo,
   type CreatureSize,
+  type RaceAction,
   type RaceInfo,
   type TraitEffect,
   type CharacterFeature,
@@ -1608,12 +1609,15 @@ export function openDatabase(dataDir: string) {
 
   // ------------------------------------------------------------ espèces (catalogue) — MdJ 2024 p. 177, 186-197
   const SIZES: CreatureSize[] = ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'];
-  const TRAIT_EFFECTS = ['vision_noir', 'resistance', 'vitesse', 'vol', 'maitrise', 'sort', 'utilisations', 'choix', 'initiative', 'pv_max_par_niveau', 'avantage_sauvegarde'];
+  const TRAIT_EFFECTS = ['vision_noir', 'resistance', 'vitesse', 'vol', 'maitrise', 'sort', 'utilisations', 'choix', 'initiative', 'pv_max_par_niveau', 'avantage_sauvegarde', 'zone_sauvegarde'];
 
   /** Une seule fois par espèce : complète le catalogue avec les espèces de RACES (Manuel des joueurs 2024). */
   function seedRaces() {
     for (const k of RACES) {
-      if (getSetting(k.key, false)) continue;
+      // La clé dans settings porte la version : une espèce corrigée dans seed.ts est réappliquée (les ids des traits
+      // ne changent pas : les choix des personnages restent attachés).
+      const settingKey = k.version ? `${k.key}@v${k.version}` : k.key;
+      if (getSetting(settingKey, false)) continue;
       tx(() => {
         const raceId = findOrCreate('races', k.name);
         db.prepare(
@@ -1649,7 +1653,7 @@ export function openDatabase(dataDir: string) {
         });
         const old = (db.prepare('SELECT id FROM race_traits WHERE race_id = ?').all(raceId) as Row[]).map((r) => String(r.id));
         for (const tid of old.filter((x) => !keep.includes(x))) db.prepare('DELETE FROM race_traits WHERE id = ?').run(tid);
-        setSetting(k.key, true);
+        setSetting(settingKey, true);
       });
     }
   }
@@ -2065,6 +2069,7 @@ export function openDatabase(dataDir: string) {
       items,
       attacks,
       features,
+      raceActions: raceActionsOf(r, level, pb, mods),
       derived: {
         level,
         proficiencyBonus: pb,
@@ -2079,6 +2084,35 @@ export function openDatabase(dataDir: string) {
         spellAttack: spellAbility ? pb + mods[spellAbility] : null,
       },
     };
+  }
+
+  /**
+   * Traits d'espèce à zone, prêts à lancer depuis le téléphone (Souffle du drakéide, MdJ 2024 p. 187) : ceux de
+   * l'espèce et de la variante choisie, au niveau atteint, avec le DD et les dés du niveau actuel.
+   */
+  function raceActionsOf(r: Row, level: number, pb: number, mods: Record<Ability, number>): RaceAction[] {
+    const race = r.race_id ? listRaces().find((x) => x.id === r.race_id) : undefined;
+    if (!race) return [];
+    return race.traits
+      .filter((t) => (!t.variantId || t.variantId === r.race_variant_id) && t.minLevel <= level)
+      .flatMap((t) =>
+        t.effects.flatMap((e): RaceAction[] => {
+          if (e.type !== 'zone_sauvegarde') return [];
+          // Dés du plus haut palier atteint (« 1d10 », « 2d10 » au niveau 5…)
+          const tier = Object.keys(e.dice).map(Number).filter((n) => n <= level).sort((a, b) => b - a)[0];
+          return [
+            {
+              traitId: t.id,
+              name: t.name,
+              damage: `${e.dice[String(tier)] ?? ''} ${e.damageType}`.trim(),
+              save: e.save,
+              dc: 8 + mods[e.dcAbility] + pb,
+              onSuccess: e.onSuccess,
+              shapes: e.shapes,
+            },
+          ];
+        }),
+      );
   }
 
   /** Lançable depuis le téléphone : attaque de sort, effet automatique, ou sauvegarde avec sa caractéristique. */
