@@ -1,6 +1,6 @@
 import net from 'node:net';
 import path from 'node:path';
-import { app, BrowserWindow, Menu, screen, shell } from 'electron';
+import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron';
 import { applyPendingImport } from './campaignFile.js';
 import { openDatabase } from './db.js';
 import { startServer } from './server.js';
@@ -45,6 +45,13 @@ async function main() {
     relaunch: () => {
       app.relaunch();
       app.quit();
+    },
+    openFile: (file) => shell.openPath(file),
+    pickFolder: async (title) => {
+      const owner = BrowserWindow.getFocusedWindow();
+      const opts = { title, properties: ['openDirectory' as const] };
+      const r = owner ? await dialog.showOpenDialog(owner, opts) : await dialog.showOpenDialog(opts);
+      return r.canceled ? null : (r.filePaths[0] ?? null);
     },
   });
   let closed = false;

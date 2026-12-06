@@ -1350,6 +1350,7 @@ export function openDatabase(dataDir: string) {
       next.meleeSoundId =
         patch.meleeSoundId && db.prepare('SELECT 1 FROM sounds WHERE id = ?').get(patch.meleeSoundId) ? patch.meleeSoundId : null;
     }
+    if (typeof patch.rulesPdfDir === 'string') next.rulesPdfDir = patch.rulesPdfDir.trim();
     setSetting('gm_settings', next);
     return next;
   }

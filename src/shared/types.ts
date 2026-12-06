@@ -613,8 +613,10 @@ export interface GmSettings {
   showDamageOnTv: boolean; // afficher « −7 » au-dessus de la cible sur la télé
   meleeSoundId: string | null; // son des attaques au corps à corps (joué quand le d20 est validé)
   meleeSprite: SpriteSheet | null; // animation du coup (planche d'images) ; null = arc dessiné par l'appli
+  // Dossier des pages du Manuel des joueurs sur CE PC (p001.pdf, p186.pdf…) : boutons « 📖 p. N » ; '' = pas choisi
+  rulesPdfDir: string;
 }
-export const DEFAULT_GM_SETTINGS: GmSettings = { autoAc: false, showDamageOnTv: false, meleeSoundId: null, meleeSprite: null };
+export const DEFAULT_GM_SETTINGS: GmSettings = { autoAc: false, showDamageOnTv: false, meleeSoundId: null, meleeSprite: null, rulesPdfDir: '' };
 
 /** Une planche d'images (sprite sheet) : images de même taille, rangées en lignes, lues de gauche à droite. */
 export interface SpriteSheet {

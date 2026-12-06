@@ -734,3 +734,6 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--accen
 .cs-race .cs-feat { margin: 4px 0; }
 .cs-race .cs-feat.locked { opacity: 0.55; }
 .cs-effects { margin: 4px 0; padding-left: 18px; }
+
+/* Renvoi au Manuel des joueurs (BookRef) */
+.book-ref .book-btn { padding: 0 4px; margin-left: 4px; font-size: inherit; }

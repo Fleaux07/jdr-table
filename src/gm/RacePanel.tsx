@@ -2,6 +2,7 @@
 // choix demandés par les traits. Les traits viennent du catalogue (seed.ts) ; la fiche enregistre seulement les choix.
 
 import { ABILITY_LIST } from '../character/common';
+import { BookRef } from './BookRef';
 import {
   SIZE_LABELS,
   SKILLS,
@@ -117,7 +118,7 @@ export function RacePanel({ c, race, featCatalog, update }: {
   return (
     <div className="cs-race">
       <p className="muted small">
-        {race.creatureType} · Vitesse {String(race.speedM).replace('.', ',')} m · {race.source}
+        {race.creatureType} · Vitesse {String(race.speedM).replace('.', ',')} m · <BookRef source={race.source} />
       </p>
       <div className="cs-grid">
         {race.sizes.length > 1 && (
@@ -172,7 +173,7 @@ export function RacePanel({ c, race, featCatalog, update }: {
               </ul>
             )}
             {choices.length > 0 && <div className="cs-grid">{choices.map((e) => choiceField(t, e))}</div>}
-            <p className="muted small">{t.source}</p>
+            <p><BookRef source={t.source} /></p>
           </details>
         );
       })}

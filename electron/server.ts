@@ -33,6 +33,8 @@ export interface ServerOptions {
   port: number;
   openDataFolder: () => void; // ouvre le dossier des données dans l'Explorateur
   relaunch: () => void; // redémarre l'appli (après un import de campagne)
+  openFile: (file: string) => Promise<string>; // ouvre un fichier avec son appli (PDF) ; renvoie '' ou l'erreur
+  pickFolder: (title: string) => Promise<string | null>; // fenêtre « choisir un dossier » ; null = annulé
 }
 
 interface Client {
@@ -348,6 +350,25 @@ export async function startServer(opts: ServerOptions) {
   app.put('/api/gm-settings', gmOnly, express.json(), (req, res) => {
     const settings = db.setGmSettings(req.body ?? {});
     for (const [ws, c] of clients) if (c.role === 'gm') send(ws, { type: 'gm-settings', settings });
+    res.json(settings);
+  });
+
+  // --- Manuel des joueurs : ouvrir la page citée (un PDF par page, pNNN.pdf), pour vérifier un texte ---
+  app.post('/api/rules/open', gmOnly, express.json(), async (req, res) => {
+    const page = Math.round(Number(req.body?.page));
+    const dir = db.getGmSettings().rulesPdfDir;
+    if (!dir) return void res.status(400).send('Choisis le dossier des pages du Manuel dans ⚙️ Paramètres.');
+    if (!Number.isFinite(page) || page < 1 || page > 999) return void res.status(400).send('Numéro de page invalide');
+    const file = path.join(dir, `p${String(page).padStart(3, '0')}.pdf`);
+    if (!fs.existsSync(file)) return void res.status(404).send(`Page introuvable : ${file}`);
+    const err = await opts.openFile(file);
+    if (err) res.status(500).send(err);
+    else res.status(204).end();
+  });
+  app.post('/api/rules/pick-folder', gmOnly, async (_req, res) => {
+    const dir = await opts.pickFolder('Dossier des pages du Manuel des joueurs (p001.pdf, p002.pdf…)');
+    const settings = dir ? db.setGmSettings({ rulesPdfDir: dir }) : db.getGmSettings();
+    if (dir) for (const [ws, c] of clients) if (c.role === 'gm') send(ws, { type: 'gm-settings', settings });
     res.json(settings);
   });
 

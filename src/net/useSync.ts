@@ -406,6 +406,15 @@ export function useCharacterSheet(code: string) {
 }
 
 /** Réglages du MJ (persistés dans la base). */
+/** Manuel des joueurs : ouvrir une page (PDF) sur le PC du MJ ; choisir le dossier des pages. */
+export const rulesApi = {
+  open: async (page: number) => {
+    const res = await fetch('/api/rules/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page }) });
+    if (!res.ok) throw new Error(await res.text()); // réponse vide (204) quand la page est ouverte
+  },
+  pickFolder: () => api<GmSettings>('/api/rules/pick-folder', { method: 'POST' }),
+};
+
 export const gmSettingsApi = {
   update: (patch: Partial<GmSettings>) =>
     api<GmSettings>('/api/gm-settings', {

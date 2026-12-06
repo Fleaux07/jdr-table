@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { campaignApi, gmSettingsApi, soundsApi, uploadImage, type CampaignInfo } from '../net/useSync';
+import { campaignApi, gmSettingsApi, rulesApi, soundsApi, uploadImage, type CampaignInfo } from '../net/useSync';
 import type { GmSettings, Sound } from '../shared/types';
 
 /** Paramètres du MJ (⚙️), enregistrés dans la base : ils restent après un redémarrage. */
@@ -191,6 +191,33 @@ export function SettingsModal({
                   ))}
                 </div>
               )}
+            </section>
+            <section className="setting">
+              <h3>Manuel des joueurs (vérifier les textes)</h3>
+              <p className="muted small">
+                Le dossier des pages du Manuel en PDF sur ce PC (p001.pdf, p186.pdf…). Les boutons 📖 des fiches (espèces,
+                dons) ouvrent alors la page citée. Ce réglage est propre à chaque PC : à refaire après un import.
+              </p>
+              <div className="field">
+                <button
+                  onClick={async () => {
+                    try {
+                      onChange(await rulesApi.pickFolder());
+                      setError(null);
+                    } catch (e) {
+                      setError((e as Error).message);
+                    }
+                  }}
+                >
+                  📁 Choisir le dossier…
+                </button>
+                <span className="muted small">{settings?.rulesPdfDir || 'Pas encore choisi'}</span>
+                {settings?.rulesPdfDir && (
+                  <button className="ghost" onClick={() => rulesApi.open(186).catch((e: Error) => setError(e.message))} title="Ouvrir la page 186 pour essayer">
+                    📖 Essayer (p. 186)
+                  </button>
+                )}
+              </div>
             </section>
             <section className="setting">
               <h3>Campagne (changer de PC, sauvegarde)</h3>

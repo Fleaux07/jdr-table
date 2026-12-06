@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ABILITY_LIST, COIN_LABELS, COIN_NAMES, FEATURE_SOURCE_LABELS, abilityShort, signed, spellLevelLabel } from '../character/common';
 import { charactersApi, classesApi, featsApi, racesApi, uploadImage } from '../net/useSync';
+import { BookRef } from './BookRef';
 import { RacePanel } from './RacePanel';
 import { SpellCompendium } from './SpellCompendium';
 import {
@@ -647,7 +648,7 @@ export function CharacterSheet({
                 const m = /^([^.]{2,60}?)\. (.*)$/.exec(line);
                 return <p key={k} className="small">{m ? <><b>{m[1]}.</b> {m[2]}</> : line}</p>;
               })}
-              {info && <p className="muted small">{info.source}</p>}
+              {info && <p><BookRef source={info.source} /></p>}
             </details>
           );
         })}
