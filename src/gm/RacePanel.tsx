@@ -19,7 +19,7 @@ import {
 type Choice = Extract<TraitEffect, { type: 'choix' }>;
 
 const abilityName = (k: string) => ABILITY_LIST.find((a) => a.key === k)?.name ?? k;
-const RECHARGE: Record<'repos_court' | 'repos_long', string> = { repos_court: 'Repos court', repos_long: 'Repos long' };
+const RECHARGE: Record<'repos_court' | 'repos_long', string> = { repos_court: 'Repos court ou long', repos_long: 'Repos long' };
 
 /** Ce qu'un effet apporte, en une ligne (les choix sont affichés à part, comme des champs). */
 function effectText(e: TraitEffect): string | null {

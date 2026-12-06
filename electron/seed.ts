@@ -675,4 +675,120 @@ export const RACES: {
       { name: 'Vision dans le noir', minLevel: 1, description: 'Vous disposez de la Vision dans le noir sur 18 m.', effects: [{ type: 'vision_noir', m: 18 }], source: MDJ(190) },
     ],
   },
+
+  // ---------------------------------------------------------------- Lot 3 : espèces sans variante
+
+  {
+    // MdJ 2024 p. 192 : Halfelin, Traits des halfelins
+    key: 'race:halfelin',
+    name: 'Halfelin',
+    creatureType: 'Humanoïde',
+    sizes: ['small'], // « P (petite, entre 60 cm et 90 cm) »
+    speedM: 9,
+    variantLabel: '',
+    source: MDJ(192),
+    variants: [],
+    traits: [
+      {
+        name: 'Agilité halfeline',
+        minLevel: 1,
+        description:
+          "Vous pouvez vous déplacer dans l'espace de toute créature d'une catégorie de taille supérieure à la vôtre, mais ne pouvez pas vous arrêter dans le même espace que celle-ci.",
+        effects: [],
+        source: MDJ(192),
+      },
+      {
+        name: 'Brave',
+        minLevel: 1,
+        description: "Vous avez l'Avantage aux jets de sauvegarde visant à éviter l'état Effrayé ou à y mettre un terme.",
+        effects: [{ type: 'avantage_sauvegarde', against: 'Effrayé' }],
+        source: MDJ(192),
+      },
+      {
+        name: 'Chance',
+        minLevel: 1,
+        description: "Lorsque vous obtenez un 1 au d20 d'un Test d20, vous pouvez relancer le dé, mais devez utiliser le nouveau résultat.",
+        effects: [],
+        source: MDJ(192),
+      },
+      {
+        name: 'Discrétion naturelle',
+        minLevel: 1,
+        description:
+          "Il vous suffit d'être dans l'ombre d'une créature dont la catégorie de taille est d'au moins un cran supérieure à la vôtre pour pouvoir entreprendre l'action Furtivité.",
+        effects: [],
+        source: MDJ(192),
+      },
+    ],
+  },
+
+  {
+    // MdJ 2024 p. 194 : Nain, Traits des nains
+    key: 'race:nain',
+    name: 'Nain',
+    creatureType: 'Humanoïde',
+    sizes: ['medium'], // « M (moyenne, entre 1,20 m et 1,50 m) »
+    speedM: 9,
+    variantLabel: '',
+    source: MDJ(194),
+    variants: [],
+    traits: [
+      {
+        name: 'Connaissance de la pierre',
+        minLevel: 1,
+        description:
+          "Par une action Bonus, vous recevez la Perception des vibrations à 18 m pendant 10 minutes. Cette Perception des vibrations nécessite que vous soyez sur une surface en pierre ou en contact physique avec une telle surface. Cette pierre peut être naturelle ou façonnée. Vous pouvez recourir à cette action Bonus autant de fois que votre bonus de maîtrise, et récupérez ce quota en terminant un Repos long.",
+        effects: [{ type: 'utilisations', uses: 'maitrise', recharge: 'repos_long' }],
+        source: MDJ(194),
+      },
+      {
+        name: 'Résistance naine',
+        minLevel: 1,
+        description:
+          "Vous bénéficiez de la Résistance aux dégâts de poison. Vous avez en outre l'Avantage aux jets de sauvegarde visant à éviter l'état Empoisonné ou à y mettre un terme sur vous-même.",
+        effects: [{ type: 'resistance', damage: 'poison' }, { type: 'avantage_sauvegarde', against: 'Empoisonné' }],
+        source: MDJ(194),
+      },
+      {
+        name: 'Ténacité naine',
+        minLevel: 1,
+        description: 'Votre maximum de points de vie augmente de 1, et augmente encore de 1 chaque fois que vous gagnez un niveau.',
+        effects: [{ type: 'pv_max_par_niveau', n: 1 }],
+        source: MDJ(194),
+      },
+      { name: 'Vision dans le noir', minLevel: 1, description: 'Vous disposez de la Vision dans le noir sur 36 m.', effects: [{ type: 'vision_noir', m: 36 }], source: MDJ(194) },
+    ],
+  },
+
+  {
+    // MdJ 2024 p. 195 : Orc, Traits des orcs
+    key: 'race:orc',
+    name: 'Orc',
+    creatureType: 'Humanoïde',
+    sizes: ['medium'], // « M (moyenne, entre 1,80 m et 2,15 m) »
+    speedM: 9,
+    variantLabel: '',
+    source: MDJ(195),
+    variants: [],
+    traits: [
+      {
+        name: 'Acharnement',
+        minLevel: 1,
+        description:
+          'Si vous tombez à 0 point de vie sans être tué sur le coup, vous pouvez en fait vous retrouver à 1 point de vie. Une fois ce trait utilisé, vous devez terminer un Repos long pour pouvoir y recourir de nouveau.',
+        effects: [{ type: 'utilisations', uses: 1, recharge: 'repos_long' }],
+        source: MDJ(195),
+      },
+      {
+        // « récupérez ce quota en terminant un Repos court ou long » : 'repos_court' = court ou long
+        name: "Poussée d'adrénaline",
+        minLevel: 1,
+        description:
+          "Vous pouvez entreprendre l'action Pointe par une action Bonus. Quand vous faites ainsi, vous recevez un nombre de points de vie temporaires égal à votre bonus de maîtrise. Vous pouvez recourir à ce trait autant de fois que votre bonus de maîtrise, et récupérez ce quota en terminant un Repos court ou long.",
+        effects: [{ type: 'utilisations', uses: 'maitrise', recharge: 'repos_court' }],
+        source: MDJ(195),
+      },
+      { name: 'Vision dans le noir', minLevel: 1, description: 'Vous disposez de la Vision dans le noir sur 36 m.', effects: [{ type: 'vision_noir', m: 36 }], source: MDJ(195) },
+    ],
+  },
 ];
