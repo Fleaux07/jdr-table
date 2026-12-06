@@ -1893,7 +1893,8 @@ export function openDatabase(dataDir: string) {
         level: Number(s.level),
         prepared: Number(s.prepared) === 1,
         hasDetails: Number(s.has_details) === 1,
-        castable: s.resolution === 'attaque_distance' || s.resolution === 'attaque_cac' || s.resolution === 'automatique' || (s.resolution === 'sauvegarde' && !!s.save_ability),
+        castable: isCastable(s),
+        manual: true,
       }),
     );
     const spellSlots = (
@@ -1958,6 +1959,7 @@ export function openDatabase(dataDir: string) {
     // ---- Ce que la fiche calcule
     const level = classes.reduce((n, c) => n + c.level, 0) || 1;
     const pb = proficiencyForLevel(level);
+    addRaceSpells(spells, r, level);
     const mods = Object.fromEntries(ABILITY_KEYS.map((k) => [k, abilityMod(abilities[k])])) as Record<Ability, number>;
     const saves = Object.fromEntries(
       ABILITY_KEYS.map((k) => [k, mods[k] + (saveProfs.includes(k) ? pb : 0) + (bonuses[`save:${k}`] ?? 0)]),
@@ -2079,6 +2081,60 @@ export function openDatabase(dataDir: string) {
     };
   }
 
+  /** Lançable depuis le téléphone : attaque de sort, effet automatique, ou sauvegarde avec sa caractéristique. */
+  function isCastable(s: Row): boolean {
+    return s.resolution === 'attaque_distance' || s.resolution === 'attaque_cac' || s.resolution === 'automatique' || (s.resolution === 'sauvegarde' && !!s.save_ability);
+  }
+
+  /**
+   * Sorts donnés par les traits d'espèce (MdJ 2024 p. 189, 190, 197) : ceux de l'espèce et de la variante choisie,
+   * à partir du niveau de personnage du trait. Ajoutés à la liste de la fiche, pas enregistrés : ils suivent
+   * un changement d'espèce, de variante ou de niveau. Un sort déjà ajouté à la main est seulement annoté.
+   */
+  function addRaceSpells(spells: CharacterSpell[], r: Row, level: number) {
+    const race = r.race_id ? listRaces().find((x) => x.id === r.race_id) : undefined;
+    if (!race) return;
+    const traits = race.traits.filter((t) => (!t.variantId || t.variantId === r.race_variant_id) && t.minLevel <= level);
+    // Caractéristique d'incantation : réponse au choix nommé par le sort, dans n'importe quel trait de l'espèce
+    const answers = db
+      .prepare("SELECT source_id, choice_key, value FROM character_choices WHERE character_id = ? AND source_kind = 'race_trait'")
+      .all(String(r.id)) as Row[];
+    const abilityOf = (key: string | null): Ability | null => {
+      const a = answers.find((x) => x.choice_key === key && race.traits.some((t) => t.id === x.source_id));
+      const v = a ? parse<unknown>(a.value, null) : null;
+      return typeof v === 'string' && ABILITY_KEYS.includes(v as Ability) ? (v as Ability) : null;
+    };
+    for (const t of traits) {
+      for (const e of t.effects) {
+        if (e.type !== 'sort') continue;
+        const s = db
+          .prepare(`SELECT id, name, level, description != '' AS has_details, resolution, save_ability FROM spells WHERE name = ? COLLATE NOCASE`)
+          .get(e.spell) as Row | undefined;
+        if (!s) continue;
+        const extra = {
+          grantedBy: `${race.name} · ${t.name}`,
+          alwaysPrepared: e.alwaysPrepared,
+          freeCast: e.freeCast,
+          ability: e.ability ?? abilityOf(e.abilityChoice),
+        };
+        const known = spells.find((x) => x.spellId === s.id);
+        if (known) Object.assign(known, extra, { prepared: known.prepared || e.alwaysPrepared });
+        else
+          spells.push({
+            spellId: String(s.id),
+            name: String(s.name),
+            level: Number(s.level),
+            prepared: e.alwaysPrepared,
+            hasDetails: Number(s.has_details) === 1,
+            castable: isCastable(s),
+            manual: false,
+            ...extra,
+          });
+      }
+    }
+    spells.sort((a, b) => a.level - b.level); // tri stable : l'ordre de la fiche est gardé dans chaque niveau
+  }
+
   function listCharacters(): CharacterSummary[] {
     return (db.prepare('SELECT id FROM characters ORDER BY name COLLATE NOCASE').all() as Row[]).map((r) => {
       const c = getCharacter(String(r.id))!;
@@ -2193,7 +2249,8 @@ export function openDatabase(dataDir: string) {
       });
 
       db.prepare('DELETE FROM character_spells WHERE character_id = ?').run(id);
-      named<CharacterSpell>(c.spells).forEach((sp, i) =>
+      // Les sorts d'espèce sont recalculés à chaque lecture (addRaceSpells) : seuls ceux ajoutés à la main sont enregistrés.
+      named<CharacterSpell>(c.spells).filter((sp) => !sp.grantedBy || sp.manual !== false).forEach((sp, i) =>
         db.prepare(
           'INSERT OR IGNORE INTO character_spells (character_id, spell_id, prepared, sort_order) VALUES (?, ?, ?, ?)',
         ).run(

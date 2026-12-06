@@ -824,6 +824,13 @@ export interface CharacterSpell {
   prepared: boolean;
   hasDetails: boolean; // fiche du sort remplie
   castable: boolean; // peut être lancé depuis le téléphone (attaque de sort renseignée)
+  // Sort donné par un trait d'espèce (MdJ 2024 p. 189, 190, 197) : calculé d'après l'espèce, la variante et le niveau,
+  // jamais enregistré comme sort de la fiche.
+  grantedBy?: string; // « Tieffelin · Héritage infernal »
+  manual?: boolean; // aussi ajouté à la main (il reste si l'espèce ne le donne plus)
+  alwaysPrepared?: boolean; // toujours préparé (case non modifiable)
+  freeCast?: 'repos_long' | null; // une fois sans emplacement, récupéré par ce repos
+  ability?: Ability | null; // caractéristique d'incantation du trait (null = pas encore choisie)
 }
 
 export interface CharacterSpellSlot {

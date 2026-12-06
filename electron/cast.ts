@@ -400,10 +400,15 @@ export class CastManager {
     const fromCaster = isSave && !!spell.areaRadiusM && FROM_CASTER.includes(spell.areaShape);
     const rangeM = fromCaster ? spell.areaRadiusM! : spell.rangeM;
     if (!rangeM) return this.onNotice?.(character.id, "La portée de ce sort n'est pas renseignée.");
-    if (isSave && character.derived.spellSaveDc == null) {
+    // Sort d'espèce : la caractéristique choisie pour le trait (MdJ 2024 p. 189, 190, 197) ; sinon celle de la classe.
+    const d = character.derived;
+    const ability = known.grantedBy ? known.ability ?? null : d.spellAbility;
+    const saveDc = ability ? 8 + d.proficiencyBonus + d.mods[ability] : null;
+    const spellAttack = ability ? d.proficiencyBonus + d.mods[ability] : null;
+    if (isSave && saveDc == null) {
       return this.onNotice?.(character.id, "Ton DD de sauvegarde des sorts est inconnu : choisis ta caractéristique d'incantation sur ta fiche.");
     }
-    this.begin(character, character.derived.spellAttack ?? 0, {
+    this.begin(character, spellAttack ?? 0, {
       kind: 'spell',
       name: spell.name,
       icon: '✨',
@@ -418,9 +423,9 @@ export class CastManager {
       sprite: null,
       auto: spell.resolution === 'automatique',
       heals: spell.rollEffect === 'soins',
-      extraBonus: spell.addAbilityMod && character.derived.spellAbility ? character.derived.mods[character.derived.spellAbility] : 0,
+      extraBonus: spell.addAbilityMod && ability ? d.mods[ability] : 0,
       save: isSave
-        ? { ability: spell.saveAbility as Ability, dc: character.derived.spellSaveDc!, onSuccess: spell.saveSuccess, areaRadiusM: spell.areaRadiusM, areaShape: spell.areaShape }
+        ? { ability: spell.saveAbility as Ability, dc: saveDc!, onSuccess: spell.saveSuccess, areaRadiusM: spell.areaRadiusM, areaShape: spell.areaShape }
         : null,
       level: spell.level,
       cantripDice: spell.cantripDice,

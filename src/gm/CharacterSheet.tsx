@@ -519,18 +519,32 @@ export function CharacterSheet({
                 {s.name}
                 {!s.hasDetails && <small className="muted"> · à remplir</small>}
                 {s.castable && <small className="muted"> · ✨ lançable du téléphone</small>}
+                {s.grantedBy && (
+                  <small className="muted" title="Donné par un trait d'espèce : suit l'espèce, la variante et le niveau">
+                    {' '}
+                    · 🧬 {s.grantedBy}
+                    {s.ability ? ` (${abilityShort(s.ability)})` : ''}
+                    {s.freeCast ? ' · 1× sans emplacement / Repos long' : ''}
+                  </small>
+                )}
+                {s.grantedBy && !s.ability && <small className="warn"> · caractéristique à choisir (Espèce)</small>}
               </span>
-              <label className="inline" title="Préparé (case cochée sur la fiche)">
+              <label className="inline" title={s.alwaysPrepared ? "Toujours préparé (trait d'espèce)" : 'Préparé (case cochée sur la fiche)'}>
                 <input
                   type="checkbox"
                   checked={s.prepared}
+                  disabled={s.alwaysPrepared}
                   onChange={(e) => update({ spells: spellsByLevel.map((x, j) => (j === i ? { ...x, prepared: e.target.checked } : x)) })}
                 />
                 préparé
               </label>
-              <button className="ghost cs-remove" onClick={() => update({ spells: spellsByLevel.filter((_, j) => j !== i) })} title="Retirer ce sort du personnage">
-                ✕
-              </button>
+              {s.grantedBy ? (
+                <span className="cs-remove" />
+              ) : (
+                <button className="ghost cs-remove" onClick={() => update({ spells: spellsByLevel.filter((_, j) => j !== i) })} title="Retirer ce sort du personnage">
+                  ✕
+                </button>
+              )}
             </div>
           ))}
           <button className="cs-add" onClick={() => setCompendiumOpen(true)}>
