@@ -387,6 +387,30 @@ const lineageSpell = (spell: string): TraitEffect => ({ type: 'sort', spell, alw
 const LINEAGE_SPELL_TEXT = (spell: string, level: number) =>
   `Au niveau de personnage ${level}, vous apprenez le sort ${spell}. Il est toujours considéré comme préparé pour vous. Vous pouvez le lancer une fois sans dépenser d'emplacement de sort et récupérez cette aptitude en terminant un Repos long. Vous pouvez également le lancer avec vos éventuels emplacements de sort de niveau adéquat.`;
 
+/** MdJ 2024 p. 187, table Ancêtres draconiques : dragon → type de dégâts (Souffle, Résistance aux dégâts). */
+const DRAGONS: [string, string][] = [
+  ['Airain', 'feu'],
+  ['Argent', 'froid'],
+  ['Blanc', 'froid'],
+  ['Bleu', 'foudre'],
+  ['Bronze', 'foudre'],
+  ['Cuivre', 'acide'],
+  ['Noir', 'acide'],
+  ['Or', 'feu'],
+  ['Rouge', 'feu'],
+  ['Vert', 'poison'],
+];
+
+/** MdJ 2024 p. 191, Ascendance gigante : géants → faveur, texte du livre. */
+const GIANT_BOONS: [string, string, string][] = [
+  ['Géants du feu', 'Brûlure ignée', "Lorsque vous touchez une cible avec un jet d'attaque et lui infligez des dégâts, vous pouvez infliger 1d10 dégâts de feu supplémentaires à cette cible."],
+  ['Géants des pierres', 'Endurance de la pierre', 'Lorsque vous subissez des dégâts, vous pouvez jouer votre Réaction pour lancer 1d12. Ajoutez votre modificateur de Constitution au résultat du dé et réduisez les dégâts de la somme obtenue.'],
+  ['Géants du givre', 'Froid mordant', "Lorsque vous touchez une cible avec un jet d'attaque et lui infligez des dégâts, vous pouvez infliger 1d6 dégâts de froid supplémentaires à cette cible et réduire sa Vitesse de 3 m jusqu'au début de votre tour suivant."],
+  ['Géants des collines', 'Renversement des coteaux', "Lorsque vous touchez une créature de taille G ou inférieure avec un jet d'attaque et lui infligez des dégâts, vous pouvez faire subir à cette cible l'état À terre."],
+  ['Géants des nuages', 'Saut des nuées', "Par une action Bonus, vous pouvez vous téléporter magiquement d'un maximum de 9 m dans un espace inoccupé que vous voyez."],
+  ['Géants des tempêtes', 'Tonnerre des cieux', "Lorsque vous subissez des dégâts de la part d'une créature dans un rayon de 18 m, vous pouvez jouer votre Réaction pour lui infliger 1d8 dégâts de tonnerre."],
+];
+
 export const RACES: {
   key: string;
   name: string;
@@ -789,6 +813,151 @@ export const RACES: {
         source: MDJ(195),
       },
       { name: 'Vision dans le noir', minLevel: 1, description: 'Vous disposez de la Vision dans le noir sur 36 m.', effects: [{ type: 'vision_noir', m: 36 }], source: MDJ(195) },
+    ],
+  },
+
+  // ---------------------------------------------------------------- Lot 4 : espèces à capacités actives
+
+  {
+    // MdJ 2024 p. 186 : Aasimar, Traits des aasimars. Les 3 transformations de Révélation céleste se choisissent
+    // à chaque transformation (pas une variante de l'espèce).
+    key: 'race:aasimar',
+    name: 'Aasimar',
+    creatureType: 'Humanoïde',
+    // « M (moyenne, entre 1,20 m et 2,15 m) ou P (petite, de 60 cm à 1,20 m), à choisir lors de la sélection de l'espèce »
+    sizes: ['medium', 'small'],
+    speedM: 9,
+    variantLabel: '',
+    source: MDJ(186),
+    variants: [],
+    traits: [
+      {
+        name: 'Mains guérisseuses',
+        minLevel: 1,
+        description:
+          "Au prix de l'action Magie, vous touchez physiquement une créature et jetez autant de d4 que votre bonus de maîtrise. La créature récupère autant de points de vie que le total obtenu. Une fois que vous avez utilisé ce trait, vous devez terminer un Repos long pour pouvoir y recourir de nouveau.",
+        effects: [{ type: 'utilisations', uses: 1, recharge: 'repos_long' }],
+        source: MDJ(186),
+      },
+      {
+        name: 'Porte-lumière',
+        minLevel: 1,
+        description: "Vous connaissez le sort mineur lumière. Le Charisme est la caractéristique d'incantation associée.",
+        effects: [{ type: 'sort', spell: 'Lumière', alwaysPrepared: false, freeCast: null, abilityChoice: null, ability: 'cha' }],
+        source: MDJ(186),
+      },
+      {
+        name: 'Résistance céleste',
+        minLevel: 1,
+        description: 'Vous bénéficiez de la Résistance aux dégâts nécrotiques et radiants.',
+        effects: [{ type: 'resistance', damage: 'nécrotiques' }, { type: 'resistance', damage: 'radiants' }],
+        source: MDJ(186),
+      },
+      { name: 'Vision dans le noir', minLevel: 1, description: 'Vous disposez de la Vision dans le noir sur 18 m.', effects: [{ type: 'vision_noir', m: 18 }], source: MDJ(186) },
+      {
+        name: 'Révélation céleste',
+        minLevel: 3,
+        description: [
+          "Lorsque vous atteignez le niveau de personnage 3, vous pouvez vous transformer par une action Bonus en utilisant l'une des options ci-dessous (choisissez l'option à chaque transformation). La transformation dure 1 minute ou jusqu'à ce que vous y mettiez un terme (pas d'action requise). Vous devez terminer un Repos long avant de pouvoir vous retransformer ainsi.",
+          "Une fois à chacun de vos tours tant que persiste cette transformation, vous pouvez infliger des dégâts supplémentaires à une cible lorsque vous lui infligez des dégâts par une attaque ou un sort. Le montant de ces dégâts supplémentaires est égal à votre bonus de maîtrise, et ils sont de type nécrotiques pour Linceul nécrotique, ou radiants pour Ailes célestes et Radiance intérieure.",
+          'Ailes célestes. Deux ailes intangibles se déploient dans votre dos. Jusqu\'à la fin de la transformation, vous disposez d\'une Vitesse de vol égale à votre Vitesse.',
+          "Linceul nécrotique. Vos yeux se muent en puits de ténèbres et deux ailes spectrales se déploient dans votre dos. Les créatures autres que vos alliés dans un rayon de 3 m doivent réussir un jet de sauvegarde de Charisme (DD égal à 8 + votre modificateur de Charisme et votre bonus de maîtrise) sous peine de subir l'état Effrayé jusqu'à la fin de votre tour suivant.",
+          'Radiance intérieure. Une lumière intense émane de vos yeux et de votre bouche. Pour toute la durée, vous produisez une Lumière vive sur un rayon de 3 m et une Lumière faible sur 3 m de plus ; à la fin de chacun de vos tours, toute créature dans un rayon de 3 m subit autant de dégâts radiants que votre bonus de maîtrise.',
+        ].join('\n'),
+        effects: [{ type: 'utilisations', uses: 1, recharge: 'repos_long' }],
+        source: MDJ(186),
+      },
+    ],
+  },
+
+  {
+    // MdJ 2024 p. 187 : Drakéide, Traits des drakéides, table Ancêtres draconiques
+    key: 'race:drakeide',
+    name: 'Drakéide',
+    creatureType: 'Humanoïde',
+    sizes: ['medium'], // « M (moyenne, entre 1,50 m et 2,15 m) »
+    speedM: 9,
+    variantLabel: 'Ancêtre draconique',
+    source: MDJ(187),
+    variants: DRAGONS.map(([name, damage]) => ({ name, description: `Dégâts de ${damage} (Souffle et Résistance aux dégâts).`, source: MDJ(187) })),
+    traits: [
+      {
+        name: 'Ascendance draconique',
+        minLevel: 1,
+        description:
+          'Votre lignée remonte à un géniteur dragon. Choisissez le type de dragon dans la table Ancêtres draconiques. Ce choix affecte vos traits Souffle et Résistance aux dégâts, ainsi que votre apparence.',
+        effects: [],
+        source: MDJ(187),
+      },
+      // Résistance aux dégâts : le type de l'ancêtre choisi (une ligne par ancêtre)
+      ...DRAGONS.map(([dragon, damage]) => ({
+        name: 'Résistance aux dégâts',
+        variant: dragon,
+        minLevel: 1,
+        description: `Vous bénéficiez de la Résistance aux dégâts de ${damage} (type déterminé par votre trait Ascendance draconique).`,
+        effects: [{ type: 'resistance', damage } as TraitEffect],
+        source: MDJ(187),
+      })),
+      {
+        // Dégâts : 1d10 ; 2d10 au niveau 5, 3d10 au niveau 11, 4d10 au niveau 17
+        name: 'Souffle',
+        minLevel: 1,
+        description: [
+          "Lorsque vous entreprenez l'action Attaque à votre tour, vous pouvez remplacer l'une de vos attaques par une expiration d'énergie magique sous la forme d'un Cône de 4,50 m ou d'une Ligne de 9 m de long et 1,50 m de large (choisissez la forme à chaque fois). Chaque créature prise dans la zone effectue un jet de sauvegarde de Dextérité (DD 8 + votre modificateur de Constitution + votre bonus de maîtrise). En cas d'échec, la créature subit 1d10 dégâts du type déterminé par votre trait Ascendance draconique. En cas de réussite, elle ne subit que la moitié de ces dégâts. Les dégâts augmentent de 1d10 lorsque vous atteignez les niveaux de personnage 5 (2d10), 11 (3d10) et 17 (4d10).",
+          'Vous pouvez recourir à ce Souffle autant de fois que votre bonus de maîtrise, et récupérez ce quota en terminant un Repos long.',
+        ].join('\n'),
+        effects: [{ type: 'utilisations', uses: 'maitrise', recharge: 'repos_long' }],
+        source: MDJ(187),
+      },
+      { name: 'Vision dans le noir', minLevel: 1, description: 'Vous disposez de la Vision dans le noir sur 18 m.', effects: [{ type: 'vision_noir', m: 18 }], source: MDJ(187) },
+      {
+        name: 'Vol draconique',
+        minLevel: 5,
+        description:
+          "Lorsque vous atteignez le niveau de personnage 5, vous pouvez canaliser la magie draconique pour vous octroyer le vol de façon temporaire. Par une action Bonus, il vous pousse des ailes spectrales dans le dos qui persistent 10 minutes ou jusqu'à ce que vous rétractiez ces ailes (pas d'action requise) ou subissiez l'état Neutralisé. Pour toute la durée, vous disposez d'une Vitesse de vol égale à votre Vitesse. Vos ailes semblent être faites de la même énergie que votre souffle. Une fois ce trait utilisé, vous devez terminer un Repos long pour pouvoir y recourir de nouveau.",
+        effects: [{ type: 'utilisations', uses: 1, recharge: 'repos_long' }],
+        source: MDJ(187),
+      },
+    ],
+  },
+
+  {
+    // MdJ 2024 p. 191 : Goliath, Traits des goliaths
+    key: 'race:goliath',
+    name: 'Goliath',
+    creatureType: 'Humanoïde',
+    sizes: ['medium'], // « M (moyenne, entre 2,15 m et 2,45 m) »
+    speedM: 10.5,
+    variantLabel: 'Ascendance gigante',
+    source: MDJ(191),
+    variants: GIANT_BOONS.map(([giant, boon]) => ({ name: giant, description: `Faveur : ${boon}.`, source: MDJ(191) })),
+    traits: [
+      {
+        name: 'Ascendance gigante',
+        minLevel: 1,
+        description:
+          "Vous êtes un lointain descendant des géants. Choisissez l'un des bénéfices ci-après, une faveur surnaturelle liée à vos ancêtres ; vous pouvez recourir à ce bénéfice autant de fois que votre bonus de maîtrise et récupérez ce quota en terminant un Repos long.",
+        effects: [{ type: 'utilisations', uses: 'maitrise', recharge: 'repos_long' }],
+        source: MDJ(191),
+      },
+      ...GIANT_BOONS.map(([giant, boon, text]) => ({ name: boon, variant: giant, minLevel: 1, description: text, effects: [] as TraitEffect[], source: MDJ(191) })),
+      {
+        name: 'Forme de géant',
+        minLevel: 5,
+        description:
+          "À partir du niveau de personnage 5, vous pouvez changer de catégorie de taille et devenir de taille G par une action Bonus, à condition que l'espace que vous occupez soit suffisamment vaste. Cette transformation dure 10 minutes ou jusqu'à ce que vous y mettiez un terme (pas d'action requise). Pour toute la durée, vous avez l'Avantage aux tests de Force et votre Vitesse augmente de 3 m. Une fois ce trait utilisé, vous devez terminer un Repos long pour pouvoir y recourir de nouveau.",
+        effects: [{ type: 'utilisations', uses: 1, recharge: 'repos_long' }],
+        source: MDJ(191),
+      },
+      {
+        // La capacité de charge n'est pas suivie par l'appli : trait à lire
+        name: 'Forte carrure',
+        minLevel: 1,
+        description:
+          "Vous avez l'Avantage à tous les tests de caractéristique que vous effectuez pour mettre un terme à l'état Agrippé. Votre catégorie de taille est en outre considérée comme du cran immédiatement supérieur pour ce qui est de définir votre capacité de charge.",
+        effects: [],
+        source: MDJ(191),
+      },
     ],
   },
 ];

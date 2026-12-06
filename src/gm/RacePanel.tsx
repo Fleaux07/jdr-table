@@ -157,7 +157,11 @@ export function RacePanel({ c, race, featCatalog, update }: {
               {t.minLevel > 1 && <span className="muted small"> · niveau {t.minLevel}{locked ? ' (pas encore)' : ''}</span>}
               {missing && <span className="warn small"> · choix à faire</span>}
             </summary>
-            <p className="small">{t.description}</p>
+            {t.description.split('\n').map((line, k) => {
+              // « Intitulé. texte » (options d'un trait) : intitulé en gras, comme dans le livre
+              const m = k > 0 ? /^([^.]{2,40}?)\. (.*)$/.exec(line) : null;
+              return <p key={k} className="small">{m ? <><b>{m[1]}.</b> {m[2]}</> : line}</p>;
+            })}
             {lines.length > 0 && (
               <ul className="small cs-effects">
                 {lines.map((l) => (
