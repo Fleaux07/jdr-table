@@ -872,6 +872,115 @@ const ENSORCELEUR: ClassFeatureSet = {
   ).map(([name, page, description]) => ({ group: 'metamagie', name, page, minLevel: 2, prerequisite: '', description })),
 };
 
+// ------------------------------------------------------------------ Guerrier (MdJ 2024 p. 105-106)
+
+const GUERRIER: ClassFeatureSet = {
+  version: 1,
+  features: [
+    {
+      level: 1,
+      name: "Bottes d'arme",
+      page: 105,
+      description:
+        "Votre entraînement martial vous permet d'utiliser la botte de trois types d'arme courante ou de guerre de votre choix. En terminant un Repos long, vous pouvez faire des exercices martiaux pour changer l'un de ces choix.\nÀ certains niveaux de Guerrier, vous pouvez utiliser la botte d'autres types d'arme (colonne Bottes d'arme).",
+      // MdJ 2024 p. 106 : colonne Bottes d'arme
+      effects: [scale("Bottes d'arme", [[1, '3'], [4, '4'], [10, '5'], [16, '6']])],
+    },
+    {
+      level: 1,
+      name: 'Second souffle',
+      page: 105,
+      description:
+        "Vous avez une réserve limitée d'endurance physique et mentale. Par une action Bonus, vous pouvez y puiser pour regagner 1d10 + votre niveau de Guerrier points de vie.\nVous pouvez utiliser cette aptitude deux fois. Vous regagnez une utilisation en terminant un Repos court, et toutes en terminant un Repos long.\nÀ certains niveaux de Guerrier, vous recevez des utilisations supplémentaires (colonne Second souffle).",
+      // MdJ 2024 p. 106 : colonne Second souffle
+      effects: [scale('Second souffle', [[1, '2'], [4, '3'], [10, '4']])],
+    },
+    {
+      level: 1,
+      name: 'Style de combat',
+      page: 105,
+      description:
+        "Vous avez affûté vos techniques martiales : vous recevez un don de Style de combat de votre choix (chapitre 5). Défense est recommandé.\nÀ chaque niveau de Guerrier, vous pouvez remplacer ce don par un autre don de Style de combat.",
+      effects: [
+        { type: 'choix', key: 'style_combat', label: 'Don de Style de combat', kind: 'don', options: [], count: 1, grants: 'don', featCategory: 'style_combat', minLevel: 1 },
+      ],
+    },
+    {
+      level: 2,
+      name: 'Fougue',
+      page: 105,
+      description:
+        "Vous pouvez vous surpasser pendant quelques instants. À votre tour, vous pouvez prendre une action supplémentaire, sauf l'action Magie.\nIl faut ensuite terminer un Repos court ou long pour recommencer. À partir du niveau 17, vous pouvez l'utiliser deux fois avant un repos, mais une seule fois par tour.",
+      // MdJ 2024 p. 106 : « Fougue (une utilisation) » au niveau 2, « (deux utilisations) » au niveau 17
+      effects: [scale('Fougue', [[1, '—'], [2, '1'], [17, '2']])],
+    },
+    {
+      level: 2,
+      name: 'Sens tactique',
+      page: 105,
+      description:
+        "Vous avez le sens de la tactique, sur le champ de bataille comme ailleurs. Quand vous ratez un test de caractéristique, vous pouvez dépenser une utilisation de Second souffle pour forcer le destin : au lieu de regagner des points de vie, lancez 1d10 et ajoutez le résultat au test, ce qui peut le transformer en réussite. Si le test échoue malgré tout, l'utilisation de Second souffle n'est pas dépensée.",
+    },
+    {
+      level: 3,
+      name: 'Sous-classe de Guerrier',
+      page: 106,
+      description:
+        "Vous choisissez une sous-classe de Guerrier : Champion, Chevalier occulte, Maître de guerre ou Soldat psi. Elle vous donne des aptitudes à certains niveaux de Guerrier, jusqu'à votre niveau actuel.",
+    },
+    // MdJ 2024 p. 106 : niveaux 4, 6, 8, 12, 14 et 16
+    ...ASI('de Guerrier', [4, 6, 8, 12, 14, 16], 106),
+    {
+      level: 5,
+      name: 'Attaque supplémentaire',
+      page: 106,
+      description: "Vous attaquez deux fois au lieu d'une quand vous prenez l'action Attaque à votre tour.",
+    },
+    {
+      level: 5,
+      name: 'Décalage tactique',
+      page: 106,
+      description:
+        "Chaque fois que vous utilisez Second souffle par une action Bonus, vous pouvez vous déplacer de la moitié de votre Vitesse au plus, sans provoquer d'attaques d'Opportunité.",
+    },
+    {
+      level: 9,
+      name: 'Botte tactique',
+      page: 106,
+      description: "Quand vous attaquez avec une arme dont vous utilisez la botte, vous pouvez remplacer cette botte par Poussée, Ralentissement ou Sape pour cette attaque.",
+    },
+    {
+      level: 9,
+      name: 'Inflexible',
+      page: 106,
+      description:
+        "Si vous ratez un jet de sauvegarde, vous pouvez le rejouer avec un bonus égal à votre niveau de Guerrier. Le nouveau jet s'applique obligatoirement, et il faut ensuite terminer un Repos long pour recommencer.\nVous pouvez l'utiliser deux fois avant un Repos long à partir du niveau 13, et trois fois à partir du niveau 17.",
+      effects: [scale('Inflexible', [[1, '—'], [9, '1'], [13, '2'], [17, '3']])],
+    },
+    {
+      level: 11,
+      name: 'Double attaque supplémentaire',
+      page: 106,
+      description: "Vous attaquez trois fois au lieu d'une quand vous prenez l'action Attaque à votre tour.",
+    },
+    {
+      level: 13,
+      name: 'Attaques avisées',
+      page: 106,
+      description:
+        "Vous savez étudier la défense de l'adversaire au fil de vos attaques. Si vous ratez un jet d'attaque contre une créature, vous avez l'Avantage à votre prochain jet d'attaque contre elle avant la fin de votre tour suivant.",
+    },
+    EPIC(106, 'Faveur de prouesse martiale'),
+    {
+      level: 20,
+      name: 'Triple attaque supplémentaire',
+      page: 106,
+      description: "Vous attaquez quatre fois au lieu d'une quand vous prenez l'action Attaque à votre tour.",
+    },
+  ],
+  options: [],
+};
+
 /** Aptitudes par classe (clé de CLASSES). */
 export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:barbare': BARBARE,
@@ -879,5 +988,6 @@ export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:clerc': CLERC,
   'class:druide': DRUIDE,
   'class:ensorceleur': ENSORCELEUR,
+  'class:guerrier': GUERRIER,
   'class:occultiste': OCCULTISTE,
 };

@@ -252,7 +252,7 @@ const CLASS_SEEDS: ClassSeed[] = [
       '155 po',
     ],
     multi: { weapons: 'Armes de guerre', armor: 'Armures légères, intermédiaires et boucliers', text: 'Dé de vie, maîtrise des armes de guerre, formation aux armures légères, intermédiaires et aux boucliers.' },
-    subclassLevel: null,
+    subclassLevel: 3, // MdJ 2024 p. 106 : « Niveau 3 : Sous-classe de Guerrier »
     subclasses: [
       { name: 'Champion', page: 107 }, { name: 'Chevalier occulte', page: 108 },
       { name: 'Maître de guerre', page: 110 }, { name: 'Soldat psi', page: 112 },
