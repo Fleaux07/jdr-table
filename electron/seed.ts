@@ -276,7 +276,7 @@ const CLASS_SEEDS: ClassSeed[] = [
     toolChoice: { label: "Outils d'artisan ou instrument de musique", count: 1 }, armor: '',
     equipment: ["Lance, 5 dagues, outils d'artisan ou instrument de musique choisis pour la maîtrise d'outils ci-dessus, paquetage d'explorateur et 11 po", '50 po'],
     multi: { text: 'Dé de vie.' },
-    subclassLevel: null,
+    subclassLevel: 3, // MdJ 2024 p. 129 : « Niveau 3 : Sous-classe de Moine »
     subclasses: [
       { name: 'Credo des Éléments', page: 130 }, { name: 'Credo de la Miséricorde', page: 131 },
       { name: "Credo de l'Ombre", page: 132 }, { name: 'Credo de la Paume', page: 133 },

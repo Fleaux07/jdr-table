@@ -1884,7 +1884,10 @@ export function openDatabase(dataDir: string) {
       // ceux au-delà du niveau de classe restent sans effet (minLevel)
       const features = k.features.filter((f) => f.kind === 'aptitude' && (!f.subclassId || f.subclassId === r.subclass_id));
       const base = i === 0 ? k.effects : k.multiclassEffects;
-      return [{ cls: k, first: i === 0, level: Number(r.level), effects: [...base, ...features.flatMap((f) => f.effects)] }];
+      // Les choix restent déclarés à tous les niveaux (réponses gardées) ; les effets fixes, seulement une fois
+      // l'aptitude obtenue (Survivant discipliné du Moine au niveau 14)
+      const own = features.flatMap((f) => f.effects.filter((e) => e.type === 'choix' || f.level <= Number(r.level)));
+      return [{ cls: k, first: i === 0, level: Number(r.level), effects: [...base, ...own] }];
     });
   }
 
@@ -2490,6 +2493,7 @@ export function openDatabase(dataDir: string) {
         if (e.type === 'maitrise' && e.kind === 'competence' && e.key in SKILLS) addSkill(e.key as SkillKey, from);
         else if (e.type === 'maitrise' && e.kind === 'outil') addTool(e.key, from);
         else if (e.type === 'maitrise' && (e.kind === 'arme' || e.kind === 'armure')) (e.kind === 'arme' ? weapons : armor).push({ name: e.key, from });
+        else if (e.type === 'maitrise' && e.kind === 'sauvegarde' && ABILITY_KEYS.includes(e.key as Ability)) saves[e.key as Ability] ??= from;
         else if (e.type === 'choix' && e.kind === 'bonus_caracteristiques') {
           const into = (e.cap ?? 20) > 20 ? abilityBonus30 : abilityBonus;
           for (const v of answer(kind, id, e.key)) {

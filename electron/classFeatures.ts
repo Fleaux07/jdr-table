@@ -1075,6 +1075,172 @@ const MAGICIEN: ClassFeatureSet = {
   options: [],
 };
 
+// ------------------------------------------------------------------ Moine (MdJ 2024 p. 127-129)
+
+const MOINE: ClassFeatureSet = {
+  version: 1,
+  features: [
+    {
+      level: 1,
+      name: 'Arts martiaux',
+      page: 127,
+      description: [
+        "Votre pratique des arts martiaux vous fait maîtriser des styles de combat fondés sur vos attaques à mains nues et vos armes de Moine : les armes courantes de corps à corps, et les armes de guerre ayant la propriété Légère.",
+        "Tant que vous êtes à mains nues ou maniez des armes de Moine, sans porter d'armure ni de bouclier, vous recevez les bénéfices suivants.",
+        "Attaque à mains nues supplémentaire. Vous pouvez faire une attaque à mains nues par une action Bonus.",
+        "Dé d'Arts martiaux. Vous pouvez lancer 1d6 à la place des dégâts normaux de votre attaque à mains nues et de vos armes de Moine. Ce dé change à certains niveaux de Moine (colonne Arts martiaux).",
+        "Attaques lestes. Vous pouvez utiliser votre modificateur de Dextérité au lieu de celui de Force pour les jets d'attaque et de dégâts de vos attaques à mains nues et de vos armes de Moine. De plus, quand vous utilisez l'option Bousculade ou Lutte de votre attaque à mains nues, vous pouvez utiliser votre modificateur de Dextérité au lieu de celui de Force pour en calculer le DD de sauvegarde.",
+      ].join('\n'),
+      // MdJ 2024 p. 128 : colonne Arts martiaux
+      effects: [scale('Arts martiaux', [[1, '1d6'], [5, '1d8'], [11, '1d10'], [17, '1d12']])],
+    },
+    {
+      level: 1,
+      name: 'Défense sans armure',
+      page: 127,
+      description: "Tant que vous ne portez pas d'armure ni de bouclier, votre classe d'armure de base est égale à 10 + vos modificateurs de Dextérité et de Sagesse.",
+    },
+    {
+      level: 2,
+      name: 'Credo du moine',
+      page: 127,
+      description: [
+        "Votre discipline et votre entraînement vous permettent de puiser dans une source d'énergie extraordinaire : le Credo, mesuré en points de Credo. Votre niveau de Moine donne votre nombre de points (colonne Points de Credo).",
+        "Vous dépensez ces points pour renforcer ou alimenter certaines aptitudes de Moine. Vous commencez avec trois de ces aptitudes : Déluge de coups, Patience défensive et Porté par le vent.",
+        "Un point de Credo dépensé n'est plus disponible jusqu'à la fin d'un Repos court ou long, qui vous rend tous vos points dépensés.",
+        "Le DD de sauvegarde des aptitudes de Credo qui en imposent un est égal à 8 + votre modificateur de Sagesse + votre bonus de maîtrise.",
+        "Déluge de coups. Vous pouvez dépenser 1 point de Credo pour faire deux attaques à mains nues par une action Bonus.",
+        "Patience défensive. Vous pouvez prendre l'action Désengagement par une action Bonus. Ou bien, en dépensant 1 point de Credo, prendre à la fois les actions Désengagement et Esquive par une action Bonus.",
+        "Porté par le vent. Vous pouvez prendre l'action Pointe par une action Bonus. Ou bien, en dépensant 1 point de Credo, prendre à la fois les actions Désengagement et Pointe par une action Bonus ; votre distance de saut est alors doublée pour le tour.",
+      ].join('\n'),
+      // MdJ 2024 p. 128 : colonne Points de Credo (le niveau de Moine, à partir du niveau 2)
+      effects: [scale('Points de Credo', [[1, '—'], ...Array.from({ length: 19 }, (_, i): [number, string] => [i + 2, String(i + 2)])])],
+    },
+    {
+      level: 2,
+      name: 'Déplacement sans armure',
+      page: 128,
+      description:
+        "Votre Vitesse augmente de 3 m tant que vous ne portez pas d'armure ni de bouclier. Ce bonus augmente à certains niveaux de Moine (colonne Déplacement sans armure).",
+      // MdJ 2024 p. 128 : colonne Déplacement sans armure
+      effects: [scale('Déplacement sans armure', [[1, '—'], [2, '+3 m'], [6, '+4,50 m'], [10, '+6 m'], [14, '+7,50 m'], [18, '+9 m']])],
+    },
+    {
+      level: 2,
+      name: 'Métabolisme surnaturel',
+      page: 128,
+      description:
+        "Quand vous jouez l'Initiative, vous pouvez récupérer tous vos points de Credo dépensés. Vous lancez alors votre dé d'Arts martiaux et regagnez autant de points de vie que votre niveau de Moine + le résultat du dé.\nIl faut ensuite terminer un Repos long pour recommencer.",
+    },
+    {
+      level: 3,
+      name: "Déviation d'assaut",
+      page: 128,
+      description:
+        "Quand un jet d'attaque vous touche et que ses dégâts comprennent des dégâts contondants, perforants ou tranchants, vous pouvez jouer votre Réaction pour réduire le total des dégâts de l'attaque de 1d10 + votre modificateur de Dextérité + votre niveau de Moine.\nSi vous réduisez ainsi les dégâts à 0, vous pouvez dépenser 1 point de Credo pour renvoyer une partie de l'impact : choisissez une créature que vous voyez à 1,50 m ou moins (attaque au corps à corps) ou à 18 m ou moins et sans Abri total (attaque à distance). Elle doit réussir un jet de sauvegarde de Dextérité, sinon elle subit des dégâts égaux à deux jets de votre dé d'Arts martiaux + votre modificateur de Dextérité, du même type que ceux de l'attaque.",
+    },
+    {
+      level: 3,
+      name: 'Sous-classe de Moine',
+      page: 129,
+      description:
+        "Vous choisissez une sous-classe de Moine : Credo des Éléments, Credo de la Miséricorde, Credo de l'Ombre ou Credo de la Paume. Elle vous donne des aptitudes à certains niveaux de Moine, jusqu'à votre niveau actuel.",
+    },
+    ...ASI('de Moine', [4, 8, 12, 16], 129),
+    {
+      level: 4,
+      name: 'Chute ralentie',
+      page: 129,
+      description: 'Vous pouvez jouer votre Réaction pour réduire les dégâts de chute que vous subissez de cinq fois votre niveau de Moine.',
+    },
+    {
+      level: 5,
+      name: 'Attaque supplémentaire',
+      page: 129,
+      description: "Vous attaquez deux fois au lieu d'une quand vous prenez l'action Attaque à votre tour.",
+    },
+    {
+      level: 5,
+      name: 'Frappe étourdissante',
+      page: 129,
+      description:
+        "Une fois par tour, quand vous touchez une créature avec une arme de Moine ou une attaque à mains nues, vous pouvez dépenser 1 point de Credo pour tenter une frappe étourdissante. La cible fait un jet de sauvegarde de Constitution. En cas d'échec, elle a l'état Étourdi jusqu'au début de votre tour suivant. En cas de réussite, sa Vitesse est réduite de moitié jusqu'au début de votre tour suivant, et le prochain jet d'attaque contre elle avant ce moment a l'Avantage.",
+    },
+    {
+      level: 6,
+      name: 'Frappes renforcées',
+      page: 129,
+      description: "Quand vous infligez des dégâts avec une attaque à mains nues, ils peuvent être, à votre choix, des dégâts de force ou du type normal de l'attaque.",
+    },
+    {
+      level: 7,
+      name: 'Esquive totale',
+      page: 129,
+      description:
+        "Quand un effet vous permet un jet de sauvegarde de Dextérité pour ne subir que la moitié des dégâts, vous ne subissez aucun dégât en cas de réussite et seulement la moitié en cas d'échec.\nVous ne profitez pas de cette aptitude si vous avez l'état Neutralisé.",
+    },
+    {
+      level: 9,
+      name: 'Mouvement acrobatique',
+      page: 129,
+      description: "Tant que vous ne portez pas d'armure ni de bouclier, vous pouvez vous déplacer à votre tour le long de surfaces verticales et sur les liquides sans tomber.",
+    },
+    {
+      level: 10,
+      name: 'Autosubsistance',
+      page: 129,
+      description:
+        "Par la seule force de l'esprit, vous pouvez mettre fin à l'un de ces états qui vous affecte, à la fin de chacun de vos tours : Charmé, Effrayé ou Empoisonné.\nDe plus, manquer de nourriture et d'eau ne vous fait pas subir de niveaux d'Épuisement.",
+    },
+    {
+      level: 10,
+      name: 'Credo accru',
+      page: 129,
+      description: [
+        'Déluge de coups, Patience défensive et Porté par le vent reçoivent les bénéfices suivants.',
+        'Déluge de coups. Vous pouvez dépenser 1 point de Credo pour faire trois attaques à mains nues au lieu de deux.',
+        "Patience défensive. Quand vous dépensez un point de Credo pour l'utiliser, vous recevez des points de vie temporaires égaux à deux jets de votre dé d'Arts martiaux.",
+        "Porté par le vent. Quand vous dépensez un point de Credo pour l'utiliser, vous pouvez choisir une créature consentante à 1,50 m ou moins, de taille G ou inférieure, et la déplacer avec vous jusqu'à la fin de votre tour. Son déplacement ne provoque pas d'attaques d'Opportunité.",
+      ].join('\n'),
+    },
+    {
+      level: 13,
+      name: 'Parade énergétique',
+      page: 129,
+      description: "Vous pouvez désormais utiliser Déviation d'assaut contre les attaques qui infligent tout type de dégâts, et plus seulement des dégâts contondants, perforants ou tranchants.",
+    },
+    {
+      level: 14,
+      name: 'Survivant discipliné',
+      page: 129,
+      description:
+        "Votre discipline physique et mentale vous donne la maîtrise de tous les jets de sauvegarde.\nDe plus, quand vous ratez un jet de sauvegarde, vous pouvez dépenser 1 point de Credo pour le rejouer ; le nouveau jet s'applique.",
+      effects: (['str', 'dex', 'con', 'int', 'wis', 'cha'] as const).map((key): TraitEffect => ({ type: 'maitrise', kind: 'sauvegarde', key })),
+    },
+    {
+      level: 15,
+      name: 'Credo parachevé',
+      page: 129,
+      description: "Quand vous jouez l'Initiative sans utiliser Métabolisme surnaturel, s'il vous reste moins de 4 points de Credo, vous en récupérez jusqu'à en avoir 4.",
+    },
+    {
+      level: 18,
+      name: 'Défense supérieure',
+      page: 129,
+      description:
+        "Au début de votre tour, vous pouvez dépenser 3 points de Credo pour consolider votre corps pendant 1 minute (l'effet prend fin si vous avez l'état Neutralisé). Pendant ce temps, vous avez la Résistance à tous les dégâts sauf de force.",
+    },
+    EPIC(129, "Faveur d'attaque irrésistible"),
+    {
+      level: 20,
+      name: 'Esprit et corps',
+      page: 129,
+      description: "Votre corps et votre esprit atteignent de nouveaux sommets. Vos valeurs de Dextérité et de Sagesse augmentent de 4, jusqu'à un maximum de 25.",
+    },
+  ],
+  options: [],
+};
+
 /** Aptitudes par classe (clé de CLASSES). */
 export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:barbare': BARBARE,
@@ -1084,5 +1250,6 @@ export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:ensorceleur': ENSORCELEUR,
   'class:guerrier': GUERRIER,
   'class:magicien': MAGICIEN,
+  'class:moine': MOINE,
   'class:occultiste': OCCULTISTE,
 };

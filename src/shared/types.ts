@@ -915,7 +915,7 @@ export type TraitEffect =
   | { type: 'resistance'; damage: string } // Résistance à un type de dégâts : « feu », « nécrotiques »
   | { type: 'vitesse'; m: number } // Vitesse de base de l'espèce remplacée par m (si un trait la change)
   | { type: 'vol'; equalsSpeed: true } // Vitesse de vol égale à la Vitesse (pendant l'effet du trait)
-  | { type: 'maitrise'; kind: 'competence' | 'outil' | 'arme' | 'armure'; key: string } // maîtrise fixe
+  | { type: 'maitrise'; kind: 'competence' | 'outil' | 'arme' | 'armure' | 'sauvegarde'; key: string } // maîtrise fixe (sauvegarde : clé 'str'…)
   | {
       // Sort connu grâce au trait (nom du catalogue des sorts)
       type: 'sort';
