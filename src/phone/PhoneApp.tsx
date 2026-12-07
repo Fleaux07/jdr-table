@@ -132,7 +132,7 @@ function CombatTab({ c, send }: { c: Character; send: (m: ClientMessage) => void
           <div key={a.key} className="ph-ability">
             <span>{a.short}</span>
             <b>{signed(d.mods[a.key])}</b>
-            <small>{c.abilities[a.key]}</small>
+            <small>{d.abilities[a.key]}</small>
           </div>
         ))}
       </div>
@@ -286,7 +286,7 @@ function SkillsTab({ c }: { c: Character }) {
     <>
       <ul className="ph-list ph-skills">
         {(Object.keys(SKILLS) as SkillKey[]).map((k) => {
-          const p = c.skillProfs[k] ?? 0;
+          const p = Math.max(c.skillProfs[k] ?? 0, d.grantedSkills[k] ? 1 : 0);
           return (
             <li key={k} className={p ? 'on' : ''}>
               <span className={p ? 'ph-prof on' : 'ph-prof'}>{p === 2 ? '◆' : '●'}</span>
@@ -303,7 +303,12 @@ function SkillsTab({ c }: { c: Character }) {
       <dl className="ph-dl">
         {c.profWeapons && <><dt>Armes</dt><dd>{c.profWeapons}</dd></>}
         {c.profArmor && <><dt>Armures</dt><dd>{c.profArmor}</dd></>}
-        {c.profTools && <><dt>Outils</dt><dd>{c.profTools}</dd></>}
+        {(c.profTools || d.grantedTools.length > 0) && (
+          <>
+            <dt>Outils</dt>
+            <dd>{[c.profTools, ...d.grantedTools.map((t) => t.name)].filter(Boolean).join(', ')}</dd>
+          </>
+        )}
         {c.languages && <><dt>Langues</dt><dd>{c.languages}</dd></>}
       </dl>
     </>

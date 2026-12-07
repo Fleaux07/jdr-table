@@ -34,7 +34,7 @@ export function BackgroundPanel({ c, bg, featCatalog, spells, update }: {
           return <p key={k} className="small">{m ? <><b>{m[1]}.</b> {m[2]}</> : line}</p>;
         })}
         <ul className="small cs-effects">
-          {skills.length > 0 && <li>Maîtrise : {skills.join(', ')} (pas encore cochées toutes seules)</li>}
+          {skills.length > 0 && <li>Maîtrise : {skills.join(', ')}</li>}
           {tool.length > 0 && <li>Maîtrise d'outils : {tool.join(', ')}</li>}
           {feat && <li>Don : {feat.name} (voir Dons)</li>}
         </ul>

@@ -175,7 +175,7 @@ function AbilityBonus({ e, values, onChange }: { e: Choice; values: string[]; on
           </select>
         </>
       )}
-      <small className="muted">Pas encore ajouté aux valeurs de la fiche · aucune valeur au-dessus de 20</small>
+      <small className="muted">Ajouté aux valeurs de la fiche · aucune valeur au-dessus de 20</small>
     </label>
   );
 }

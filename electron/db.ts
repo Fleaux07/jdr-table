@@ -2032,14 +2032,26 @@ export function openDatabase(dataDir: string) {
     const level = classes.reduce((n, c) => n + c.level, 0) || 1;
     const pb = proficiencyForLevel(level);
     addRaceSpells(spells, r, level);
-    const mods = Object.fromEntries(ABILITY_KEYS.map((k) => [k, abilityMod(abilities[k])])) as Record<Ability, number>;
+    addFeatSpells(spells, id);
+    spells.sort((a, b) => a.level - b.level); // tri stable : l'ordre de la fiche est gardé dans chaque niveau
+    const grants = originGrants(r, level);
+    // MdJ 2024 p. 177 : les bonus de l'historique ne peuvent pas porter une valeur au-dessus de 20
+    const finalAbilities = Object.fromEntries(
+      ABILITY_KEYS.map((k) => {
+        const bonus = grants.abilityBonus[k] ?? 0;
+        return [k, bonus ? Math.max(abilities[k], Math.min(20, abilities[k] + bonus)) : abilities[k]];
+      }),
+    ) as Record<Ability, number>;
+    const mods = Object.fromEntries(ABILITY_KEYS.map((k) => [k, abilityMod(finalAbilities[k])])) as Record<Ability, number>;
+    // Maîtrise accordée : au moins « maîtrise » ; l'expertise reste celle cochée à la main
+    const profOf = (k: SkillKey) => Math.max(skillProfs[k] ?? 0, grants.skills[k] ? 1 : 0);
     const saves = Object.fromEntries(
       ABILITY_KEYS.map((k) => [k, mods[k] + (saveProfs.includes(k) ? pb : 0) + (bonuses[`save:${k}`] ?? 0)]),
     ) as Record<Ability, number>;
     const skills = Object.fromEntries(
       (Object.keys(SKILLS) as SkillKey[]).map((k) => [
         k,
-        mods[SKILLS[k].ability] + pb * (skillProfs[k] ?? 0) + (bonuses[`skill:${k}`] ?? 0),
+        mods[SKILLS[k].ability] + pb * profOf(k) + (bonuses[`skill:${k}`] ?? 0),
       ]),
     ) as Record<SkillKey, number>;
     const spellAbility = classes.find((c) => c.spellAbility)?.spellAbility ?? null;
@@ -2140,6 +2152,10 @@ export function openDatabase(dataDir: string) {
       raceActions: raceActionsOf(r, level, pb, mods),
       derived: {
         level,
+        abilities: finalAbilities,
+        abilityBonus: grants.abilityBonus,
+        grantedSkills: grants.skills,
+        grantedTools: grants.tools,
         proficiencyBonus: pb,
         mods,
         saves,
@@ -2209,32 +2225,123 @@ export function openDatabase(dataDir: string) {
     for (const t of traits) {
       for (const e of t.effects) {
         if (e.type !== 'sort') continue;
-        const s = db
-          .prepare(`SELECT id, name, level, description != '' AS has_details, resolution, save_ability FROM spells WHERE name = ? COLLATE NOCASE`)
-          .get(e.spell) as Row | undefined;
-        if (!s) continue;
-        const extra = {
+        grantSpell(spells, e.spell, {
           grantedBy: `${race.name} · ${t.name}`,
           alwaysPrepared: e.alwaysPrepared,
           freeCast: e.freeCast,
           ability: e.ability ?? abilityOf(e.abilityChoice),
-        };
-        const known = spells.find((x) => x.spellId === s.id);
-        if (known) Object.assign(known, extra, { prepared: known.prepared || e.alwaysPrepared });
-        else
-          spells.push({
-            spellId: String(s.id),
-            name: String(s.name),
-            level: Number(s.level),
-            prepared: e.alwaysPrepared,
-            hasDetails: Number(s.has_details) === 1,
-            castable: isCastable(s),
-            manual: false,
-            ...extra,
-          });
+        });
       }
     }
-    spells.sort((a, b) => a.level - b.level); // tri stable : l'ordre de la fiche est gardé dans chaque niveau
+  }
+
+  /** Ajoute un sort accordé (espèce, don) à la liste de la fiche ; un sort déjà ajouté à la main est seulement annoté. */
+  function grantSpell(spells: CharacterSpell[], name: string, extra: Pick<CharacterSpell, 'grantedBy' | 'alwaysPrepared' | 'freeCast' | 'ability'>) {
+    const s = db
+      .prepare(`SELECT id, name, level, description != '' AS has_details, resolution, save_ability FROM spells WHERE name = ? COLLATE NOCASE`)
+      .get(name) as Row | undefined;
+    if (!s) return;
+    const known = spells.find((x) => x.spellId === s.id);
+    if (known) Object.assign(known, extra, { prepared: known.prepared || !!extra.alwaysPrepared });
+    else
+      spells.push({
+        spellId: String(s.id),
+        name: String(s.name),
+        level: Number(s.level),
+        prepared: !!extra.alwaysPrepared,
+        hasDetails: Number(s.has_details) === 1,
+        castable: isCastable(s),
+        manual: false,
+        ...extra,
+      });
+  }
+
+  /**
+   * Sorts choisis dans un don (Initié à la magie, MdJ 2024 p. 201) : les sorts mineurs, et le sort du 1er niveau
+   * « toujours considéré comme préparé », lançable une fois sans emplacement (récupéré au Repos long).
+   * Caractéristique : la réponse au choix « spell_ability » du même don.
+   */
+  function addFeatSpells(spells: CharacterSpell[], characterId: string) {
+    const rows = db
+      .prepare('SELECT cf.id, f.name, f.effects FROM character_feats cf JOIN feats f ON f.id = cf.feat_id WHERE cf.character_id = ? ORDER BY cf.sort_order')
+      .all(characterId) as Row[];
+    const answers = db
+      .prepare("SELECT source_id, choice_key, value FROM character_choices WHERE character_id = ? AND source_kind = 'don'")
+      .all(characterId) as Row[];
+    for (const f of rows) {
+      const answer = (key: string) => {
+        const a = answers.find((x) => x.source_id === f.id && x.choice_key === key);
+        return a ? parse<unknown>(a.value, null) : null;
+      };
+      const ab = answer('spell_ability');
+      const ability = typeof ab === 'string' && ABILITY_KEYS.includes(ab as Ability) ? (ab as Ability) : null;
+      for (const e of parse<TraitEffect[]>(f.effects, [])) {
+        if (e.type !== 'choix' || e.grants !== 'sort') continue;
+        const leveled = (e.spellLevel ?? 0) > 0;
+        for (const name of [answer(e.key)].flat()) {
+          if (typeof name !== 'string') continue;
+          grantSpell(spells, name, {
+            grantedBy: `Don · ${String(f.name)}`,
+            alwaysPrepared: leveled,
+            freeCast: leveled ? 'repos_long' : null,
+            ability,
+          });
+        }
+      }
+    }
+  }
+
+  /**
+   * Ce que l'espèce, l'historique et les dons apportent aux chiffres de la fiche : bonus de caractéristique de
+   * l'historique (MdJ 2024 p. 177), maîtrises de compétence et d'outils fixes ou choisies (historique p. 178-185,
+   * traits d'espèce p. 186-197, dons ch. 5). `from` : d'où vient chaque maîtrise (affiché sur la fiche).
+   */
+  function originGrants(r: Row, level: number) {
+    const abilityBonus: Partial<Record<Ability, number>> = {};
+    const skills: Partial<Record<SkillKey, string>> = {};
+    const tools: { name: string; from: string }[] = [];
+    const answers = db.prepare('SELECT source_kind, source_id, choice_key, value FROM character_choices WHERE character_id = ?').all(String(r.id)) as Row[];
+    const answer = (kind: string, id: string, key: string) => {
+      const a = answers.find((x) => x.source_kind === kind && x.source_id === id && x.choice_key === key);
+      return a ? [parse<unknown>(a.value, null)].flat().filter((v): v is string => typeof v === 'string') : [];
+    };
+    // Compétence écrite en toutes lettres (« Arcanes ») ou par sa clé ; sinon c'est un outil
+    const skillKey = (v: string): SkillKey | null =>
+      v in SKILLS ? (v as SkillKey) : ((Object.keys(SKILLS) as SkillKey[]).find((k) => SKILLS[k].label.toLowerCase() === v.trim().toLowerCase()) ?? null);
+    const addSkill = (k: SkillKey, from: string) => (skills[k] ??= from);
+    const addTool = (name: string, from: string) => {
+      if (name.trim() && !tools.some((t) => t.name.toLowerCase() === name.trim().toLowerCase())) tools.push({ name: name.trim(), from });
+    };
+    const apply = (effects: TraitEffect[], kind: string, id: string, from: string) => {
+      for (const e of effects) {
+        if (e.type === 'maitrise' && e.kind === 'competence' && e.key in SKILLS) addSkill(e.key as SkillKey, from);
+        else if (e.type === 'maitrise' && e.kind === 'outil') addTool(e.key, from);
+        else if (e.type === 'choix' && e.kind === 'bonus_caracteristiques') {
+          for (const v of answer(kind, id, e.key)) {
+            const [ab, n] = v.split(':');
+            if (ABILITY_KEYS.includes(ab as Ability)) abilityBonus[ab as Ability] = (abilityBonus[ab as Ability] ?? 0) + Number(n);
+          }
+        } else if (e.type === 'choix' && e.grants === 'maitrise') {
+          for (const v of answer(kind, id, e.key)) {
+            const k = e.kind === 'outil' ? null : skillKey(v);
+            if (k) addSkill(k, from);
+            else if (e.kind !== 'competence') addTool(v, from);
+          }
+        }
+      }
+    };
+    const race = r.race_id ? listRaces().find((x) => x.id === r.race_id) : undefined;
+    for (const t of race?.traits ?? []) {
+      if ((t.variantId && t.variantId !== r.race_variant_id) || t.minLevel > level) continue;
+      apply(t.effects, 'race_trait', t.id, `${race!.name} · ${t.name}`);
+    }
+    const bg = r.background_id ? listBackgrounds().find((x) => x.id === r.background_id) : undefined;
+    if (bg) apply(bg.effects, 'historique', bg.id, `Historique ${bg.name}`);
+    const feats = db
+      .prepare('SELECT cf.id, f.name, f.effects FROM character_feats cf JOIN feats f ON f.id = cf.feat_id WHERE cf.character_id = ?')
+      .all(String(r.id)) as Row[];
+    for (const f of feats) apply(parse<TraitEffect[]>(f.effects, []), 'don', String(f.id), `Don ${String(f.name)}`);
+    return { abilityBonus, skills, tools };
   }
 
   function listCharacters(): CharacterSummary[] {

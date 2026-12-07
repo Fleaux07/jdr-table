@@ -282,7 +282,8 @@ export function CharacterSheet({
     update({ saveProfs: c.saveProfs.includes(k) ? c.saveProfs.filter((x) => x !== k) : [...c.saveProfs, k] });
   const cycleSkill = (k: SkillKey) => {
     const cur = c.skillProfs[k] ?? 0;
-    const next = ((cur + 1) % 3) as 0 | 1 | 2;
+    // Maîtrise donnée par les origines : le clic passe seulement de « maîtrise » à « expertise » et retour
+    const next = (d.grantedSkills[k] ? (cur === 2 ? 0 : 2) : (cur + 1) % 3) as 0 | 1 | 2;
     const skillProfs = { ...c.skillProfs };
     if (next === 0) delete skillProfs[k];
     else skillProfs[k] = next;
@@ -445,7 +446,19 @@ export function CharacterSheet({
             <div key={a.key} className="cs-ability" title={a.name}>
               <b>{a.short}</b>
               <span className="cs-mod">{signed(d.mods[a.key])}</span>
-              <input type="number" min={1} max={30} value={c.abilities[a.key]} onChange={(e) => setAbility(a.key, toNum(e.target.value, 10))} />
+              <input
+                type="number"
+                min={1}
+                max={30}
+                value={c.abilities[a.key]}
+                onChange={(e) => setAbility(a.key, toNum(e.target.value, 10))}
+                title={d.abilityBonus[a.key] ? "Valeur saisie, avant le bonus de l'historique" : undefined}
+              />
+              {!!d.abilityBonus[a.key] && (
+                <small className="cs-ability-bonus" title="Bonus de l'historique (MdJ 2024 p. 177 : jamais au-dessus de 20)">
+                  +{d.abilityBonus[a.key]} hist. = <b>{d.abilities[a.key]}</b>
+                </small>
+              )}
               <label className="cs-save" title="Maîtrise du jet de sauvegarde">
                 <input type="checkbox" checked={c.saveProfs.includes(a.key)} onChange={() => toggleSave(a.key)} />
                 JS {signed(d.saves[a.key])}
@@ -486,10 +499,15 @@ export function CharacterSheet({
         <p className="muted small">Clic sur le rond : ○ aucune · ● maîtrise · ◆ expertise</p>
         <ul className="cs-skills">
           {(Object.keys(SKILLS) as SkillKey[]).map((k) => {
-            const p = c.skillProfs[k] ?? 0;
+            const granted = d.grantedSkills[k];
+            const p = Math.max(c.skillProfs[k] ?? 0, granted ? 1 : 0);
             return (
               <li key={k}>
-                <button className="ghost cs-prof" onClick={() => cycleSkill(k)} title="Maîtrise">
+                <button
+                  className={`ghost cs-prof${granted ? ' granted' : ''}`}
+                  onClick={() => cycleSkill(k)}
+                  title={granted ? `Maîtrise donnée par : ${granted} (clic : expertise ou non)` : 'Maîtrise'}
+                >
                   {p === 2 ? '◆' : p === 1 ? '●' : '○'}
                 </button>
                 <span className="cs-skill-val">{signed(d.skills[k])}</span>
@@ -742,6 +760,17 @@ export function CharacterSheet({
         <Txt wide label="Armes" value={c.profWeapons} onChange={(v) => update({ profWeapons: v })} />
         <Txt wide label="Armures" value={c.profArmor} onChange={(v) => update({ profArmor: v })} />
         <Txt wide label="Outils" value={c.profTools} onChange={(v) => update({ profTools: v })} />
+        {d.grantedTools.length > 0 && (
+          <p className="muted small">
+            Outils maîtrisés grâce aux origines :{' '}
+            {d.grantedTools.map((t, i) => (
+              <span key={t.name} title={t.from}>
+                {i > 0 && ', '}
+                {t.name}
+              </span>
+            ))}
+          </p>
+        )}
         <Txt wide label="Langues" value={c.languages} onChange={(v) => update({ languages: v })} />
       </Section>
 

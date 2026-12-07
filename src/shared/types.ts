@@ -1091,6 +1091,12 @@ export interface Character {
   derived: {
     level: number;
     proficiencyBonus: number;
+    // Valeurs finales = celles saisies + bonus de l'historique (MdJ 2024 p. 177 : jamais au-dessus de 20)
+    abilities: Record<Ability, number>;
+    abilityBonus: Partial<Record<Ability, number>>; // bonus de l'historique pris en compte
+    // Maîtrises données par l'espèce, l'historique et les dons (en plus de celles cochées à la main) : d'où elles viennent
+    grantedSkills: Partial<Record<SkillKey, string>>;
+    grantedTools: { name: string; from: string }[];
     mods: Record<Ability, number>;
     saves: Record<Ability, number>;
     skills: Record<SkillKey, number>;
