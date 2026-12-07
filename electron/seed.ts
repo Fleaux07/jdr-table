@@ -212,7 +212,7 @@ const CLASS_SEEDS: ClassSeed[] = [
     weapons: 'Armes courantes', armor: 'Armures légères et intermédiaires, et boucliers',
     equipment: ["Chemise de mailles, bouclier, masse d'armes, symbole sacré, paquetage d'ecclésiastique et 7 po", '110 po'],
     multi: { armor: 'Armures légères et intermédiaires, et boucliers', text: 'Dé de vie, formation aux armures légères et intermédiaires, et port des boucliers.' },
-    subclassLevel: null,
+    subclassLevel: 3, // MdJ 2024 p. 70 : « Niveau 3 : Sous-classe de Clerc »
     subclasses: [
       { name: 'Domaine de la Guerre', page: 73 }, { name: 'Domaine de la Lumière', page: 74 },
       { name: 'Domaine de la Ruse', page: 75 }, { name: 'Domaine de la Vie', page: 77 },

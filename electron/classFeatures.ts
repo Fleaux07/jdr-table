@@ -19,6 +19,7 @@ export interface OptionSeed {
   minLevel: number; // niveau de classe requis (1 = aucun)
   prerequisite: string; // prérequis tel qu'écrit dans le livre ('' = aucun)
   description: string;
+  effects?: TraitEffect[]; // ce que l'option apporte une fois choisie (Protecteur : armes de guerre, armures lourdes)
 }
 
 export interface ClassFeatureSet {
@@ -494,9 +495,129 @@ const BARDE: ClassFeatureSet = {
   options: [],
 };
 
+// ------------------------------------------------------------------ Clerc (MdJ 2024 p. 69-71)
+
+const optionChoice = (key: string, label: string, group: string, level: number): TraitEffect => ({
+  type: 'choix', key, label, kind: 'option', optionGroup: group, options: [], count: 1, minLevel: level,
+});
+
+const CLERC: ClassFeatureSet = {
+  version: 1,
+  features: [
+    {
+      level: 1,
+      name: 'Sorts',
+      page: 69,
+      description: [
+        "Vous avez appris à lancer des sorts par la prière et la méditation (règles d'incantation au chapitre 7), pris dans la liste Sorts de Clerc.",
+        "Sorts mineurs. Vous connaissez trois sorts mineurs de Clerc de votre choix (assistance, flamme sacrée et thaumaturgie sont recommandés). À chaque niveau de Clerc, vous pouvez en remplacer un par un autre sort mineur de Clerc. Vous en apprenez un de plus aux niveaux 4 et 10 (colonne Sorts mineurs).",
+        "Emplacements de sort. La table indique combien d'emplacements vous avez pour vos sorts du 1er niveau et plus. Vous récupérez tous les emplacements dépensés en terminant un Repos long.",
+        "Sorts préparés du 1er niveau et plus. Au départ, quatre sorts du 1er niveau de Clerc (bénédiction, bouclier de la foi, rayon traçant et soins sont recommandés). Le nombre suit la colonne Sorts préparés : à chaque augmentation, ajoutez des sorts de Clerc d'un niveau pour lequel vous avez des emplacements. Un Clerc de niveau 3, par exemple, a six sorts du 1er ou du 2e niveau, répartis à son gré.",
+        "Les sorts toujours préparés que donne une autre aptitude de Clerc ne comptent pas dans ce nombre, mais sont des sorts de Clerc pour vous.",
+        "Modification des sorts préparés. En terminant un Repos long, vous pouvez changer votre liste de sorts préparés : remplacer des sorts par d'autres sorts de Clerc pour lesquels vous avez des emplacements.",
+        "Caractéristique d'incantation. Sagesse.",
+        "Focaliseur d'incantation. Un symbole sacré.",
+      ].join('\n'),
+    },
+    {
+      level: 1,
+      name: 'Ordre divin',
+      page: 70,
+      description: "Vous consacrez votre existence à l'un de ces rôles sacrés, au choix : Protecteur ou Thaumaturge (texte de l'option choisie ci-dessous).",
+      effects: [optionChoice('ordre_divin', 'Ordre divin', 'ordre_divin', 1)],
+    },
+    {
+      level: 2,
+      name: 'Conduit divin',
+      page: 70,
+      description: [
+        "Vous pouvez canaliser l'énergie divine des Plans Extérieurs pour produire des effets magiques. Vous commencez avec deux effets : Étincelle divine et Renvoi des morts-vivants. À chaque utilisation du Conduit divin, vous choisissez l'effet. D'autres options viennent à plus haut niveau de Clerc.",
+        "Vous pouvez utiliser le Conduit divin de cette classe deux fois. Vous regagnez une utilisation en terminant un Repos court, et toutes en terminant un Repos long. Vous en recevez davantage à certains niveaux de Clerc (colonne Conduit divin).",
+        "Si un effet de Conduit divin demande un jet de sauvegarde, le DD est celui des sorts de l'aptitude Sorts de cette classe.",
+        "Étincelle divine. Par l'action Magie, vous pointez votre symbole sacré vers une autre créature que vous voyez à 9 m ou moins et lancez 1d8 + votre modificateur de Sagesse. Au choix, elle regagne autant de points de vie, ou elle fait un jet de sauvegarde de Constitution : en cas d'échec, elle subit autant de dégâts nécrotiques ou radiants (au choix), et la moitié en cas de réussite. Le dé passe à 2d8 au niveau 7, 3d8 au niveau 13 et 4d8 au niveau 18 de Clerc.",
+        "Renvoi des morts-vivants. Par l'action Magie, vous brandissez votre symbole sacré. Chaque Mort-vivant de votre choix à 9 m ou moins fait un jet de sauvegarde de Sagesse. En cas d'échec, il a les états Effrayé et Neutralisé pendant 1 minute ; pendant ce temps, il s'éloigne de vous autant qu'il le peut à chacun de ses tours. L'effet prend fin plus tôt s'il subit des dégâts, si vous avez l'état Neutralisé ou si vous mourez.",
+      ].join('\n'),
+      effects: [
+        // MdJ 2024 p. 70 : colonne Conduit divin ; dés d'Étincelle divine
+        scale('Conduit divin', [[1, '—'], [2, '2'], [6, '3'], [18, '4']]),
+        scale('Étincelle divine', [[1, '—'], [2, '1d8'], [7, '2d8'], [13, '3d8'], [18, '4d8']]),
+      ],
+    },
+    {
+      level: 3,
+      name: 'Sous-classe de Clerc',
+      page: 70,
+      description:
+        "Vous choisissez une sous-classe de Clerc : Domaine de la Guerre, Domaine de la Lumière, Domaine de la Ruse ou Domaine de la Vie. Elle vous donne des aptitudes à certains niveaux de Clerc, jusqu'à votre niveau actuel.",
+    },
+    ...ASI('de Clerc', [4, 8, 12, 16], 71),
+    {
+      level: 5,
+      name: 'Calcination de mort-vivant',
+      page: 71,
+      description:
+        "Quand vous utilisez Renvoi des morts-vivants, vous pouvez lancer autant de d8 que votre modificateur de Sagesse (au moins 1d8) et les additionner. Chaque Mort-vivant qui rate son jet de sauvegarde contre ce Renvoi subit autant de dégâts radiants. Ces dégâts ne mettent pas fin à l'effet du renvoi.",
+    },
+    {
+      level: 7,
+      name: 'Impacts bénis',
+      page: 71,
+      description:
+        "La puissance divine vous anime au combat. Vous recevez l'une de ces options au choix : Impact divin ou Incantation puissante. Si une sous-classe de Clerc d'un ouvrage plus ancien vous donne l'une d'elles, ne gardez que celle choisie ici.",
+      effects: [optionChoice('impacts_benis', 'Impacts bénis', 'impacts_benis', 7)],
+    },
+    {
+      level: 10,
+      name: 'Intervention divine',
+      page: 71,
+      description:
+        "Vous pouvez demander à votre divinité ou à votre panthéon d'intervenir en votre faveur. Par l'action Magie, choisissez un sort de Clerc du 5e niveau ou moins qui ne demande pas de Réaction : vous le lancez dans cette même action, sans dépenser d'emplacement ni de composantes matérielles. Il faut ensuite terminer un Repos long pour réutiliser cette aptitude.",
+    },
+    {
+      level: 14,
+      name: 'Impacts bénis améliorés',
+      page: 71,
+      description: [
+        "L'option choisie pour Impacts bénis se renforce :",
+        "Impact divin. Les dégâts supplémentaires de votre Impact divin passent à 2d8.",
+        "Incantation puissante. Quand vous lancez un sort mineur de Clerc et infligez des dégâts à une créature avec lui, vous pouvez donner à une créature à 18 m ou moins, ou à vous-même, des points de vie temporaires égaux au double de votre modificateur de Sagesse.",
+      ].join('\n'),
+    },
+    EPIC(71, 'Faveur du destin'),
+    {
+      level: 20,
+      name: 'Intervention divine suprême',
+      page: 71,
+      description:
+        "Vous pouvez faire appel à une intervention divine plus radicale encore. Quand vous utilisez Intervention divine, vous pouvez choisir le sort souhait. Dans ce cas, il faut terminer 2d4 Repos longs avant de pouvoir réutiliser Intervention divine.",
+    },
+  ],
+  options: [
+    {
+      group: 'ordre_divin', name: 'Protecteur', page: 70, minLevel: 1, prerequisite: '',
+      description: 'Combattant chevronné, vous recevez la maîtrise des armes de guerre et la formation aux armures lourdes.',
+      effects: [{ type: 'maitrise', kind: 'arme', key: 'Armes de guerre' }, { type: 'maitrise', kind: 'armure', key: 'Armures lourdes' }],
+    },
+    {
+      group: 'ordre_divin', name: 'Thaumaturge', page: 70, minLevel: 1, prerequisite: '',
+      description:
+        "Vous connaissez un sort mineur supplémentaire de la liste du Clerc. De plus, votre lien mystique vous donne un bonus aux tests d'Intelligence (Arcanes ou Religion) égal à votre modificateur de Sagesse (minimum +1).",
+    },
+    {
+      group: 'impacts_benis', name: 'Impact divin', page: 71, minLevel: 7, prerequisite: '',
+      description: "Une fois à chacun de vos tours, quand vous touchez une créature avec un jet d'attaque fait avec une arme, vous pouvez lui infliger 1d8 dégâts supplémentaires, nécrotiques ou radiants (au choix).",
+    },
+    {
+      group: 'impacts_benis', name: 'Incantation puissante', page: 71, minLevel: 7, prerequisite: '',
+      description: 'Vous ajoutez votre modificateur de Sagesse aux dégâts de tout sort mineur de Clerc.',
+    },
+  ],
+};
+
 /** Aptitudes par classe (clé de CLASSES). */
 export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:barbare': BARBARE,
   'class:barde': BARDE,
+  'class:clerc': CLERC,
   'class:occultiste': OCCULTISTE,
 };

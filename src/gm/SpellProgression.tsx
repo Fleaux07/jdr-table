@@ -7,6 +7,12 @@ import { BookRef } from './BookRef';
 
 export function SpellProgression({ c, update }: { c: Character; update: (patch: Partial<Character>) => void }) {
   const exp = expectedSpellcasting(c.classes);
+  // Ordre divin Thaumaturge (MdJ 2024 p. 70) : un sort mineur de Clerc supplémentaire
+  for (const k of exp.perClass) {
+    const id = c.classes.find((x) => x.name === k.name)?.classId;
+    const thaum = c.choices.some((x) => x.sourceKind === 'classe' && x.sourceId === id && x.key === 'ordre_divin' && x.value === 'Thaumaturge');
+    if (k.name === 'Clerc' && thaum && k.cantrips != null) k.cantrips += 1;
+  }
   if (!exp.perClass.length && !exp.unknown.length) return null;
 
   // Sorts choisis au titre des classes : ni sorts d'espèce ou de don (grantedBy), ni sorts toujours préparés
@@ -46,7 +52,7 @@ export function SpellProgression({ c, update }: { c: Character; update: (patch: 
             <b>
               {k.name} {k.level}
             </b>{' '}
-            : {k.cantrips != null && <>{k.cantrips} sorts mineurs · </>}
+            : {k.cantrips != null && <>{k.cantrips} sorts mineurs{k.name === 'Clerc' && c.choices.some((x) => x.key === 'ordre_divin' && x.value === 'Thaumaturge') ? ' (dont 1 du Thaumaturge)' : ''} · </>}
             {k.prepared} sorts préparés <BookRef source={`p. ${k.page}`} />
           </li>
         ))}

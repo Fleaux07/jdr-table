@@ -1677,7 +1677,7 @@ export function openDatabase(dataDir: string) {
       put(`${classKey}/${f.level}/${f.name.toLowerCase()}`, 'aptitude', '', f.name, f.description, f.level, '', effects, f.page, i);
     });
     set.options.forEach((o, i) =>
-      put(`${classKey}/option/${o.group}/${o.name.toLowerCase()}`, 'option', o.group, o.name, o.description, o.minLevel, o.prerequisite, [], o.page, i),
+      put(`${classKey}/option/${o.group}/${o.name.toLowerCase()}`, 'option', o.group, o.name, o.description, o.minLevel, o.prerequisite, o.effects ?? [], o.page, i),
     );
     const old = (db.prepare('SELECT id FROM class_features WHERE class_id = ? AND subclass_id IS NULL').all(classId) as Row[]).map((r) => String(r.id));
     for (const id of old.filter((x) => !keep.includes(x))) db.prepare('DELETE FROM class_features WHERE id = ?').run(id);
@@ -2528,7 +2528,16 @@ export function openDatabase(dataDir: string) {
     for (const t of characterClassTraits(String(r.id))) {
       const from = t.first ? `Classe ${t.cls.name}` : `Classe ${t.cls.name} (multiclassage)`;
       // Choix d'aptitude au-delà du niveau de classe : sans effet (réponse gardée si le niveau remonte)
-      apply(t.effects.filter((e) => e.type !== 'choix' || (e.minLevel ?? 1) <= t.level), 'classe', t.cls.id, from);
+      const open = t.effects.filter((e) => e.type !== 'choix' || (e.minLevel ?? 1) <= t.level);
+      apply(open, 'classe', t.cls.id, from);
+      // Options choisies (Ordre divin Protecteur, MdJ 2024 p. 70) : leurs effets s'ajoutent
+      for (const e of open) {
+        if (e.type !== 'choix' || e.kind !== 'option') continue;
+        for (const name of answer('classe', t.cls.id, e.key)) {
+          const o = t.cls.features.find((f) => f.kind === 'option' && f.group === e.optionGroup && f.name === name);
+          if (o) apply(o.effects, 'classe', t.cls.id, `${from} · ${o.name}`);
+        }
+      }
       if (t.first) for (const a of t.cls.saveProfs) saves[a] ??= from;
     }
     return { abilityBonus, abilityBonus30, skills, expertise, tools, weapons, armor, saves };
