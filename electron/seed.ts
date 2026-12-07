@@ -1,4 +1,4 @@
-import type { Ability, CreatureSize, FeatInfo, SpellData, SpellMechanics, TraitEffect } from '../src/shared/types.js';
+import { SKILLS, type Ability, type CreatureSize, type FeatInfo, type SkillKey, type SpellData, type SpellMechanics, type TraitEffect } from '../src/shared/types.js';
 
 // Catalogues de RÈGLES uniquement (sorts de départ, classes, espèces, dons), appliqués une fois chacun.
 // Les données de CAMPAGNE (bestiaire, PNJ, personnages joueurs) ne sont pas dans le code : elles vivent dans la base
@@ -975,3 +975,177 @@ export const RACES: {
     ],
   },
 ];
+
+// ---------------------------------------------------------------- Historiques — MdJ 2024 p. 177-185
+
+/**
+ * Un historique du livre (MdJ 2024 p. 177) : 3 caractéristiques (+2/+1 ou +1/+1/+1, sans dépasser 20), un don d'origines,
+ * deux maîtrises de compétence, un outil (fixe, ou au choix dans une catégorie), et l'équipement A ou 50 po (B).
+ */
+interface BackgroundSeed {
+  key: string;
+  version?: number; // à augmenter quand l'historique change : il est alors réappliqué au démarrage
+  name: string;
+  page: number;
+  abilities: [Ability, Ability, Ability];
+  featId: string;
+  featPreset?: Record<string, unknown>; // ex. Initié à la magie (Clerc) : { liste: 'Clerc' }
+  featLabel: string; // tel qu'écrit dans le livre : « Initié à la magie (Clerc) »
+  skills: [SkillKey, SkillKey];
+  tool: string; // outil fixe ; '' = au choix (toolChoice)
+  toolChoice?: string; // « un type parmi les outils d'artisan »
+  equipmentA: string;
+  description: string;
+}
+
+const ABILITY_FR: Record<Ability, string> = { str: 'Force', dex: 'Dextérité', con: 'Constitution', int: 'Intelligence', wis: 'Sagesse', cha: 'Charisme' };
+
+const BACKGROUND_SEEDS: BackgroundSeed[] = [
+  {
+    key: 'bg:acolyte', name: 'Acolyte', page: 178, abilities: ['int', 'wis', 'cha'],
+    featId: 'feat:initie-a-la-magie', featPreset: { liste: 'Clerc' }, featLabel: 'Initié à la magie (Clerc)',
+    skills: ['insight', 'religion'], tool: 'Matériel de calligraphe',
+    equipmentA: 'Matériel de calligraphe, livre (de prières), symbole sacré, parchemin (10 feuilles), robe, 8 po',
+    description: "Vous étiez au service d'un temple, en ville ou dans un bosquet sacré, sous la tutelle d'un prêtre. Vous y avez étudié la religion et appris à canaliser un minimum de puissance divine.",
+  },
+  {
+    key: 'bg:artisan', name: 'Artisan', page: 178, abilities: ['str', 'dex', 'int'],
+    featId: 'feat:faconneur', featLabel: 'Façonneur',
+    skills: ['investigation', 'persuasion'], tool: '', toolChoice: "un type parmi les outils d'artisan",
+    equipmentA: "Outils d'artisan (identiques à ci-dessus), 2 sacoches, tenue de voyage, 32 po",
+    description: "Apprenti dans l'atelier d'un artisan, vous avez appris à créer des objets artisanaux de base et à amadouer les clients difficiles. Votre métier vous a donné un sens aigu du détail.",
+  },
+  {
+    key: 'bg:artiste', name: 'Artiste', page: 179, abilities: ['str', 'dex', 'cha'],
+    featId: 'feat:musicien', featLabel: 'Musicien',
+    skills: ['acrobatics', 'performance'], tool: '', toolChoice: 'un instrument de musique',
+    equipmentA: 'Instrument de musique (identique à ci-dessus), 2 costumes, miroir, parfum, tenue de voyage, 11 po',
+    description: "Vous avez passé votre jeunesse à suivre les foires et carnavals itinérants, en échange de leçons des musiciens et acrobates. Vous aimez être applaudi et rêvez de remonter sur scène.",
+  },
+  {
+    key: 'bg:charlatan', name: 'Charlatan', page: 179, abilities: ['dex', 'con', 'cha'],
+    featId: 'feat:doue', featLabel: 'Doué',
+    skills: ['sleightOfHand', 'deception'], tool: 'Matériel de contrefaçon',
+    equipmentA: 'Matériel de contrefaçon, beaux habits, costume, 15 po',
+    description: "Habitué des tavernes de votre région, vous y avez appris l'art de vendre du rêve aux malheureux : potion prétendument miraculeuse ou titre de naissance contrefait.",
+  },
+  {
+    key: 'bg:criminel', name: 'Criminel', page: 180, abilities: ['dex', 'con', 'int'],
+    featId: 'feat:vigilant', featLabel: 'Vigilant',
+    skills: ['stealth', 'sleightOfHand'], tool: 'Outils de voleur',
+    equipmentA: '2 dagues, outils de voleur, 2 sacoches, pied-de-biche, tenue de voyage, 16 po',
+    description: "Vous gagniez votre pain dans les ruelles sombres, en coupant des bourses ou en cambriolant des échoppes, seul ou au sein d'une petite bande de malfrats.",
+  },
+  {
+    key: 'bg:ermite', name: 'Ermite', page: 180, abilities: ['con', 'wis', 'cha'],
+    featId: 'feat:guerisseur', featLabel: 'Guérisseur',
+    skills: ['medicine', 'religion'], tool: "Matériel d'herboriste",
+    equipmentA: "Bâton de combat, matériel d'herboriste, huile (3 flasques), lampe, livre (philosophie), sac de couchage, tenue de voyage, 16 po",
+    description: "Vous avez passé vos jeunes années isolé dans une hutte ou un monastère loin de tout. Cette solitude vous a permis de longuement réfléchir aux mystères de la création.",
+  },
+  {
+    key: 'bg:fermier', name: 'Fermier', page: 181, abilities: ['str', 'con', 'wis'],
+    featId: 'feat:robuste', featLabel: 'Robuste',
+    skills: ['animalHandling', 'nature'], tool: 'Outils de charpentier',
+    equipmentA: 'Serpe, outils de charpentier, trousse de soins, pelle, pot en fer, tenue de voyage, 30 po',
+    description: "Vous avez grandi près de la terre, à vous occuper des bêtes et des cultures. Vous y avez gagné patience et robustesse, et un profond respect pour la nature.",
+  },
+  {
+    key: 'bg:garde', name: 'Garde', page: 181, abilities: ['str', 'int', 'wis'],
+    featId: 'feat:vigilant', featLabel: 'Vigilant',
+    skills: ['athletics', 'perception'], tool: '', toolChoice: 'un type de boîte de jeux',
+    equipmentA: 'Arbalète légère + 20 carreaux, carquois, lance, boîte de jeux (identique à ci-dessus), lanterne à capote, menottes, tenue de voyage, 12 po',
+    description: "Vous avez passé de longues heures à monter la garde dans la tour, un œil sur les maraudeurs au-delà du rempart et l'autre sur les coupe-jarrets de la rue.",
+  },
+  {
+    key: 'bg:guide', name: 'Guide', page: 182, abilities: ['dex', 'con', 'wis'],
+    featId: 'feat:initie-a-la-magie', featPreset: { liste: 'Druide' }, featLabel: 'Initié à la magie (Druide)',
+    skills: ['stealth', 'survival'], tool: 'Outils de cartographe',
+    equipmentA: 'Arc court + 20 flèches, carquois, outils de cartographe, sac de couchage, tente, tenue de voyage, 3 po',
+    description: "Vous avez grandi en plein air, loin des terres habitées, à explorer seul les merveilles de la nature sauvage. Des prêtres de la nature vous ont appris à en canaliser la magie.",
+  },
+  {
+    key: 'bg:marchand', name: 'Marchand', page: 182, abilities: ['con', 'int', 'cha'],
+    featId: 'feat:chanceux', featLabel: 'Chanceux',
+    skills: ['animalHandling', 'persuasion'], tool: 'Instruments de navigateur',
+    equipmentA: 'Instruments de navigateur, 2 sacoches, tenue de voyage, 22 po',
+    description: "Apprenti auprès d'un négociant, d'un chef caravanier ou d'un commerçant, vous avez appris les bases du commerce en achetant et vendant matières premières et produits finis.",
+  },
+  {
+    key: 'bg:marin', name: 'Marin', page: 183, abilities: ['str', 'dex', 'wis'],
+    featId: 'feat:bagarreur-de-tavernes', featLabel: 'Bagarreur de tavernes',
+    skills: ['acrobatics', 'perception'], tool: 'Instruments de navigateur',
+    equipmentA: 'Dague, instruments de navigateur, corde, tenue de voyage, 20 po',
+    description: "Vous avez vécu l'existence du grand large, essuyé de puissantes tempêtes et échangé maints récits avec le peuple de la mer dans les tavernes des ports.",
+  },
+  {
+    key: 'bg:noble', name: 'Noble', page: 183, abilities: ['str', 'int', 'cha'],
+    featId: 'feat:doue', featLabel: 'Doué',
+    skills: ['history', 'persuasion'], tool: '', toolChoice: 'un type de boîte de jeux',
+    equipmentA: 'Boîte de jeux (du même type que ci-dessus), beaux habits, parfum, 29 po',
+    description: "Vous avez grandi dans un château, au milieu de l'opulence et des privilèges, et reçu une éducation de premier ordre. La vie de cour vous a beaucoup appris sur l'autorité.",
+  },
+  {
+    key: 'bg:sage', name: 'Sage', page: 184, abilities: ['con', 'int', 'wis'],
+    featId: 'feat:initie-a-la-magie', featPreset: { liste: 'Magicien' }, featLabel: 'Initié à la magie (Magicien)',
+    skills: ['arcana', 'history'], tool: 'Matériel de calligraphe',
+    equipmentA: "Bâton de combat, matériel de calligraphe, livre (d'histoire), parchemin (8 feuilles), robe, 8 po",
+    description: "Vous avez voyagé de manoir en monastère, rendant des services en échange de l'accès aux bibliothèques, où vous avez engrangé le savoir du multivers et quelques rudiments de magie.",
+  },
+  {
+    key: 'bg:scribe', name: 'Scribe', page: 184, abilities: ['dex', 'int', 'wis'],
+    featId: 'feat:doue', featLabel: 'Doué',
+    skills: ['investigation', 'perception'], tool: 'Matériel de calligraphe',
+    equipmentA: 'Matériel de calligraphe, beaux habits, lampe, huile (3 flasques), parchemin (12 feuilles), 23 po',
+    description: "Formé dans un scriptorium ou une administration, vous avez appris à écrire lisiblement et à produire des textes impeccables. Vous avez un grand souci du détail.",
+  },
+  {
+    key: 'bg:soldat', name: 'Soldat', page: 185, abilities: ['str', 'dex', 'con'],
+    featId: 'feat:sauvagerie-martiale', featLabel: 'Sauvagerie martiale',
+    skills: ['athletics', 'intimidation'], tool: '', toolChoice: 'un type de boîte de jeux',
+    equipmentA: 'Arc court + 20 flèches, carquois, lance, boîte de jeux (du même type que ci-dessus), trousse de soins, tenue de voyage, 14 po',
+    description: "Formé aux rudiments de la guerre sitôt adulte, vous avez la bataille dans le sang et avez mis cet entraînement à profit en faisant la guerre pour protéger le royaume.",
+  },
+  {
+    key: 'bg:voyageur', name: 'Voyageur', page: 185, abilities: ['dex', 'wis', 'cha'],
+    featId: 'feat:chanceux', featLabel: 'Chanceux',
+    skills: ['stealth', 'insight'], tool: 'Outils de voleur',
+    equipmentA: '2 dagues, outils de voleur, boîte de jeux (tout type), sac de couchage, 2 sacoches, tenue de voyage, 16 po',
+    description: "Vous avez grandi dans la rue parmi les marginaux, dormant où vous pouviez et vivant de petits boulots. Vous n'avez jamais perdu votre fierté ni renoncé à l'espoir.",
+  },
+];
+
+/** Les historiques du livre, prêts pour la base : la description reprend la fiche (MdJ 2024 p. 178-185). */
+export const BACKGROUNDS = BACKGROUND_SEEDS.map((b) => {
+  const toolText = b.tool || `Choisissez ${b.toolChoice}`;
+  const effects: TraitEffect[] = [
+    // MdJ 2024 p. 177 : +2 / +1, ou +1 / +1 / +1, parmi les 3 ; jamais au-dessus de 20
+    { type: 'choix', key: 'caracteristiques', label: 'Valeurs de caractéristique', kind: 'bonus_caracteristiques', options: [...b.abilities], count: 3 },
+    { type: 'maitrise', kind: 'competence', key: b.skills[0] },
+    { type: 'maitrise', kind: 'competence', key: b.skills[1] },
+    b.tool
+      ? { type: 'maitrise', kind: 'outil', key: b.tool }
+      : { type: 'choix', key: 'outil', label: `Outil (${b.toolChoice})`, kind: 'outil', options: [], count: 1, grants: 'maitrise' },
+    {
+      type: 'choix', key: 'equipement', label: 'Équipement', kind: 'texte', options: ['A', 'B'], count: 1,
+      optionLabels: [`A : ${b.equipmentA}`, 'B : 50 po'],
+    },
+  ];
+  return {
+    key: b.key,
+    version: b.version,
+    name: b.name,
+    featId: b.featId,
+    featPreset: b.featPreset ?? {},
+    effects,
+    source: `Manuel des joueurs 2024, p. ${b.page}`,
+    description: [
+      b.description,
+      `Valeurs de caractéristique. ${b.abilities.map((a) => ABILITY_FR[a]).join(', ')}`,
+      `Don. ${b.featLabel} (cf. chapitre 5)`,
+      `Maîtrises de compétence. ${b.skills.map((s) => SKILLS[s].label).join(' et ')}`,
+      `Maîtrise d'outils. ${toolText}`,
+      `Équipement. Choisissez A ou B : (A) ${b.equipmentA} ; ou (B) 50 po`,
+    ].join('\n'),
+  };
+});

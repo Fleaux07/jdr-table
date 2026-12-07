@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ABILITY_LIST, COIN_LABELS, COIN_NAMES, FEATURE_SOURCE_LABELS, abilityShort, signed, spellLevelLabel } from '../character/common';
-import { charactersApi, classesApi, featsApi, racesApi, uploadImage } from '../net/useSync';
+import { backgroundsApi, charactersApi, classesApi, featsApi, racesApi, spellsApi, uploadImage } from '../net/useSync';
 import { BookRef } from './BookRef';
+import { BackgroundPanel } from './BackgroundPanel';
+import { ChoiceFields } from './ChoiceFields';
 import { RacePanel } from './RacePanel';
 import { SpellCompendium } from './SpellCompendium';
 import {
@@ -13,6 +15,8 @@ import {
   type CharacterClass,
   type ClassInfo,
   type RaceInfo,
+  type BackgroundInfo,
+  type SpellSummary,
   type FeatCategory,
   type FeatInfo,
   FEAT_CATEGORY_LABELS,
@@ -168,8 +172,12 @@ export function CharacterSheet({
   const [catalog, setCatalog] = useState<ClassInfo[]>([]); // classes et sous-classes à choisir
   const [featCatalog, setFeatCatalog] = useState<FeatInfo[]>([]); // dons à choisir (MdJ 2024 chapitre 5)
   const [raceCatalog, setRaceCatalog] = useState<RaceInfo[]>([]); // espèces à choisir
+  const [bgCatalog, setBgCatalog] = useState<BackgroundInfo[]>([]); // historiques à choisir
+  const [spellList, setSpellList] = useState<SpellSummary[]>([]); // sorts proposés par les choix (Initié à la magie)
   useEffect(() => {
     racesApi.list().then(setRaceCatalog).catch(() => {});
+    backgroundsApi.list().then(setBgCatalog).catch(() => {});
+    spellsApi.list().then(setSpellList).catch(() => {});
     classesApi.list().then(setCatalog).catch(() => {});
     featsApi.list().then(setFeatCatalog).catch(() => {});
   }, []);
@@ -338,13 +346,29 @@ export function CharacterSheet({
                 ))}
             </select>
           </label>
-          <LazyTxt label="Historique" value={c.backgroundName} onChange={(v) => update({ backgroundName: v })} />
+          <label className="cs-field">
+            <span>Historique</span>
+            <select value={c.backgroundName} onChange={(e) => update({ backgroundName: e.target.value })} title="Historique (catalogue)">
+              <option value="">— choisir un historique —</option>
+              {c.backgroundName && !bgCatalog.some((b) => b.name === c.backgroundName) && <option value={c.backgroundName}>{c.backgroundName}</option>}
+              {bgCatalog.map((b) => (
+                <option key={b.id} value={b.name}>
+                  {b.name}
+                  {!b.effects.length && !b.featId ? ' (hors livre)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
           <Txt label="Alignement" value={c.alignment} list="cs-alignments" onChange={(v) => update({ alignment: v })} />
           <Num label="Points d'expérience" value={c.xp} onChange={(v) => update({ xp: v })} />
         </div>
         {(() => {
           const race = raceCatalog.find((r) => r.name === c.raceName);
-          return race ? <RacePanel c={c} race={race} featCatalog={featCatalog} update={update} /> : null;
+          return race ? <RacePanel c={c} race={race} featCatalog={featCatalog} spells={spellList} update={update} /> : null;
+        })()}
+        {(() => {
+          const bg = bgCatalog.find((b) => b.name === c.backgroundName);
+          return bg ? <BackgroundPanel c={c} bg={bg} featCatalog={featCatalog} spells={spellList} update={update} /> : null;
         })()}
         <datalist id="cs-alignments">
           {ALIGNMENTS.map((a) => (
@@ -625,10 +649,13 @@ export function CharacterSheet({
               <summary>
                 <b>{f.name}</b> <span className="muted small">· {FEAT_CATEGORY_LABELS[f.category]}</span>
                 {info?.repeatable && <span className="muted small"> · répétable</span>}
-                {f.originKind === 'race_trait' ? (
-                  <span className="muted small" title="Accordé par un trait d'espèce : changer le choix du trait pour le retirer">
+                {f.originKind === 'race_trait' || f.originKind === 'historique' ? (
+                  <span
+                    className="muted small"
+                    title={f.originKind === 'race_trait' ? "Accordé par un trait d'espèce : changer le choix du trait pour le retirer" : "Accordé par l'historique : changer d'historique pour le retirer"}
+                  >
                     {' '}
-                    · par l'espèce
+                    · par {f.originKind === 'race_trait' ? "l'espèce" : "l'historique"}
                   </span>
                 ) : (
                   <button
@@ -648,6 +675,17 @@ export function CharacterSheet({
                 const m = /^([^.]{2,60}?)\. (.*)$/.exec(line);
                 return <p key={k} className="small">{m ? <><b>{m[1]}.</b> {m[2]}</> : line}</p>;
               })}
+              {info && f.id && (
+                <ChoiceFields
+                  c={c}
+                  src={{ sourceKind: 'don', sourceId: f.id }}
+                  effects={info.effects}
+                  update={update}
+                  featCatalog={featCatalog}
+                  spells={spellList}
+                  locked={f.originKind === 'historique' ? bgCatalog.find((b) => b.id === f.originId)?.featPreset : undefined}
+                />
+              )}
               {info && <p><BookRef source={info.source} /></p>}
             </details>
           );

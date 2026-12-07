@@ -215,6 +215,7 @@ export async function startServer(opts: ServerOptions) {
   app.get('/api/classes', gmOnly, (_req, res) => res.json(db.listClasses()));
   // Catalogue des espèces (variantes et traits) : choix de la fiche et du futur builder
   app.get('/api/races', gmOnly, (_req, res) => res.json(db.listRaces()));
+  app.get('/api/backgrounds', gmOnly, (_req, res) => res.json(db.listBackgrounds()));
   // Catalogue des dons (MdJ 2024 chapitre 5) : section Dons de la fiche
   app.get('/api/feats', gmOnly, (_req, res) => res.json(db.listFeats()));
   app.get('/api/characters/:id', gmOnly, (req, res) => {

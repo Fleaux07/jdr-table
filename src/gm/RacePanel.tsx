@@ -3,21 +3,20 @@
 
 import { ABILITY_LIST } from '../character/common';
 import { BookRef } from './BookRef';
+import { ChoiceFields, missingChoices } from './ChoiceFields';
 import {
   SIZE_LABELS,
   SKILLS,
   type Ability,
   type Character,
-  type CharacterChoice,
   type CreatureSize,
   type FeatInfo,
   type RaceInfo,
-  type RaceTrait,
   type SkillKey,
+  type SpellSummary,
   type TraitEffect,
 } from '../shared/types';
 
-type Choice = Extract<TraitEffect, { type: 'choix' }>;
 
 const abilityName = (k: string) => ABILITY_LIST.find((a) => a.key === k)?.name ?? k;
 const RECHARGE: Record<'repos_court' | 'repos_long', string> = { repos_court: 'Repos court ou long', repos_long: 'Repos long' };
@@ -54,66 +53,16 @@ function effectText(e: TraitEffect): string | null {
   }
 }
 
-export function RacePanel({ c, race, featCatalog, update }: {
+export function RacePanel({ c, race, featCatalog, spells, update }: {
   c: Character;
   race: RaceInfo;
   featCatalog: FeatInfo[];
+  spells: SpellSummary[];
   update: (patch: Partial<Character>) => void;
 }) {
   const level = c.derived.level;
   const variant = race.variants.find((v) => v.id === c.raceVariantId);
   const traits = race.traits.filter((t) => !t.variantId || t.variantId === c.raceVariantId);
-
-  const answer = (t: RaceTrait, key: string) => c.choices.find((x) => x.sourceKind === 'race_trait' && x.sourceId === t.id && x.key === key)?.value;
-  const setAnswer = (t: RaceTrait, key: string, value: unknown) => {
-    const rest = c.choices.filter((x) => !(x.sourceKind === 'race_trait' && x.sourceId === t.id && x.key === key));
-    const empty = value === '' || (Array.isArray(value) && value.every((v) => !v));
-    update({ choices: empty ? rest : [...rest, { sourceKind: 'race_trait', sourceId: t.id, key, value } satisfies CharacterChoice] });
-  };
-
-  /** Les valeurs possibles d'un choix : [valeur, libellé] ; null = saisie libre. */
-  const optionsOf = (e: Choice): [string, string][] | null => {
-    switch (e.kind) {
-      case 'caracteristique':
-        return (e.options.length ? e.options : ABILITY_LIST.map((a) => a.key)).map((k) => [k, abilityName(k as Ability)]);
-      case 'competence':
-        return (e.options.length ? e.options : Object.keys(SKILLS)).map((k) => [k, SKILLS[k as SkillKey]?.label ?? k]);
-      case 'don':
-        return featCatalog.filter((f) => !e.featCategory || f.category === e.featCategory).map((f) => [f.id, f.name]);
-      default:
-        return null;
-    }
-  };
-
-  const choiceField = (t: RaceTrait, e: Choice) => {
-    const raw = answer(t, e.key);
-    const values = Array.isArray(raw) ? raw.map(String) : raw != null ? [String(raw)] : [];
-    const opts = optionsOf(e);
-    const set = (i: number, v: string) => {
-      if (e.count === 1) return setAnswer(t, e.key, v);
-      const next = Array.from({ length: e.count }, (_, j) => (j === i ? v : values[j] ?? '')).filter(Boolean);
-      setAnswer(t, e.key, next);
-    };
-    return (
-      <label key={e.key} className="cs-field">
-        <span>{e.label}</span>
-        {Array.from({ length: e.count }, (_, i) =>
-          opts ? (
-            <select key={i} value={values[i] ?? ''} onChange={(ev) => set(i, ev.target.value)} className={values[i] ? '' : 'warn'}>
-              <option value="">— à choisir —</option>
-              {opts.map(([v, l]) => (
-                <option key={v} value={v} disabled={values.includes(v) && values[i] !== v}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input key={i} defaultValue={values[i] ?? ''} onBlur={(ev) => ev.target.value !== (values[i] ?? '') && set(i, ev.target.value)} />
-          ),
-        )}
-      </label>
-    );
-  };
 
   return (
     <div className="cs-race">
@@ -150,8 +99,7 @@ export function RacePanel({ c, race, featCatalog, update }: {
       {variant?.description && <p className="muted small">{variant.description}</p>}
       {traits.map((t) => {
         const locked = t.minLevel > level;
-        const choices = t.effects.filter((e): e is Choice => e.type === 'choix');
-        const missing = !locked && choices.some((e) => answer(t, e.key) == null);
+        const missing = !locked && missingChoices(c, { sourceKind: 'race_trait', sourceId: t.id }, t.effects);
         const lines = t.effects.map(effectText).filter((x): x is string => !!x);
         return (
           <details key={t.id} className={`cs-feat${locked ? ' locked' : ''}`} open={missing}>
@@ -172,7 +120,7 @@ export function RacePanel({ c, race, featCatalog, update }: {
                 ))}
               </ul>
             )}
-            {choices.length > 0 && <div className="cs-grid">{choices.map((e) => choiceField(t, e))}</div>}
+            <ChoiceFields c={c} src={{ sourceKind: 'race_trait', sourceId: t.id }} effects={t.effects} update={update} featCatalog={featCatalog} spells={spells} />
             <p><BookRef source={t.source} /></p>
           </details>
         );

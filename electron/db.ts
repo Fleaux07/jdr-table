@@ -27,6 +27,7 @@ import {
   type FeatCategory,
   type FeatInfo,
   type CreatureSize,
+  type BackgroundInfo,
   type RaceAction,
   type RaceInfo,
   type TraitEffect,
@@ -55,7 +56,7 @@ import {
 } from '../src/shared/types.js';
 import { guessScaling } from '../src/shared/spellScaling.js';
 import { imageSize } from './imageSize.js';
-import { CLASSES, FEATS, RACES, SPELLS } from './seed.js';
+import { BACKGROUNDS, CLASSES, FEATS, RACES, SPELLS } from './seed.js';
 
 /**
  * Migrations du schéma, dans l'ordre. On n'en modifie JAMAIS une déjà publiée :
@@ -640,6 +641,15 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX character_feats_character ON character_feats(character_id);
   `,
+
+  // v22 : historiques du Manuel des joueurs 2024 (p. 177-185). Ce que l'historique apporte est déclaré en effets
+  // (choix des valeurs de caractéristique, maîtrises, outil, équipement) ; feat_id = le don d'origines accordé,
+  // feat_preset = ses choix imposés par l'historique (Initié à la magie : la liste de sorts).
+  `
+  ALTER TABLE backgrounds ADD COLUMN effects TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE backgrounds ADD COLUMN feat_id TEXT REFERENCES feats(id) ON DELETE SET NULL;
+  ALTER TABLE backgrounds ADD COLUMN feat_preset TEXT NOT NULL DEFAULT '{}';
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -1200,7 +1210,7 @@ export function openDatabase(dataDir: string) {
   /** Tous les sorts (Compendium), par niveau puis par nom. */
   function listSpells(): SpellSummary[] {
     return (
-      db.prepare(`SELECT id, name, name_en, level, school, description != '' AS filled FROM spells ORDER BY level, name COLLATE NOCASE`).all() as Row[]
+      db.prepare(`SELECT id, name, name_en, level, school, classes, description != '' AS filled FROM spells ORDER BY level, name COLLATE NOCASE`).all() as Row[]
     ).map((r) => ({
       id: String(r.id),
       name: String(r.name),
@@ -1208,6 +1218,7 @@ export function openDatabase(dataDir: string) {
       level: Number(r.level),
       school: String(r.school),
       hasDetails: Number(r.filled) === 1,
+      classes: String(r.classes ?? ''),
     }));
   }
 
@@ -1659,6 +1670,38 @@ export function openDatabase(dataDir: string) {
     }
   }
 
+  /**
+   * Une fois par historique (et par version) : les historiques du Manuel des joueurs 2024 (p. 177-185). Un historique
+   * du même nom créé à la main est complété ; ceux qui ne sont pas dans le livre (« Hanté ») restent tels quels.
+   */
+  function seedBackgrounds() {
+    for (const b of BACKGROUNDS) {
+      const settingKey = b.version ? `${b.key}@v${b.version}` : b.key;
+      if (getSetting(settingKey, false)) continue;
+      tx(() => {
+        const id = findOrCreate('backgrounds', b.name);
+        const featId = db.prepare('SELECT 1 FROM feats WHERE id = ?').get(b.featId) ? b.featId : null;
+        db.prepare(
+          `UPDATE backgrounds SET description = ?, source = ?, effects = ?, feat_id = ?, feat_preset = ?, updated_at = datetime('now') WHERE id = ?`,
+        ).run(b.description, b.source, json(b.effects), featId, json(b.featPreset), id);
+        setSetting(settingKey, true);
+      });
+    }
+  }
+
+  /** Le catalogue des historiques (liste de choix de la fiche). */
+  function listBackgrounds(): BackgroundInfo[] {
+    return (db.prepare('SELECT * FROM backgrounds ORDER BY name COLLATE NOCASE').all() as Row[]).map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      description: String(r.description),
+      effects: parse<TraitEffect[]>(r.effects, []).filter((e) => TRAIT_EFFECTS.includes(e?.type)),
+      featId: (r.feat_id as string | null) ?? null,
+      featPreset: parse<Record<string, unknown>>(r.feat_preset, {}),
+      source: String(r.source),
+    }));
+  }
+
   /** Le catalogue des espèces, avec variantes et traits (listes de choix de la fiche et du builder). */
   function listRaces(): RaceInfo[] {
     const variants = db.prepare('SELECT * FROM race_variants ORDER BY sort_order, name COLLATE NOCASE').all() as Row[];
@@ -1706,6 +1749,11 @@ export function openDatabase(dataDir: string) {
           return v in SKILLS;
         case 'caracteristique':
           return ABILITY_KEYS.includes(v as Ability);
+        case 'bonus_caracteristiques': {
+          // « wis:2 » : une des caractéristiques de l'historique, +1 ou +2 (MdJ 2024 p. 177)
+          const [ab, n] = v.split(':');
+          return decl.options.includes(ab) && (n === '1' || n === '2');
+        }
         case 'don': {
           // Un don du catalogue, de la catégorie imposée (« don d'origines », MdJ 2024 p. 199)
           const f = db.prepare('SELECT category FROM feats WHERE id = ?').get(v) as Row | undefined;
@@ -1723,11 +1771,18 @@ export function openDatabase(dataDir: string) {
           return true; // outil, langue, texte : nom libre (pas encore de catalogue)
       }
     };
+    if (decl.kind === 'bonus_caracteristiques') {
+      // +2 à l'une et +1 à une autre, ou +1 aux trois (MdJ 2024 p. 177) : 3 points, sur des caractéristiques différentes
+      const parts = values.map((v) => v.split(':'));
+      const total = parts.reduce((n, [, x]) => n + Number(x), 0);
+      const distinct = new Set(parts.map(([ab]) => ab)).size === parts.length;
+      return values.every(inKind) && distinct && total === 3 ? values : null;
+    }
     return values.every((v) => inKind(v) && (!decl.options.length || decl.options.includes(v))) ? values : null;
   }
 
   /** Enregistre les réponses d'une source (trait ou ligne de don) : seules celles que la source déclare. */
-  function saveChoices(characterId: string, kind: 'race_trait' | 'don', sourceId: string, effects: TraitEffect[], answers: CharacterChoice[]) {
+  function saveChoices(characterId: string, kind: 'race_trait' | 'don' | 'historique', sourceId: string, effects: TraitEffect[], answers: CharacterChoice[]) {
     const decls = effects.filter((e): e is ChoiceDecl => e.type === 'choix');
     const given = new Map(answers.filter((a) => a.sourceKind === kind && a.sourceId === sourceId).map((a) => [a.key, a.value]));
     // Les choix sans dépendance d'abord (la liste de sorts avant les sorts qui en dépendent).
@@ -1750,23 +1805,31 @@ export function openDatabase(dataDir: string) {
    * une taille que l'espèce n'offre pas, un choix qu'aucun trait ne déclare ou un don non répétable pris deux fois
    * sont ignorés.
    */
-  function saveRaceChoices(characterId: string, raceId: string | null, c: Character) {
+  /** Un don accordé par un trait d'espèce ou par l'historique, avec les choix que la source impose. */
+  type Granted = { kind: 'race_trait' | 'historique'; originId: string; featId: string; preset: Record<string, unknown> };
+
+  function saveRaceChoices(characterId: string, raceId: string | null, backgroundId: string | null, c: Character) {
     const race = raceId ? listRaces().find((x) => x.id === raceId) : undefined;
     const variantId = race?.variants.some((v) => v.id === c.raceVariantId) ? c.raceVariantId : null;
     const size = race && c.size && race.sizes.includes(c.size) ? c.size : null;
     db.prepare('UPDATE characters SET race_variant_id = ?, size = ? WHERE id = ?').run(variantId, size, characterId);
     const answers = Array.isArray(c.choices) ? c.choices.filter((x) => x && typeof x === 'object') : [];
 
-    db.prepare("DELETE FROM character_choices WHERE character_id = ? AND source_kind IN ('race_trait', 'don')").run(characterId);
-    // Dons accordés par un trait (ex. Polyvalent de l'humain, MdJ 2024 p. 193) : [trait, id du don]
-    const granted: [string, string][] = [];
+    db.prepare("DELETE FROM character_choices WHERE character_id = ? AND source_kind IN ('race_trait', 'don', 'historique')").run(characterId);
+    // Dons accordés par un trait (ex. Polyvalent de l'humain, MdJ 2024 p. 193) ou par l'historique (p. 177)
+    const granted: Granted[] = [];
     for (const t of race?.traits ?? []) {
       if (t.variantId && t.variantId !== variantId) continue;
       const kept = saveChoices(characterId, 'race_trait', t.id, t.effects, answers);
       for (const e of t.effects) {
         if (e.type !== 'choix' || e.grants !== 'don' || !kept.has(e.key)) continue;
-        for (const featId of [kept.get(e.key)].flat() as string[]) granted.push([t.id, featId]);
+        for (const featId of [kept.get(e.key)].flat() as string[]) granted.push({ kind: 'race_trait', originId: t.id, featId, preset: {} });
       }
+    }
+    const bg = backgroundId ? listBackgrounds().find((x) => x.id === backgroundId) : undefined;
+    if (bg) {
+      saveChoices(characterId, 'historique', bg.id, bg.effects, answers);
+      if (bg.featId) granted.push({ kind: 'historique', originId: bg.id, featId: bg.featId, preset: bg.featPreset });
     }
     saveFeats(characterId, c, granted, answers);
   }
@@ -1775,20 +1838,21 @@ export function openDatabase(dataDir: string) {
    * Dons du personnage : ceux accordés par un trait (recréés d'après le choix) + ceux ajoutés à la main.
    * Une ligne garde son id tant que le don ne change pas : les choix du don (character_choices) restent attachés.
    */
-  function saveFeats(characterId: string, c: Character, granted: [string, string][], answers: CharacterChoice[]) {
+  function saveFeats(characterId: string, c: Character, granted: Granted[], answers: CharacterChoice[]) {
     const old = db.prepare('SELECT * FROM character_feats WHERE character_id = ?').all(characterId) as Row[];
     const catalog = new Map(listFeats().map((f) => [f.id, f]));
-    const rows: { id: string; featId: string; originKind: CharacterFeat['originKind']; originId: string }[] = [];
-    // 1. accordés par un trait d'espèce
-    for (const [traitId, featId] of granted) {
-      const prev = old.find((r) => r.origin_kind === 'race_trait' && r.origin_id === traitId && r.feat_id === featId);
-      rows.push({ id: prev ? String(prev.id) : newId(), featId, originKind: 'race_trait', originId: traitId });
+    const rows: { id: string; featId: string; originKind: CharacterFeat['originKind']; originId: string; preset: Record<string, unknown> }[] = [];
+    // 1. accordés par un trait d'espèce ou par l'historique
+    for (const g of granted) {
+      if (!catalog.has(g.featId)) continue;
+      const prev = old.find((r) => r.origin_kind === g.kind && r.origin_id === g.originId && r.feat_id === g.featId);
+      rows.push({ id: prev ? String(prev.id) : newId(), featId: g.featId, originKind: g.kind, originId: g.originId, preset: g.preset });
     }
     // 2. ajoutés à la main par le MJ
     for (const f of Array.isArray(c.feats) ? c.feats : []) {
       if (f?.originKind !== 'manuel' || !catalog.has(f.featId)) continue;
       const prev = old.find((r) => r.id === f.id && r.origin_kind === 'manuel' && r.feat_id === f.featId);
-      rows.push({ id: prev ? String(prev.id) : newId(), featId: f.featId, originKind: 'manuel', originId: '' });
+      rows.push({ id: prev ? String(prev.id) : newId(), featId: f.featId, originKind: 'manuel', originId: '', preset: {} });
     }
     // Un don ne se prend qu'une fois, sauf s'il est « Répétable » (MdJ 2024 p. 199)
     const seen = new Set<string>();
@@ -1802,7 +1866,10 @@ export function openDatabase(dataDir: string) {
       db.prepare('INSERT INTO character_feats (id, character_id, feat_id, origin_kind, origin_id, sort_order) VALUES (?, ?, ?, ?, ?, ?)').run(
         r.id, characterId, r.featId, r.originKind, r.originId, i,
       );
-      saveChoices(characterId, 'don', r.id, catalog.get(r.featId)!.effects, answers);
+      // Choix imposés par la source (Initié à la magie (Clerc) de l'Acolyte, MdJ 2024 p. 178) : remplacent la réponse
+      const forced = Object.entries(r.preset).map(([key, value]): CharacterChoice => ({ sourceKind: 'don', sourceId: r.id, key, value }));
+      const mine = answers.filter((a) => !(a.sourceKind === 'don' && a.sourceId === r.id && a.key in r.preset));
+      saveChoices(characterId, 'don', r.id, catalog.get(r.featId)!.effects, [...mine, ...forced]);
     });
   }
 
@@ -2265,7 +2332,7 @@ export function openDatabase(dataDir: string) {
         c.portraitUrl ? assetIdForUrl(c.portraitUrl, 'token') : null, id,
       );
 
-      saveRaceChoices(id, raceId, c);
+      saveRaceChoices(id, raceId, backgroundId, c);
 
       db.prepare('DELETE FROM character_classes WHERE character_id = ?').run(id);
       // La classe et la sous-classe sont CHOISIES dans le catalogue : rien n'est créé ni modifié ici
@@ -2411,6 +2478,7 @@ export function openDatabase(dataDir: string) {
   seedFeats();
   seedClasses();
   seedRaces();
+  seedBackgrounds();
   seedSpells();
   fillSpellScaling();
 
@@ -2461,6 +2529,7 @@ export function openDatabase(dataDir: string) {
     deleteSpell,
     listClasses,
     listRaces,
+    listBackgrounds,
     listFeats,
     saveSpellByName,
     setSpellMechanics,

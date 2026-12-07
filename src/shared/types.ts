@@ -522,6 +522,7 @@ export interface SpellSummary {
   level: number;
   school: string;
   hasDetails: boolean; // fiche remplie
+  classes: string; // « Barde, Ensorceleur, Magicien » (listes de sorts)
 }
 
 /** Le contenu d'un sort tel qu'on le saisit (sans l'effet ni le son, réglés dans l'appli). */
@@ -915,8 +916,13 @@ export type TraitEffect =
       key: string; // « spell_ability »
       label: string; // « Caractéristique d'incantation »
       // competence_ou_outil : clé de SKILLS, ou nom d'un outil (pas encore de catalogue des outils)
-      kind: 'caracteristique' | 'competence' | 'outil' | 'competence_ou_outil' | 'langue' | 'liste_sorts' | 'sort' | 'don' | 'texte';
+      // bonus_caracteristiques : valeurs de caractéristique d'un historique (MdJ 2024 p. 177) : +2 à l'une et +1 à une
+      // autre, ou +1 aux trois ; réponse ["wis:2", "cha:1"] ou ["int:1", "wis:1", "cha:1"], options = les 3 caractéristiques
+      kind:
+        | 'caracteristique' | 'competence' | 'outil' | 'competence_ou_outil' | 'langue' | 'liste_sorts' | 'sort' | 'don' | 'texte'
+        | 'bonus_caracteristiques';
       options: string[]; // valeurs possibles ([] = toutes celles du genre ; compétences : clés de SKILLS)
+      optionLabels?: string[]; // libellés des options, dans le même ordre (« A : Matériel de calligraphe… »)
       count: number; // combien choisir
       // Ce que la réponse donne au personnage (absent = elle sert seulement de réglage, ex. caractéristique d'un sort)
       grants?: 'maitrise' | 'don' | 'sort';
@@ -986,6 +992,21 @@ export interface RaceTrait {
 }
 
 /** Une espèce du catalogue, avec ses variantes et ses traits (listes de choix de la fiche et du builder). */
+/**
+ * Un historique du catalogue (MdJ 2024 p. 177-185). Ce qu'il apporte est déclaré en effets (choix des valeurs de
+ * caractéristique, maîtrises de compétence, outil fixe ou au choix, équipement A ou B). Un historique créé à la main
+ * (hors livre) n'a ni effet ni don.
+ */
+export interface BackgroundInfo {
+  id: string;
+  name: string;
+  description: string;
+  effects: TraitEffect[];
+  featId: string | null; // le don d'origines accordé
+  featPreset: Record<string, unknown>; // choix du don imposés par l'historique : { liste: "Clerc" }
+  source: string;
+}
+
 export interface RaceInfo {
   id: string;
   name: string;

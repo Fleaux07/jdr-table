@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, Asset, AssetKind, CastVisual, Character, ClassInfo, FeatInfo, RaceInfo, CombatAlert, PhoneTurn, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, SpellInput, SpellSummary, SpellUsage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
+import type { Action, Asset, BackgroundInfo, AssetKind, CastVisual, Character, ClassInfo, FeatInfo, RaceInfo, CombatAlert, PhoneTurn, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, SpellInput, SpellSummary, SpellUsage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
 import { FX_DURATION, preloadSprite, type ActiveFx } from '../board/FxLayer';
 import { EXPLOSION_SPRITE } from '../shared/types';
 
@@ -320,6 +320,11 @@ export const classesApi = {
 /** Catalogue des espèces (variantes, traits par niveau) : choix de la fiche. */
 export const racesApi = {
   list: () => api<RaceInfo[]>('/api/races'),
+};
+
+/** Catalogue des historiques (MdJ 2024 p. 177-185). */
+export const backgroundsApi = {
+  list: () => api<BackgroundInfo[]>('/api/backgrounds'),
 };
 
 /** Catalogue des dons (MdJ 2024 chapitre 5). */
