@@ -6,6 +6,7 @@ import { BackgroundPanel } from './BackgroundPanel';
 import { ChoiceFields, missingChoices } from './ChoiceFields';
 import { RacePanel } from './RacePanel';
 import { SpellCompendium } from './SpellCompendium';
+import { SpellProgression } from './SpellProgression';
 import {
   ALIGNMENTS,
   SKILLS,
@@ -553,6 +554,7 @@ export function CharacterSheet({
           <Calc label="DD de sauvegarde" value={d.spellSaveDc ?? '—'} />
           <Calc label="Bonus d'attaque" value={d.spellAttack == null ? '—' : signed(d.spellAttack)} />
         </div>
+        <SpellProgression c={c} update={update} />
         <h4>Emplacements</h4>
         <Rows<CharacterSpellSlot>
           items={c.spellSlots}
