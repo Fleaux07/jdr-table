@@ -952,7 +952,8 @@ export type TraitEffect =
       spellLevel?: number; // kind 'sort' : niveau des sorts proposés (0 = sorts mineurs)
       spellListFrom?: string; // kind 'sort' : clé du choix « liste_sorts » qui donne la classe dont viennent les sorts
       spellList?: string; // kind 'sort' : liste de sorts imposée (« Occultiste » pour l'Arcanum mystique)
-      spellFreeCast?: 'repos_long' | 'repos_court' | 'volonte'; // grants 'sort' d'une aptitude : lancement sans emplacement (défaut : 1 fois / Repos long)
+      spellFreeCast?: 'repos_long' | 'repos_court' | 'volonte' | 'aucun'; // grants 'sort' d'une aptitude : lancement sans emplacement (défaut : 1 fois / Repos long ; aucun = sort mineur)
+      onlyIf?: { key: string; value: string }; // choix proposé seulement si un autre choix de la même source a cette réponse (Style de combat du Paladin)
       minLevel?: number; // choix d'une aptitude de classe : niveau de classe à partir duquel il se fait
       optionGroup?: string; // kind 'option' : groupe d'options de la classe (« manifestation »)
       total?: number; // bonus_caracteristiques : total des points (3 pour un historique, 2 pour Amélioration de caractéristique, 1 pour un don)

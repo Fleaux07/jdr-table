@@ -1901,6 +1901,7 @@ export function openDatabase(dataDir: string) {
       // Don choisi par une aptitude (Amélioration de caractéristique, Faveur épique), une fois le niveau de classe atteint
       for (const e of t.effects) {
         if (e.type !== 'choix' || e.grants !== 'don' || !kept.has(e.key) || (e.minLevel ?? 1) > t.level) continue;
+        if (e.onlyIf && kept.get(e.onlyIf.key) !== e.onlyIf.value) continue;
         for (const featId of [kept.get(e.key)].flat() as string[]) granted.push({ kind: 'classe', originId: `${t.cls.id}/${e.key}`, featId, preset: {} });
       }
     }
@@ -2417,10 +2418,14 @@ export function openDatabase(dataDir: string) {
             continue;
           }
           if (e.type !== 'choix' || e.grants !== 'sort' || (e.minLevel ?? 1) > Number(r.level)) continue;
+          if (e.onlyIf) {
+            const cond = answers.find((x) => x.source_id === k.id && x.choice_key === e.onlyIf!.key);
+            if (!cond || parse<unknown>(cond.value, null) !== e.onlyIf.value) continue;
+          }
           const a = answers.find((x) => x.source_id === k.id && x.choice_key === e.key);
           for (const name of [a ? parse<unknown>(a.value, null) : null].flat()) {
             if (typeof name !== 'string') continue;
-            grantSpell(spells, name, { grantedBy: `${k.name} · ${f.name}`, alwaysPrepared: true, freeCast: e.spellFreeCast ?? 'repos_long', ability: k.spellAbility });
+            grantSpell(spells, name, { grantedBy: `${k.name} · ${f.name}`, alwaysPrepared: true, freeCast: e.spellFreeCast === 'aucun' ? null : (e.spellFreeCast ?? 'repos_long'), ability: k.spellAbility });
           }
         }
       }

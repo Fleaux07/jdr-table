@@ -40,7 +40,7 @@ export function ClassFeaturesPanel({ c, k, info, update, featCatalog, spells }: 
   /** Choix de l'aptitude ouverts à ce niveau ; options limitées à celles dont le niveau requis est atteint. */
   const openChoices = (f: ClassFeature): TraitEffect[] =>
     f.effects
-      .filter((e) => e.type !== 'choix' || (e.minLevel ?? 1) <= k.level)
+      .filter((e) => e.type !== 'choix' || ((e.minLevel ?? 1) <= k.level && (!e.onlyIf || answerOf(c, src, e.onlyIf.key) === e.onlyIf.value)))
       .map((e) => {
         if (e.type !== 'choix' || e.kind !== 'option') return e;
         const chosen = [answerOf(c, src, e.key)].flat().map(String);

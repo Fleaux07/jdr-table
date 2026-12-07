@@ -1241,6 +1241,157 @@ const MOINE: ClassFeatureSet = {
   options: [],
 };
 
+// ------------------------------------------------------------------ Paladin (MdJ 2024 p. 147-149)
+
+const alwaysSpell = (spell: string, freeCast: 'repos_long' | null): TraitEffect => ({
+  type: 'sort', spell, alwaysPrepared: true, freeCast, abilityChoice: null, ability: null,
+});
+
+const PALADIN: ClassFeatureSet = {
+  version: 1,
+  features: [
+    {
+      level: 1,
+      name: "Bottes d'arme",
+      page: 147,
+      description:
+        "Votre entraînement martial vous permet d'utiliser la botte de deux types d'arme de votre choix que vous maîtrisez, par exemple l'épée longue et la javeline.\nEn terminant un Repos long, vous pouvez changer ces types d'arme : par exemple, prendre les bottes de la hallebarde et du fléau d'armes.",
+    },
+    {
+      level: 1,
+      name: 'Imposition des mains',
+      page: 147,
+      description:
+        "Votre contact béni peut soigner les blessures. Vous avez une réserve de puissance curative, qui se reconstitue en terminant un Repos long. Elle permet de rendre un total de points de vie égal à cinq fois votre niveau de Paladin.\nPar une action Bonus, vous pouvez toucher une créature (vous compris) et puiser dans la réserve pour lui rendre des points de vie, jusqu'au maximum restant.\nVous pouvez aussi dépenser 5 points de la réserve pour mettre fin à l'état Empoisonné de la créature ; ces points ne lui rendent pas de points de vie.",
+      // MdJ 2024 p. 147 : réserve = 5 × niveau de Paladin
+      effects: [scale('Réserve d\'Imposition des mains', Array.from({ length: 20 }, (_, i): [number, string] => [i + 1, `${5 * (i + 1)} pv`]))],
+    },
+    {
+      level: 1,
+      name: 'Sorts',
+      page: 147,
+      description: [
+        "Vous avez appris à lancer des sorts par la prière et la méditation (règles d'incantation au chapitre 7), pris dans la liste Sorts de Paladin.",
+        "Emplacements de sort. La table indique combien d'emplacements vous avez pour vos sorts du 1er niveau et plus. Vous récupérez tous les emplacements dépensés en terminant un Repos long.",
+        "Sorts préparés du 1er niveau et plus. Au départ, deux sorts du 1er niveau de Paladin (héroïsme et châtiment de fournaise sont recommandés). Le nombre suit la colonne Sorts préparés : à chaque augmentation, ajoutez des sorts de Paladin d'un niveau pour lequel vous avez des emplacements. Un Paladin de niveau 5, par exemple, a six sorts du 1er ou du 2e niveau, répartis à son gré.",
+        "Les sorts toujours préparés que donne une autre aptitude de Paladin ne comptent pas dans ce nombre, mais sont des sorts de Paladin pour vous.",
+        "Modification des sorts préparés. En terminant un Repos long, vous pouvez remplacer un sort de votre liste par un autre sort de Paladin pour lequel vous avez des emplacements.",
+        "Caractéristique d'incantation. Charisme.",
+        "Focaliseur d'incantation. Un symbole sacré.",
+      ].join('\n'),
+    },
+    {
+      level: 2,
+      name: 'Châtiment de paladin',
+      page: 148,
+      description:
+        "Le sort châtiment divin est toujours préparé pour vous. De plus, vous pouvez le lancer sans dépenser d'emplacement ; il faut ensuite terminer un Repos long pour le relancer ainsi.",
+      effects: [alwaysSpell('Châtiment divin', 'repos_long')],
+    },
+    {
+      level: 2,
+      name: 'Style de combat',
+      page: 148,
+      description:
+        "Vous recevez un don de Style de combat de votre choix (chapitre 5). Au lieu de l'un de ces dons, vous pouvez choisir l'option ci-dessous.\nCombattant béni. Vous apprenez deux sorts mineurs de Clerc de votre choix (liste dans la section du Clerc ; assistance et flamme sacrée sont recommandés). Ils sont des sorts de Paladin pour vous, avec le Charisme comme caractéristique d'incantation. À chaque niveau de Paladin, vous pouvez remplacer l'un d'eux par un autre sort mineur de Clerc.",
+      effects: [
+        {
+          type: 'choix', key: 'style', label: 'Style de combat', kind: 'texte', options: ['Don de Style de combat', 'Combattant béni'],
+          count: 1, minLevel: 2,
+        },
+        {
+          type: 'choix', key: 'style_combat', label: 'Don de Style de combat', kind: 'don', options: [], count: 1, grants: 'don',
+          featCategory: 'style_combat', minLevel: 2, onlyIf: { key: 'style', value: 'Don de Style de combat' },
+        },
+        {
+          type: 'choix', key: 'combattant_beni', label: 'Combattant béni : 2 sorts mineurs de Clerc', kind: 'sort', options: [], count: 2,
+          spellLevel: 0, spellList: 'Clerc', grants: 'sort', spellFreeCast: 'aucun', minLevel: 2, onlyIf: { key: 'style', value: 'Combattant béni' },
+        },
+      ],
+    },
+    {
+      level: 3,
+      name: 'Conduit divin',
+      page: 148,
+      description: [
+        "Vous pouvez canaliser l'énergie divine des Plans Extérieurs pour produire des effets magiques. Vous commencez avec un effet : Perception divine. D'autres aptitudes de Paladin en donnent davantage. À chaque utilisation du Conduit divin de cette classe, vous choisissez l'effet.",
+        "Vous pouvez utiliser le Conduit divin de cette classe deux fois. Vous regagnez une utilisation en terminant un Repos court, et toutes en terminant un Repos long. Vous recevez une utilisation de plus au niveau 11 de Paladin.",
+        "Si un effet de Conduit divin demande un jet de sauvegarde, le DD est celui des sorts de l'aptitude Sorts de cette classe.",
+        "Perception divine. Par une action Bonus, vous prenez conscience des créatures Célestes, Fiélons et Morts-vivants. Pendant 10 minutes, ou jusqu'à ce que vous ayez l'état Neutralisé, vous savez où se trouve toute créature de ces types à 18 m ou moins de vous, et connaissez son type. Dans le même rayon, vous détectez aussi tout lieu ou objet consacré ou profané, comme avec le sort sanctification.",
+      ].join('\n'),
+      // MdJ 2024 p. 148 : colonne Conduit divin
+      effects: [scale('Conduit divin', [[1, '—'], [3, '2'], [11, '3']])],
+    },
+    {
+      level: 3,
+      name: 'Sous-classe de Paladin',
+      page: 149,
+      description:
+        "Vous choisissez une sous-classe de Paladin : Serment des Anciens, Serment de Dévotion, Serment de Gloire ou Serment de Vengeance. Elle vous donne des aptitudes à certains niveaux de Paladin, jusqu'à votre niveau actuel.\nRompre votre serment (encadré p. 149). Un Paladin qui a rompu son vœu cherche en général l'absolution (veillée, jeûne…), puis prend un nouveau départ. S'il viole son serment sans chercher à faire amende honorable, parlez-en au MJ : il devrait peut-être choisir une sous-classe plus appropriée, voire changer de classe.",
+    },
+    ...ASI('de Paladin', [4, 8, 12, 16], 149),
+    {
+      level: 5,
+      name: 'Attaque supplémentaire',
+      page: 149,
+      description: "Vous attaquez deux fois au lieu d'une quand vous prenez l'action Attaque à votre tour.",
+    },
+    {
+      level: 5,
+      name: 'Fidèle destrier',
+      page: 149,
+      description:
+        "Vous pouvez faire appel à un destrier d'outre-monde : le sort appel de destrier est toujours préparé pour vous.\nVous pouvez aussi le lancer une fois sans dépenser d'emplacement ; il faut ensuite terminer un Repos long pour le relancer ainsi.",
+      effects: [alwaysSpell('Appel de destrier', 'repos_long')],
+    },
+    {
+      level: 6,
+      name: 'Aura de protection',
+      page: 149,
+      description:
+        "Vous émettez une aura protectrice invisible : une Émanation de 3 m autour de vous. Elle est inactive tant que vous avez l'état Neutralisé.\nVous et vos alliés dans l'aura recevez un bonus aux jets de sauvegarde égal à votre modificateur de Charisme (minimum +1).\nSi un autre Paladin est présent, une créature ne profite que d'une seule Aura de protection à la fois : elle choisit laquelle.",
+      // MdJ 2024 p. 149 : Émanation de 3 m, 9 m à partir du niveau 18 (Aura étendue)
+      effects: [scale('Aura', [[1, '—'], [6, '3 m'], [18, '9 m']])],
+    },
+    {
+      level: 9,
+      name: "Abjuration d'ennemis",
+      page: 149,
+      description:
+        "Par l'action Magie, vous pouvez dépenser une utilisation du Conduit divin de cette classe pour terroriser vos ennemis. En brandissant votre symbole sacré ou votre arme, vous ciblez autant de créatures que votre modificateur de Charisme (une au minimum), que vous voyez à 18 m ou moins. Chaque cible doit réussir un jet de sauvegarde de Sagesse, sinon elle a l'état Effrayé pendant 1 minute ou jusqu'à ce qu'elle subisse des dégâts. Tant qu'elle est ainsi Effrayée, la cible ne peut faire qu'une seule de ces choses à son tour : se déplacer, prendre une action ou prendre une action Bonus.",
+    },
+    {
+      level: 10,
+      name: 'Aura de courage',
+      page: 149,
+      description:
+        "Vous et vos alliés avez l'Immunité contre l'état Effrayé tant que vous êtes dans votre Aura de protection. Si un allié Effrayé entre dans l'aura, cet état n'a pas d'effet sur lui tant qu'il y reste.",
+    },
+    {
+      level: 11,
+      name: 'Frappes radiantes',
+      page: 149,
+      description:
+        "Vos frappes sont désormais chargées de puissance surnaturelle. Quand vous touchez une cible avec un jet d'attaque fait avec une arme de corps à corps ou une attaque à mains nues, elle subit 1d8 dégâts radiants supplémentaires.",
+    },
+    {
+      level: 14,
+      name: 'Toucher réparateur',
+      page: 149,
+      description:
+        "Quand vous utilisez Imposition des mains sur une créature, vous pouvez aussi mettre fin à un ou plusieurs de ces états : Assourdi, Aveuglé, Charmé, Effrayé, Étourdi ou Paralysé. Chaque état supprimé coûte 5 points de la réserve d'Imposition des mains ; ces points ne rendent pas de points de vie à la créature.",
+    },
+    {
+      level: 18,
+      name: 'Aura étendue',
+      page: 149,
+      description: 'Votre Aura de protection devient une Émanation de 9 m.',
+    },
+    EPIC(149, 'Faveur de vision lucide'),
+  ],
+  options: [],
+};
+
 /** Aptitudes par classe (clé de CLASSES). */
 export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:barbare': BARBARE,
@@ -1251,5 +1402,6 @@ export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:guerrier': GUERRIER,
   'class:magicien': MAGICIEN,
   'class:moine': MOINE,
+  'class:paladin': PALADIN,
   'class:occultiste': OCCULTISTE,
 };
