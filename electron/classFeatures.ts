@@ -1392,6 +1392,149 @@ const PALADIN: ClassFeatureSet = {
   options: [],
 };
 
+// ------------------------------------------------------------------ Rôdeur (MdJ 2024 p. 157-159)
+
+const RODEUR: ClassFeatureSet = {
+  version: 1,
+  features: [
+    {
+      level: 1,
+      name: 'Sorts',
+      page: 157,
+      description: [
+        "Vous avez appris à lancer des sorts en canalisant l'essence magique de la nature (règles d'incantation au chapitre 7), pris dans la liste Sorts de Rôdeur.",
+        "Emplacements de sort. La table indique combien d'emplacements vous avez pour vos sorts du 1er niveau et plus. Vous récupérez tous les emplacements dépensés en terminant un Repos long.",
+        "Sorts préparés du 1er niveau et plus. Au départ, deux sorts du 1er niveau de Rôdeur (frappe piégeuse et soins sont recommandés). Le nombre suit la colonne Sorts préparés : à chaque augmentation, ajoutez des sorts de Rôdeur d'un niveau pour lequel vous avez des emplacements. Un Rôdeur de niveau 5, par exemple, a six sorts du 1er ou du 2e niveau, répartis à son gré.",
+        "Les sorts toujours préparés que donne une autre aptitude de Rôdeur ne comptent pas dans ce nombre, mais sont des sorts de Rôdeur pour vous.",
+        "Modification des sorts préparés. En terminant un Repos long, vous pouvez remplacer un sort de votre liste par un autre sort de Rôdeur pour lequel vous avez des emplacements.",
+        "Caractéristique d'incantation. Sagesse.",
+        "Focaliseur d'incantation. Un focaliseur druidique.",
+      ].join('\n'),
+    },
+    {
+      level: 1,
+      name: "Bottes d'arme",
+      page: 157,
+      description:
+        "Votre entraînement martial vous permet d'utiliser la botte de deux types d'arme de votre choix que vous maîtrisez, par exemple l'arc long et l'épée courte.\nEn terminant un Repos long, vous pouvez changer ces types d'arme : par exemple, prendre les bottes du cimeterre et de l'épée longue.",
+    },
+    {
+      level: 1,
+      name: 'Ennemi juré',
+      page: 158,
+      description:
+        "Le sort marque du chasseur est toujours préparé pour vous. Vous pouvez le lancer deux fois sans dépenser d'emplacement, et vous récupérez toutes les utilisations de cette aptitude en terminant un Repos long.\nLe nombre de lancements sans emplacement augmente à certains niveaux de Rôdeur (colonne Ennemi juré).",
+      effects: [
+        alwaysSpell('Marque du chasseur', null),
+        // MdJ 2024 p. 158 : colonne Ennemi juré
+        scale('Ennemi juré', [[1, '2'], [5, '3'], [9, '4'], [13, '5'], [17, '6']]),
+      ],
+    },
+    {
+      level: 2,
+      name: 'Fin explorateur',
+      page: 158,
+      description: [
+        'Vos voyages incessants vous donnent les bénéfices suivants.',
+        "Expertise. Choisissez une de vos maîtrises de compétence sans Expertise : vous en recevez l'Expertise.",
+        'Langues. Vous connaissez deux langues de votre choix, parmi les tables des langues du chapitre 2.',
+      ].join('\n'),
+      effects: [
+        { type: 'choix', key: 'expertise_2', label: 'Expertise : 1 compétence maîtrisée', kind: 'competence', options: [], count: 1, grants: 'expertise', minLevel: 2 },
+        { type: 'choix', key: 'langues', label: 'Deux langues', kind: 'langue', options: [], count: 2, minLevel: 2 },
+      ],
+    },
+    {
+      level: 2,
+      name: 'Style de combat',
+      page: 158,
+      description:
+        "Vous recevez un don de Style de combat de votre choix (chapitre 5). Au lieu de l'un de ces dons, vous pouvez choisir l'option ci-dessous.\nCombattant druidique. Vous apprenez deux sorts mineurs de Druide de votre choix (liste dans la section du Druide ; assistance et poussière d'étoile sont recommandés). Ils sont des sorts de Rôdeur pour vous, avec la Sagesse comme caractéristique d'incantation. À chaque niveau de Rôdeur, vous pouvez remplacer l'un d'eux par un autre sort mineur de Druide.",
+      effects: [
+        { type: 'choix', key: 'style', label: 'Style de combat', kind: 'texte', options: ['Don de Style de combat', 'Combattant druidique'], count: 1, minLevel: 2 },
+        {
+          type: 'choix', key: 'style_combat', label: 'Don de Style de combat', kind: 'don', options: [], count: 1, grants: 'don',
+          featCategory: 'style_combat', minLevel: 2, onlyIf: { key: 'style', value: 'Don de Style de combat' },
+        },
+        {
+          type: 'choix', key: 'combattant_druidique', label: 'Combattant druidique : 2 sorts mineurs de Druide', kind: 'sort', options: [], count: 2,
+          spellLevel: 0, spellList: 'Druide', grants: 'sort', spellFreeCast: 'aucun', minLevel: 2, onlyIf: { key: 'style', value: 'Combattant druidique' },
+        },
+      ],
+    },
+    {
+      level: 3,
+      name: 'Sous-classe de Rôdeur',
+      page: 158,
+      description:
+        "Vous choisissez une sous-classe de Rôdeur : Belluaire, Chasseur, Traqueur des ténèbres ou Vagabond féerique. Elle vous donne des aptitudes à certains niveaux de Rôdeur, jusqu'à votre niveau actuel.",
+    },
+    ...ASI('de Rôdeur', [4, 8, 12, 16], 158),
+    {
+      level: 5,
+      name: 'Attaque supplémentaire',
+      page: 158,
+      description: "Vous attaquez deux fois au lieu d'une quand vous prenez l'action Attaque à votre tour.",
+    },
+    {
+      level: 6,
+      name: 'Arpenteur',
+      page: 158,
+      description: "Votre Vitesse augmente de 3 m tant que vous ne portez pas d'armure lourde. Vous avez aussi une Vitesse d'escalade et une Vitesse de nage égales à votre Vitesse.",
+    },
+    {
+      level: 9,
+      name: 'Expertise',
+      page: 159,
+      description: "Choisissez deux de vos maîtrises de compétence sans Expertise : vous en recevez l'Expertise.",
+      effects: [{ type: 'choix', key: 'expertise_9', label: 'Expertise : 2 compétences maîtrisées', kind: 'competence', options: [], count: 2, grants: 'expertise', minLevel: 9 }],
+    },
+    {
+      level: 10,
+      name: 'Infatigable',
+      page: 159,
+      description: [
+        'Les forces primitives vous soutiennent dans vos périples et vous donnent les bénéfices suivants.',
+        "Points de vie temporaires. Par l'action Magie, vous pouvez vous donner 1d8 + votre modificateur de Sagesse points de vie temporaires (minimum 1). Vous pouvez le faire autant de fois que votre modificateur de Sagesse (une fois au minimum), et vous récupérez les utilisations en terminant un Repos long.",
+        "Diminuer l'Épuisement. Chaque fois que vous terminez un Repos court, votre niveau d'Épuisement, si vous en avez un, diminue de 1.",
+      ].join('\n'),
+    },
+    {
+      level: 13,
+      name: 'Chasseur implacable',
+      page: 159,
+      description: 'Subir des dégâts ne peut pas briser votre Concentration sur marque du chasseur.',
+    },
+    {
+      level: 14,
+      name: 'Voile de la nature',
+      page: 159,
+      description:
+        "Vous invoquez les esprits de la nature pour vous cacher magiquement. Par une action Bonus, vous pouvez vous donner l'état Invisible jusqu'à la fin de votre tour suivant.\nVous pouvez le faire autant de fois que votre modificateur de Sagesse (une fois au minimum), et vous récupérez les utilisations en terminant un Repos long.",
+    },
+    {
+      level: 17,
+      name: 'Chasseur précis',
+      page: 159,
+      description: "Vous avez l'Avantage aux jets d'attaque contre la créature affectée par votre marque du chasseur.",
+    },
+    {
+      level: 18,
+      name: 'Sens sauvages',
+      page: 159,
+      description: "Votre lien avec les forces de la nature vous donne la Vision aveugle sur 9 m.",
+    },
+    EPIC(159, 'Faveur de déplacement dimensionnel'),
+    {
+      level: 20,
+      name: 'Tueur implacable',
+      page: 159,
+      description: 'Le dé de dégâts de votre marque du chasseur passe du d6 au d10.',
+    },
+  ],
+  options: [],
+};
+
 /** Aptitudes par classe (clé de CLASSES). */
 export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:barbare': BARBARE,
@@ -1403,5 +1546,6 @@ export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:magicien': MAGICIEN,
   'class:moine': MOINE,
   'class:paladin': PALADIN,
+  'class:rodeur': RODEUR,
   'class:occultiste': OCCULTISTE,
 };

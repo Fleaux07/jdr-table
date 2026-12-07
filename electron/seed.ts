@@ -315,7 +315,7 @@ const CLASS_SEEDS: ClassSeed[] = [
       skill: true, weapons: 'Armes de guerre', armor: 'Armures légères, intermédiaires et boucliers',
       text: "Dé de vie, maîtrise des armes de guerre, maîtrise d'une compétence de votre choix dans la liste des compétences de Rôdeur, formation aux armures légères, intermédiaires et port des boucliers.",
     },
-    subclassLevel: null,
+    subclassLevel: 3, // MdJ 2024 p. 158 : « Niveau 3 : Sous-classe de Rôdeur »
     subclasses: [
       { name: 'Belluaire', page: 160 }, { name: 'Chasseur', page: 162 },
       { name: 'Traqueur des ténèbres', page: 163 }, { name: 'Vagabond féerique', page: 164 },
