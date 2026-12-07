@@ -67,7 +67,14 @@ export function ClassFeaturesPanel({ c, k, info, update, featCatalog, spells }: 
         <b>
           Aptitudes · {info.name} {k.level}
         </b>
-        <span className="muted small"> · {got.length} aptitude{got.length > 1 ? 's' : ''}</span>
+        <span className="muted small">
+          {' '}
+          · {got.length} aptitude{got.length > 1 ? 's' : ''}
+          {got
+            .flatMap((f) => f.effects)
+            .map((e) => (e.type === 'echelle' ? ` · ${e.label} ${e.values[Math.min(20, Math.max(1, k.level)) - 1]}` : ''))
+            .join('')}
+        </span>
         {missing && <span className="warn small"> · choix à faire</span>}
       </summary>
       {got.map((f) => {
@@ -81,6 +88,17 @@ export function ClassFeaturesPanel({ c, k, info, update, featCatalog, spells }: 
               {todo && <span className="warn small"> · choix à faire</span>}
             </summary>
             {paragraphs(f.description)}
+            {f.effects.some((e) => e.type === 'echelle') && (
+              <ul className="small cs-effects">
+                {f.effects.map((e, j) =>
+                  e.type === 'echelle' ? (
+                    <li key={j}>
+                      {e.label} au niveau {k.level} : <b>{e.values[Math.min(20, Math.max(1, k.level)) - 1]}</b>
+                    </li>
+                  ) : null,
+                )}
+              </ul>
+            )}
             <ChoiceFields c={c} src={src} effects={effects} update={update} featCatalog={featCatalog} spells={spells} />
             {picked.map((o) => (
               <div key={o.id} className="cs-option">

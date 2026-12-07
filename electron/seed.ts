@@ -188,7 +188,7 @@ const CLASS_SEEDS: ClassSeed[] = [
     weapons: 'Armes courantes et armes de guerre', armor: 'Armures légères et intermédiaires, et boucliers',
     equipment: ['Hache à deux mains, 4 hachettes, paquetage d\'explorateur et 15 po', '75 po'],
     multi: { weapons: 'Armes de guerre', armor: 'Boucliers', text: 'Dé de vie, maîtrise des armes de guerre et port des boucliers.' },
-    subclassLevel: null,
+    subclassLevel: 3, // MdJ 2024 p. 52 : « Niveau 3 : Sous-classe de Barbare »
     subclasses: [
       { name: "Voie de l'Arbre-Monde", page: 54 }, { name: 'Voie du Berserker', page: 55 },
       { name: 'Voie du Cœur sauvage', page: 56 }, { name: 'Voie du Zélateur', page: 57 },

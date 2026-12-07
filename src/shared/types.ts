@@ -959,6 +959,8 @@ export type TraitEffect =
   // Avantage aux jets de sauvegarde : contre un état (« Charmé » : pour l'éviter ou y mettre un terme) ou d'une
   // caractéristique (clé : « int »)
   | { type: 'avantage_sauvegarde'; against: string }
+  // Colonne de la table d'une classe (Rages, Dégâts de Rage…) : valeur aux niveaux de classe 1 à 20, affichée sur la fiche
+  | { type: 'echelle'; label: string; values: string[] }
   | {
       // Zone de dégâts à jet de sauvegarde, lancée depuis le téléphone (Souffle du drakéide, MdJ 2024 p. 187)
       type: 'zone_sauvegarde';

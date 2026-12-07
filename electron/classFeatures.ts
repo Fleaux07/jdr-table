@@ -216,7 +216,176 @@ const OCCULTISTE: ClassFeatureSet = {
   ).map(([name, page, minLevel, prerequisite, description]) => ({ group: 'manifestation', name, page, minLevel, prerequisite, description })),
 };
 
+// ------------------------------------------------------------------ Barbare (MdJ 2024 p. 51-53)
+
+/** Colonne de table : valeurs aux niveaux 1 à 20, données en paliers [niveau de départ, valeur]. */
+const scale = (label: string, steps: [number, string][]): TraitEffect => ({
+  type: 'echelle',
+  label,
+  values: Array.from({ length: 20 }, (_, i) => [...steps].reverse().find(([lvl]) => lvl <= i + 1)?.[1] ?? ''),
+});
+
+const BARBARE: ClassFeatureSet = {
+  version: 1,
+  features: [
+    {
+      level: 1,
+      name: 'Rage',
+      page: 51,
+      description: [
+        "Vous pouvez vous animer d'une force primitive, la Rage, qui vous donne une puissance et une résistance accrues. Vous entrez en Rage par une action Bonus, si vous ne portez pas d'armure lourde.",
+        "Vous pouvez entrer en Rage autant de fois que l'indique la colonne Rages de la table Aptitudes du Barbare pour votre niveau. Vous regagnez une utilisation en terminant un Repos court, et toutes en terminant un Repos long.",
+        'Tant que la Rage est active :',
+        'Résistance aux dégâts. Vous avez la Résistance aux dégâts contondants, perforants et tranchants.',
+        "Dégâts de Rage. Quand vous faites une attaque basée sur la Force, avec une arme ou à mains nues, et infligez des dégâts à la cible, vous ajoutez à ces dégâts le bonus de la colonne Dégâts de Rage.",
+        "Avantage en Force. Vous avez l'Avantage aux tests de Force et aux jets de sauvegarde de Force.",
+        'Ni Concentration ni sorts. Vous ne pouvez pas maintenir de Concentration ni lancer de sorts.',
+        "Durée. La Rage dure jusqu'à la fin de votre tour suivant. Elle se termine plus tôt si vous enfilez une armure lourde ou subissez l'état Neutralisé. Si elle est encore active au début de votre tour suivant, vous pouvez la prolonger d'un round en faisant l'une de ces choses : un jet d'attaque contre un ennemi, imposer un jet de sauvegarde à un ennemi, ou prendre une action Bonus pour la prolonger. Chaque prolongation la fait durer jusqu'à la fin de votre tour suivant, pour 10 minutes au plus.",
+      ].join('\n'),
+      effects: [
+        // MdJ 2024 p. 52 : colonnes Rages et Dégâts de Rage
+        scale('Rages', [[1, '2'], [3, '3'], [6, '4'], [12, '5'], [17, '6']]),
+        scale('Dégâts de Rage', [[1, '+2'], [9, '+3'], [16, '+4']]),
+      ],
+    },
+    {
+      level: 1,
+      name: "Bottes d'arme",
+      page: 51,
+      description:
+        "Votre entraînement martial vous permet d'utiliser la botte de deux types d'arme de corps à corps courante ou de guerre de votre choix (par exemple la hache à deux mains et la hachette). À la fin de chaque Repos long, des exercices martiaux vous permettent de changer l'un de ces choix.\nÀ certains niveaux de Barbare, vous pouvez utiliser la botte d'autres types d'arme (colonne Bottes d'arme).",
+      // MdJ 2024 p. 52 : colonne Bottes d'arme
+      effects: [scale("Bottes d'arme", [[1, '2'], [4, '3'], [10, '4']])],
+    },
+    {
+      level: 1,
+      name: 'Défense sans armure',
+      page: 51,
+      description:
+        "Tant que vous ne portez pas d'armure, votre classe d'armure de base est égale à 10 + vos modificateurs de Dextérité et de Constitution. Vous gardez ce bénéfice si vous vous servez d'un bouclier.",
+    },
+    {
+      level: 2,
+      name: 'Sens du danger',
+      page: 52,
+      description: "Vous avez l'Avantage aux jets de sauvegarde de Dextérité, sauf si vous subissez l'état Neutralisé.",
+    },
+    {
+      level: 2,
+      name: 'Témérité',
+      page: 52,
+      description:
+        "Vous pouvez renoncer à vous défendre pour plus de férocité. Lors du premier jet d'attaque de votre tour, vous pouvez décider d'attaquer avec témérité : vous avez alors l'Avantage aux jets d'attaque basés sur la Force jusqu'au début de votre tour suivant, mais les jets d'attaque contre vous ont l'Avantage pendant le même temps.",
+    },
+    {
+      level: 3,
+      name: 'Savoir primal',
+      page: 52,
+      description: [
+        "Vous recevez la maîtrise d'une autre compétence de votre choix parmi celles proposées aux Barbares au niveau 1.",
+        "De plus, tant que votre Rage est active, chaque fois que vous faites un test de caractéristique avec Acrobaties, Discrétion, Intimidation, Perception ou Survie, vous pouvez le faire comme un test de Force, même s'il utilise normalement une autre caractéristique.",
+      ].join('\n'),
+      effects: [
+        {
+          type: 'choix', key: 'savoir_primal', label: 'Savoir primal : compétence', kind: 'competence',
+          // MdJ 2024 p. 51 : compétences proposées aux Barbares
+          options: ['athletics', 'animalHandling', 'intimidation', 'nature', 'perception', 'survival'],
+          count: 1, grants: 'maitrise', minLevel: 3,
+        },
+      ],
+    },
+    {
+      level: 3,
+      name: 'Sous-classe de Barbare',
+      page: 52,
+      description:
+        "Vous choisissez une sous-classe de Barbare : Voie de l'Arbre-Monde, Voie du Berserker, Voie du Cœur sauvage ou Voie du Zélateur. Elle vous donne des aptitudes à certains niveaux de Barbare, jusqu'à votre niveau actuel.",
+    },
+    ...ASI('de Barbare', [4, 8, 12, 16], 52),
+    {
+      level: 5,
+      name: 'Attaque supplémentaire',
+      page: 52,
+      description: "Vous attaquez deux fois au lieu d'une quand vous prenez l'action Attaque à votre tour.",
+    },
+    {
+      level: 5,
+      name: 'Déplacement rapide',
+      page: 52,
+      description: "Votre Vitesse augmente de 3 m tant que vous ne portez pas d'armure lourde.",
+    },
+    {
+      level: 7,
+      // Le titre de l'aptitude (p. 52) dit « Bond instinctif » ; la table (p. 52) dit « Bond agressif »
+      name: 'Bond instinctif',
+      page: 52,
+      description: "Pendant l'action Bonus qui vous fait entrer en Rage, vous pouvez vous déplacer de la moitié de votre Vitesse.",
+    },
+    {
+      level: 7,
+      name: 'Instinct sauvage',
+      page: 53,
+      description: "Votre instinct est si aiguisé que vous avez l'Avantage aux jets d'Initiative.",
+    },
+    {
+      level: 9,
+      name: 'Coup brutal',
+      page: 53,
+      description: [
+        "Quand vous utilisez Témérité, vous pouvez renoncer à l'Avantage pour un jet d'attaque basé sur la Force de votre choix, à votre tour. Ce jet ne doit pas avoir le Désavantage. S'il touche, la cible subit 1d10 dégâts supplémentaires du même type que ceux de l'arme ou de l'attaque à mains nues, et vous pouvez lui appliquer un effet de Coup brutal au choix :",
+        "Coup appuyé. La cible est repoussée de 4,50 m en ligne droite. Vous pouvez ensuite vous déplacer de la moitié de votre Vitesse vers elle sans provoquer d'attaques d'Opportunité.",
+        "Coup au jarret. La Vitesse de la cible baisse de 4,50 m jusqu'au début de votre tour suivant. Une cible ne subit qu'un Coup au jarret à la fois : le plus récent.",
+      ].join('\n'),
+    },
+    {
+      level: 11,
+      name: 'Rage implacable',
+      page: 53,
+      description:
+        "Si vous tombez à 0 point de vie pendant votre Rage sans mourir sur le coup, vous pouvez faire un jet de sauvegarde de Constitution DD 10. En cas de réussite, vos points de vie passent à deux fois votre niveau de Barbare.\nChaque nouvelle utilisation augmente le DD de 5. Il retombe à 10 quand vous terminez un Repos court ou long.",
+    },
+    {
+      level: 13,
+      name: 'Coup brutal amélioré',
+      page: 53,
+      description: [
+        'Vos options de Coup brutal comprennent désormais :',
+        "Coup déchirant. Le prochain jet d'attaque fait par une autre créature contre la cible avant le début de votre tour suivant a un bonus de +5. Un jet d'attaque ne profite que d'un seul Coup déchirant.",
+        "Coup stupéfiant. La cible a le Désavantage à son prochain jet de sauvegarde et ne peut pas faire d'attaque d'Opportunité jusqu'au début de votre tour suivant.",
+      ].join('\n'),
+    },
+    {
+      level: 15,
+      name: 'Rage persistante',
+      page: 53,
+      description:
+        "Quand vous jouez l'Initiative, vous pouvez récupérer toutes vos utilisations de Rage ; il faut ensuite terminer un Repos long pour recommencer.\nDe plus, votre Rage dure désormais 10 minutes sans qu'il soit nécessaire de la prolonger chaque round. Elle se termine plus tôt si vous subissez l'état Inconscient (l'état Neutralisé seul ne l'arrête plus) ou si vous enfilez une armure lourde.",
+    },
+    {
+      level: 17,
+      name: 'Coup brutal amélioré',
+      page: 53,
+      description: 'Les dégâts supplémentaires de Coup brutal passent à 2d10. Vous pouvez aussi appliquer deux effets de Coup brutal différents à la fois.',
+    },
+    {
+      level: 18,
+      name: 'Puissance indomptable',
+      page: 53,
+      description: 'Si le total de votre test de Force ou de votre jet de sauvegarde de Force est inférieur à votre valeur de Force, vous pouvez utiliser cette valeur à la place du total.',
+    },
+    EPIC(53, "Faveur d'attaque irrésistible"),
+    {
+      level: 20,
+      name: 'Champion primitif',
+      page: 53,
+      description: "Vous incarnez la puissance primitive. Vos valeurs de Force et de Constitution augmentent de 4, jusqu'à un maximum de 25.",
+    },
+  ],
+  options: [],
+};
+
 /** Aptitudes par classe (clé de CLASSES). */
 export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
+  'class:barbare': BARBARE,
   'class:occultiste': OCCULTISTE,
 };
