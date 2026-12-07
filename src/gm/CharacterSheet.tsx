@@ -532,13 +532,14 @@ export function CharacterSheet({
         <ul className="cs-skills">
           {(Object.keys(SKILLS) as SkillKey[]).map((k) => {
             const granted = d.grantedSkills[k];
-            const p = Math.max(c.skillProfs[k] ?? 0, granted ? 1 : 0);
+            const base = Math.max(c.skillProfs[k] ?? 0, granted ? 1 : 0);
+            const p = base >= 1 && d.grantedExpertise[k] ? 2 : base;
             return (
               <li key={k}>
                 <button
                   className={`ghost cs-prof${granted ? ' granted' : ''}`}
                   onClick={() => cycleSkill(k)}
-                  title={granted ? `Maîtrise donnée par : ${granted} (clic : expertise ou non)` : 'Maîtrise'}
+                  title={[granted && `Maîtrise donnée par : ${granted} (clic : expertise ou non)`, d.grantedExpertise[k] && `Expertise donnée par : ${d.grantedExpertise[k]}`].filter(Boolean).join(' · ') || 'Maîtrise'}
                 >
                   {p === 2 ? '◆' : p === 1 ? '●' : '○'}
                 </button>

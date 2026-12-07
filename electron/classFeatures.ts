@@ -384,8 +384,119 @@ const BARBARE: ClassFeatureSet = {
   options: [],
 };
 
+// ------------------------------------------------------------------ Barde (MdJ 2024 p. 59-61)
+
+const expertiseChoice = (level: number): TraitEffect => ({
+  type: 'choix',
+  key: `expertise_${level}`,
+  label: `Expertise (niveau ${level}) : 2 compétences maîtrisées`,
+  kind: 'competence',
+  options: [],
+  count: 2,
+  grants: 'expertise',
+  minLevel: level,
+});
+
+const BARDE: ClassFeatureSet = {
+  version: 1,
+  features: [
+    {
+      level: 1,
+      name: 'Inspiration bardique',
+      page: 59,
+      description: [
+        "Vous pouvez inspirer les autres, surnaturellement, par vos paroles, votre musique ou vos danses. Cette inspiration est représentée par votre dé d'Inspiration bardique, un d6.",
+        "Utilisation de l'Inspiration bardique. Par une action Bonus, vous inspirez une autre créature à 18 m ou moins qui vous voit ou vous entend : elle reçoit l'un de vos dés d'Inspiration bardique. Une créature ne peut avoir qu'un seul de ces dés à la fois.",
+        "Pendant l'heure qui suit, quand cette créature rate un Test d20, elle peut lancer le dé et ajouter le résultat au d20, ce qui peut transformer l'échec en réussite. Le dé est dépensé dès qu'il est lancé.",
+        "Nombre d'utilisations. Vous pouvez donner l'Inspiration bardique autant de fois que votre modificateur de Charisme (une fois au minimum). Vous récupérez toutes les utilisations en terminant un Repos long.",
+        "À plus haut niveau. Votre dé d'Inspiration bardique change à certains niveaux de Barde (colonne Dé bardique) : d8 au niveau 5, d10 au niveau 10 et d12 au niveau 15.",
+      ].join('\n'),
+      // MdJ 2024 p. 60 : colonne Dé bardique
+      effects: [scale('Dé bardique', [[1, 'd6'], [5, 'd8'], [10, 'd10'], [15, 'd12']])],
+    },
+    {
+      level: 1,
+      name: 'Sorts',
+      page: 59,
+      description: [
+        "Vous avez appris à lancer des sorts par votre expression artistique (règles d'incantation au chapitre 7), pris dans la liste Sorts de Barde.",
+        "Sorts mineurs. Vous connaissez deux sorts mineurs de Barde de votre choix (lumières dansantes et moquerie cruelle sont recommandés). À chaque niveau de Barde, vous pouvez en remplacer un par un autre sort mineur de Barde. Vous en apprenez un de plus aux niveaux 4 et 10 (colonne Sorts mineurs).",
+        "Emplacements de sort. La table indique combien d'emplacements vous avez pour vos sorts du 1er niveau et plus. Vous récupérez tous les emplacements dépensés en terminant un Repos long.",
+        "Sorts préparés du 1er niveau et plus. Au départ, quatre sorts du 1er niveau de Barde (charme-personne, couleurs dansantes, mot de guérison et murmures dissonants sont recommandés). Le nombre suit la colonne Sorts préparés : à chaque augmentation, ajoutez des sorts de Barde d'un niveau pour lequel vous avez des emplacements. Un Barde de niveau 3, par exemple, a six sorts du 1er ou du 2e niveau, répartis à son gré.",
+        "Les sorts toujours préparés que donne une autre aptitude de Barde ne comptent pas dans ce nombre, mais sont des sorts de Barde pour vous.",
+        "Modification des sorts préparés. À chaque niveau de Barde, vous pouvez remplacer un sort de votre liste par un autre sort de Barde pour lequel vous avez au moins un emplacement.",
+        "Caractéristique d'incantation. Charisme.",
+        "Focaliseur d'incantation. Un instrument de musique.",
+      ].join('\n'),
+    },
+    {
+      level: 2,
+      name: 'Expertise',
+      page: 60,
+      description:
+        "Vous recevez l'Expertise (glossaire de règles) dans deux de vos maîtrises de compétence, au choix. Persuasion et Représentation sont recommandées si vous les maîtrisez.\nAu niveau 9 de Barde, vous recevez l'Expertise dans deux autres de vos maîtrises de compétence, au choix.",
+      effects: [expertiseChoice(2), expertiseChoice(9)],
+    },
+    {
+      level: 2,
+      name: 'Touche-à-tout',
+      page: 60,
+      description:
+        "Vous pouvez ajouter la moitié de votre bonus de maîtrise (arrondie à l'inférieur) à tout test de caractéristique fait avec une compétence que vous ne maîtrisez pas, si votre bonus de maîtrise ne s'y applique pas déjà.\nExemple : pour un test de Force (Athlétisme) sans la maîtrise d'Athlétisme, vous ajoutez la moitié de votre bonus de maîtrise.",
+    },
+    {
+      level: 3,
+      name: 'Sous-classe de Barde',
+      page: 60,
+      description:
+        "Vous choisissez une sous-classe de Barde : Collège de la Danse, Collège du Savoir, Collège de la Séduction ou Collège de la Vaillance. Elle vous donne des aptitudes à certains niveaux de Barde, jusqu'à votre niveau actuel.",
+    },
+    ...ASI('de Barde', [4, 8, 12, 16], 61),
+    {
+      level: 5,
+      name: "Source d'inspiration",
+      page: 61,
+      description:
+        "Vous récupérez désormais toutes vos utilisations d'Inspiration bardique en terminant un Repos court ou long.\nDe plus, vous pouvez dépenser un emplacement de sort (sans action) pour récupérer une utilisation d'Inspiration bardique.",
+    },
+    {
+      level: 7,
+      name: 'Contre-charme',
+      page: 61,
+      description:
+        "Vous pouvez utiliser des notes de musique ou des mots de pouvoir pour contrer les effets sur l'esprit. Si vous, ou une créature à 9 m ou moins, ratez un jet de sauvegarde contre un effet qui impose l'état Charmé ou Effrayé, vous pouvez jouer votre Réaction pour faire rejouer ce jet, avec l'Avantage.",
+    },
+    {
+      level: 10,
+      name: 'Secrets magiques',
+      page: 61,
+      description:
+        "Vous avez appris les secrets de plusieurs traditions magiques. À chaque niveau de Barde (celui-ci compris) où le nombre de la colonne Sorts préparés augmente, vous pouvez prendre chacun de vos nouveaux sorts préparés dans la liste du Barde, du Clerc, du Druide ou du Magicien : ils sont des sorts de Barde pour vous (listes dans la section de chaque classe). De plus, chaque fois que vous remplacez un sort préparé de cette classe, vous pouvez le remplacer par un sort de l'une de ces listes.",
+    },
+    {
+      level: 18,
+      name: 'Inspiration supérieure',
+      page: 61,
+      description: "Quand vous jouez l'Initiative, vous récupérez des utilisations d'Inspiration bardique si vous en avez une ou moins, jusqu'à en avoir deux.",
+    },
+    EPIC(61, 'Faveur de mémoire magique'),
+    {
+      level: 20,
+      name: 'Verbe de la création',
+      page: 61,
+      description:
+        "Vous maîtrisez deux paroles du Verbe de la création : celles de la vie et de la mort. Les sorts mot de pouvoir guérisseur et mot de pouvoir mortel sont toujours préparés pour vous. Quand vous lancez l'un d'eux, vous pouvez cibler une seconde créature à 3 m ou moins de la première.",
+      effects: ['Mot de pouvoir guérisseur', 'Mot de pouvoir mortel'].map(
+        (spell): TraitEffect => ({ type: 'sort', spell, alwaysPrepared: true, freeCast: null, abilityChoice: null, ability: null }),
+      ),
+    },
+  ],
+  options: [],
+};
+
 /** Aptitudes par classe (clé de CLASSES). */
 export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:barbare': BARBARE,
+  'class:barde': BARDE,
   'class:occultiste': OCCULTISTE,
 };

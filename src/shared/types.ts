@@ -946,7 +946,7 @@ export type TraitEffect =
       optionLabels?: string[]; // libellés des options, dans le même ordre (« A : Matériel de calligraphe… »)
       count: number; // combien choisir
       // Ce que la réponse donne au personnage (absent = elle sert seulement de réglage, ex. caractéristique d'un sort)
-      grants?: 'maitrise' | 'don' | 'sort' | 'sauvegarde'; // sauvegarde : maîtrise du jet de sauvegarde de la caractéristique choisie (Résilient)
+      grants?: 'maitrise' | 'don' | 'sort' | 'sauvegarde' | 'expertise'; // expertise : compétence choisie parmi celles maîtrisées (Barde, MdJ 2024 p. 60) // sauvegarde : maîtrise du jet de sauvegarde de la caractéristique choisie (Résilient)
       featCategory?: FeatCategory; // kind 'don' : catégorie imposée (« Origines »)
       spellLevel?: number; // kind 'sort' : niveau des sorts proposés (0 = sorts mineurs)
       spellListFrom?: string; // kind 'sort' : clé du choix « liste_sorts » qui donne la classe dont viennent les sorts
@@ -1124,6 +1124,7 @@ export interface Character {
     abilityBonus: Partial<Record<Ability, number>>; // bonus de l'historique et des dons pris en compte
     // Maîtrises données par l'espèce, l'historique et les dons (en plus de celles cochées à la main) : d'où elles viennent
     grantedSkills: Partial<Record<SkillKey, string>>;
+    grantedExpertise: Partial<Record<SkillKey, string>>; // Expertise donnée par une aptitude (source)
     grantedTools: { name: string; from: string }[];
     grantedWeapons: { name: string; from: string }[]; // maîtrises d'arme de la classe
     grantedArmor: { name: string; from: string }[]; // formation aux armures de la classe

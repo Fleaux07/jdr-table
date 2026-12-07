@@ -2166,7 +2166,11 @@ export function openDatabase(dataDir: string) {
     ) as Record<Ability, number>;
     const mods = Object.fromEntries(ABILITY_KEYS.map((k) => [k, abilityMod(finalAbilities[k])])) as Record<Ability, number>;
     // Maîtrise accordée : au moins « maîtrise » ; l'expertise reste celle cochée à la main
-    const profOf = (k: SkillKey) => Math.max(skillProfs[k] ?? 0, grants.skills[k] ? 1 : 0);
+    // Expertise d'une aptitude : seulement sur une compétence maîtrisée (MdJ 2024 p. 60)
+    const profOf = (k: SkillKey) => {
+      const p = Math.max(skillProfs[k] ?? 0, grants.skills[k] ? 1 : 0);
+      return p >= 1 && grants.expertise[k] ? 2 : p;
+    };
     const saves = Object.fromEntries(
       ABILITY_KEYS.map((k) => [k, mods[k] + (saveProfs.includes(k) || grants.saves[k] ? pb : 0) + (bonuses[`save:${k}`] ?? 0)]),
     ) as Record<Ability, number>;
@@ -2282,6 +2286,7 @@ export function openDatabase(dataDir: string) {
           }),
         ),
         grantedSkills: grants.skills,
+        grantedExpertise: grants.expertise,
         grantedTools: grants.tools,
         grantedWeapons: grants.weapons,
         grantedArmor: grants.armor,
@@ -2403,6 +2408,11 @@ export function openDatabase(dataDir: string) {
       for (const f of k.features) {
         if (f.kind !== 'aptitude' || f.level > Number(r.level) || (f.subclassId && f.subclassId !== r.subclass_id)) continue;
         for (const e of f.effects) {
+          // Sort fixe de l'aptitude (Verbe de la création du Barde, MdJ 2024 p. 61 : toujours préparés)
+          if (e.type === 'sort') {
+            grantSpell(spells, e.spell, { grantedBy: `${k.name} · ${f.name}`, alwaysPrepared: e.alwaysPrepared, freeCast: e.freeCast, ability: e.ability ?? k.spellAbility });
+            continue;
+          }
           if (e.type !== 'choix' || e.grants !== 'sort' || (e.minLevel ?? 1) > Number(r.level)) continue;
           const a = answers.find((x) => x.source_id === k.id && x.choice_key === e.key);
           for (const name of [a ? parse<unknown>(a.value, null) : null].flat()) {
@@ -2457,6 +2467,7 @@ export function openDatabase(dataDir: string) {
   function originGrants(r: Row, level: number) {
     const abilityBonus: Partial<Record<Ability, number>> = {};
     const abilityBonus30: Partial<Record<Ability, number>> = {}; // Faveurs épiques : jusqu'à 30 (MdJ 2024 p. 210)
+    const expertise: Partial<Record<SkillKey, string>> = {};
     const skills: Partial<Record<SkillKey, string>> = {};
     const tools: { name: string; from: string }[] = [];
     const weapons: { name: string; from: string }[] = [];
@@ -2488,6 +2499,11 @@ export function openDatabase(dataDir: string) {
             // Résilient (MdJ 2024 p. 208) : maîtrise du jet de sauvegarde de la caractéristique augmentée
             if (e.grants === 'sauvegarde') saves[ab as Ability] ??= from;
           }
+        } else if (e.type === 'choix' && e.grants === 'expertise') {
+          for (const v of answer(kind, id, e.key)) {
+            const k = skillKey(v);
+            if (k) expertise[k] ??= from;
+          }
         } else if (e.type === 'choix' && e.grants === 'maitrise') {
           for (const v of answer(kind, id, e.key)) {
             const k = e.kind === 'outil' ? null : skillKey(v);
@@ -2511,10 +2527,11 @@ export function openDatabase(dataDir: string) {
     // Classes : la première au complet (dont les jets de sauvegarde), les suivantes en multiclassage (MdJ 2024 ch. 3)
     for (const t of characterClassTraits(String(r.id))) {
       const from = t.first ? `Classe ${t.cls.name}` : `Classe ${t.cls.name} (multiclassage)`;
-      apply(t.effects, 'classe', t.cls.id, from);
+      // Choix d'aptitude au-delà du niveau de classe : sans effet (réponse gardée si le niveau remonte)
+      apply(t.effects.filter((e) => e.type !== 'choix' || (e.minLevel ?? 1) <= t.level), 'classe', t.cls.id, from);
       if (t.first) for (const a of t.cls.saveProfs) saves[a] ??= from;
     }
-    return { abilityBonus, abilityBonus30, skills, tools, weapons, armor, saves };
+    return { abilityBonus, abilityBonus30, skills, expertise, tools, weapons, armor, saves };
   }
 
   function listCharacters(): CharacterSummary[] {

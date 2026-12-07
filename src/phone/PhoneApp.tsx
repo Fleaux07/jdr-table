@@ -286,7 +286,8 @@ function SkillsTab({ c }: { c: Character }) {
     <>
       <ul className="ph-list ph-skills">
         {(Object.keys(SKILLS) as SkillKey[]).map((k) => {
-          const p = Math.max(c.skillProfs[k] ?? 0, d.grantedSkills[k] ? 1 : 0);
+          const base = Math.max(c.skillProfs[k] ?? 0, d.grantedSkills[k] ? 1 : 0);
+          const p = base >= 1 && d.grantedExpertise?.[k] ? 2 : base;
           return (
             <li key={k} className={p ? 'on' : ''}>
               <span className={p ? 'ph-prof on' : 'ph-prof'}>{p === 2 ? '◆' : '●'}</span>
