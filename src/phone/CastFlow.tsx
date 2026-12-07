@@ -101,8 +101,8 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
             </div>
           )}
           <p className="ph-cast-hint">
-            {cast.save?.areaRadiusM
-              ? zoneHint(cast.save.areaShape, cast.save.areaRadiusM, cast.rangeM)
+            {cast.zone
+              ? zoneHint(cast.zone.shape, cast.zone.sizeM, cast.rangeM)
               : `Choisis ta cible : regarde les lettres sur la télé (portée ${cast.rangeM.toLocaleString('fr-FR')} m${cast.icon === '⚔️' ? ', au contact' : ''}).`}
           </p>
           {cast.candidates.length === 0 ? (
@@ -238,7 +238,12 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
 
       {cast.step === 'missed' && (
         <div className="ph-wait">
-          {cast.save ? (
+          {cast.save && cast.save.targets.length === 0 ? (
+            <>
+              <p className="ph-cast-big ko">∅ Personne dans la zone</p>
+              <p>Aucune créature n'est prise dans la zone : vise une autre direction, ou approche-toi.</p>
+            </>
+          ) : cast.save ? (
             <>
               <p className="ph-cast-big ko">🛡️ Sauvegarde réussie</p>
               <p>{cast.save.targets.length > 1 ? 'Toutes les créatures ont réussi : aucun dégât.' : 'La cible ne subit aucun dégât.'}</p>
@@ -285,17 +290,17 @@ export function CastFlow({ cast, send }: { cast: PhoneCast; send: (m: ClientMess
 }
 
 /** Explication du choix de cible pour un sort de zone. */
-function zoneHint(shape: NonNullable<PhoneCast['save']>['areaShape'], sizeM: number, rangeM: number): string {
+function zoneHint(shape: NonNullable<PhoneCast['zone']>['shape'], sizeM: number, rangeM: number): string {
   const m = (v: number) => `${v.toLocaleString('fr-FR')} m`;
   switch (shape) {
     case 'emanation':
       return `Zone de ${m(sizeM)} autour de toi : touche ton nom pour lancer (toutes les créatures prises dedans font leur jet, pas toi).`;
     case 'cone':
-      return `Cône de ${m(sizeM)} : choisis une créature dans la direction voulue (celles prises dans le cône font leur jet, pas toi).`;
+      return `Cône de ${m(sizeM)} : choisis une créature dans la direction voulue, même plus loin (celles prises dans le cône font leur jet, pas toi).`;
     case 'ligne':
-      return `Ligne de ${m(sizeM)} sur 1,50 m : choisis une créature dans la direction voulue (celles prises dans la ligne font leur jet, pas toi).`;
+      return `Ligne de ${m(sizeM)} sur 1,50 m : choisis une créature dans la direction voulue, même plus loin (celles prises dans la ligne font leur jet, pas toi).`;
     case 'cube_lanceur':
-      return `Cube de ${m(sizeM)} collé à toi : choisis une créature dans la direction voulue (celles prises dedans font leur jet, pas toi).`;
+      return `Cube de ${m(sizeM)} collé à toi : choisis une créature dans la direction voulue, même plus loin (celles prises dedans font leur jet, pas toi).`;
     case 'cube':
       return `Zone de ${m(sizeM)} de côté : choisis la créature au centre (toutes celles prises dedans, toi compris, font leur jet). Portée ${m(rangeM)}.`;
     default:

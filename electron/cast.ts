@@ -199,6 +199,8 @@ export class CastManager {
       damageDice: s.dice,
       results: s.results,
       rangeM: s.spell.rangeM ?? 0,
+      // Sort de zone : forme et taille, dès le choix de la cible (pour l'explication sur le téléphone)
+      zone: s.spell.save?.areaRadiusM ? { shape: s.spell.save.areaShape, sizeM: s.spell.save.areaRadiusM } : null,
       // Le téléphone ne voit pas le bonus des cibles.
       save: s.save
         ? {
@@ -350,13 +352,16 @@ export class CastManager {
     if (!caster) return [];
     const visibleIds = new Set(toPlayerView(scene).tokens.map((t) => t.id));
     const rangeCells = Math.floor((s.spell.rangeM ?? 0) / (scene.grid.cellDistance || 1.5));
+    // Cône, Ligne, Cube depuis le lanceur : la créature choisie donne seulement la DIRECTION ; la zone garde sa
+    // longueur. Elle peut donc être plus loin que la zone (sinon, personne à moins de 4,50 m = pas de Souffle en Cône).
+    const sv = s.spell.save;
+    const directionOnly = !!sv?.areaRadiusM && FROM_CASTER.includes(sv.areaShape) && sv.areaShape !== 'emanation';
     return scene.tokens
-      // Émanation : la zone part de soi, seul le lanceur est proposé. Cône / Cube depuis le lanceur : la créature
-      // choisie donne la direction.
+      // Émanation : la zone part de soi, seul le lanceur est proposé.
       .filter((t) => (s.spell.save?.areaRadiusM && s.spell.save.areaShape === 'emanation' ? t.id === caster.id : t.id !== caster.id || s.spell.auto))
       .filter((t) => visibleIds.has(t.id))
       .map((t) => ({ t, d: tokenDistanceCells(scene.grid, caster, t) }))
-      .filter(({ d }) => d <= rangeCells)
+      .filter(({ d }) => directionOnly || d <= rangeCells)
       .sort((a, b) => a.d - b.d)
       .slice(0, LETTERS.length)
       .map(({ t, d }, i) => ({

@@ -703,6 +703,7 @@ export interface PhoneCast {
   damageDice: { count: number; sides: number; bonus: number; type: string }; // « 1d4+1 perforant » (dés doublés en critique)
   results: CastRayResult[];
   rangeM: number;
+  zone: { shape: AreaShape; sizeM: number } | null; // sort de zone (connu dès le choix de la cible)
   save: CastSave | null; // sort à jet de sauvegarde
   spellLevel: number; // 0 = sort mineur
   slotLevel: number | null; // niveau de l'emplacement dépensé
