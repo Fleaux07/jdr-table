@@ -2417,7 +2417,7 @@ export function openDatabase(dataDir: string) {
           const a = answers.find((x) => x.source_id === k.id && x.choice_key === e.key);
           for (const name of [a ? parse<unknown>(a.value, null) : null].flat()) {
             if (typeof name !== 'string') continue;
-            grantSpell(spells, name, { grantedBy: `${k.name} · ${f.name}`, alwaysPrepared: true, freeCast: 'repos_long', ability: k.spellAbility });
+            grantSpell(spells, name, { grantedBy: `${k.name} · ${f.name}`, alwaysPrepared: true, freeCast: e.spellFreeCast ?? 'repos_long', ability: k.spellAbility });
           }
         }
       }

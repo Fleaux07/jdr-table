@@ -856,7 +856,8 @@ export interface CharacterSpell {
   grantedBy?: string; // « Tieffelin · Héritage infernal »
   manual?: boolean; // aussi ajouté à la main (il reste si l'espèce ne le donne plus)
   alwaysPrepared?: boolean; // toujours préparé (case non modifiable)
-  freeCast?: 'repos_long' | null; // une fois sans emplacement, récupéré par ce repos
+  // sans emplacement : une fois, récupéré par ce repos ; 'volonte' = à volonté au plus bas niveau (Maîtrise des sorts)
+  freeCast?: 'repos_long' | 'repos_court' | 'volonte' | null;
   ability?: Ability | null; // caractéristique d'incantation du trait (null = pas encore choisie)
 }
 
@@ -951,6 +952,7 @@ export type TraitEffect =
       spellLevel?: number; // kind 'sort' : niveau des sorts proposés (0 = sorts mineurs)
       spellListFrom?: string; // kind 'sort' : clé du choix « liste_sorts » qui donne la classe dont viennent les sorts
       spellList?: string; // kind 'sort' : liste de sorts imposée (« Occultiste » pour l'Arcanum mystique)
+      spellFreeCast?: 'repos_long' | 'repos_court' | 'volonte'; // grants 'sort' d'une aptitude : lancement sans emplacement (défaut : 1 fois / Repos long)
       minLevel?: number; // choix d'une aptitude de classe : niveau de classe à partir duquel il se fait
       optionGroup?: string; // kind 'option' : groupe d'options de la classe (« manifestation »)
       total?: number; // bonus_caracteristiques : total des points (3 pour un historique, 2 pour Amélioration de caractéristique, 1 pour un don)

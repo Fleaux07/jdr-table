@@ -981,6 +981,100 @@ const GUERRIER: ClassFeatureSet = {
   options: [],
 };
 
+// ------------------------------------------------------------------ Magicien (MdJ 2024 p. 115-117)
+
+const wizardSpell = (key: string, label: string, spellLevel: number, minLevel: number, spellFreeCast: 'repos_court' | 'volonte', count = 1): TraitEffect => ({
+  type: 'choix', key, label, kind: 'sort', options: [], count, spellLevel, spellList: 'Magicien', grants: 'sort', spellFreeCast, minLevel,
+});
+
+const MAGICIEN: ClassFeatureSet = {
+  version: 1,
+  features: [
+    {
+      level: 1,
+      name: 'Sorts',
+      page: 115,
+      description: [
+        "Étudiant de la magie profane, vous avez appris à lancer des sorts (règles d'incantation au chapitre 7), pris dans la liste Sorts de Magicien.",
+        "Sorts mineurs. Vous connaissez trois sorts mineurs de Magicien de votre choix (lumière, main du mage et rayon de givre sont recommandés). En terminant un Repos long, vous pouvez remplacer un sort mineur de cette aptitude par un autre sort mineur de Magicien. Vous en apprenez un de plus aux niveaux 4 et 10 (colonne Sorts mineurs).",
+        "Grimoire. Votre apprentissage s'est conclu par la création d'un livre unique : votre grimoire. Objet de taille TP, 1,5 kg, 100 pages, lisible seulement par vous ou par quelqu'un qui lance identification. Vous en choisissez l'apparence et les matériaux.",
+        "Le grimoire contient les sorts du 1er niveau et plus que vous connaissez. Il commence avec six sorts de Magicien du 1er niveau de votre choix (armure du mage, détection de la magie, feuille morte, projectile magique, sommeil et vague tonnante sont recommandés).",
+        "À chaque niveau de Magicien après le premier, ajoutez à votre grimoire deux sorts de Magicien de votre choix, d'un niveau pour lequel vous avez des emplacements : c'est le fruit de vos recherches.",
+        "Emplacements de sort. La table indique combien d'emplacements vous avez pour vos sorts du 1er niveau et plus. Vous récupérez tous les emplacements dépensés en terminant un Repos long.",
+        "Sorts préparés du 1er niveau et plus. Vous préparez la liste des sorts que vous pouvez lancer : au départ, quatre sorts de votre grimoire, d'un niveau pour lequel vous avez des emplacements. Le nombre suit la colonne Sorts préparés : à chaque augmentation, ajoutez des sorts de Magicien. Un Magicien de niveau 3, par exemple, a six sorts du 1er ou du 2e niveau choisis dans son grimoire, répartis à son gré.",
+        "Les sorts toujours préparés que donne une autre aptitude de Magicien ne comptent pas dans ce nombre, mais sont des sorts de Magicien pour vous.",
+        "Modification des sorts préparés. En terminant un Repos long, vous pouvez changer votre liste de sorts préparés : remplacer des sorts par d'autres sorts de Magicien de votre grimoire.",
+        "Caractéristique d'incantation. Intelligence.",
+        "Focaliseur d'incantation. Un focaliseur arcanique ou votre grimoire.",
+        "Étoffer et remplacer son grimoire (p. 117). Recopier un sort de Magicien du 1er niveau ou plus trouvé en chemin (un parchemin de sort, par exemple), d'un niveau que vous pouvez préparer, prend 2 heures et 50 po par niveau du sort ; vous pouvez ensuite le préparer. Copier un sort de votre grimoire dans un autre prend 1 heure et 10 po par niveau du sort ; si vous perdez votre grimoire, vous pouvez ainsi retranscrire vos sorts préparés dans un nouveau.",
+      ].join('\n'),
+    },
+    {
+      level: 1,
+      name: 'Savoir rituel',
+      page: 116,
+      description:
+        "Vous pouvez lancer comme rituel un sort portant la mention rituel s'il figure dans votre grimoire. Il n'a pas besoin d'être préparé, mais vous devez le lire dans votre grimoire pour le lancer ainsi.",
+    },
+    {
+      level: 1,
+      name: 'Restauration magique',
+      page: 116,
+      description:
+        "Vous pouvez récupérer une partie de votre énergie magique en étudiant votre grimoire. En terminant un Repos court, choisissez des emplacements de sort dépensés à récupérer : la somme de leurs niveaux ne peut pas dépasser la moitié de votre niveau de Magicien (arrondie au supérieur), et aucun ne peut être du 6e niveau ou plus. Par exemple, au niveau 4, vous récupérez jusqu'à deux niveaux d'emplacements : un emplacement du 2e niveau ou deux du 1er.\nIl faut ensuite terminer un Repos long pour recommencer.",
+    },
+    {
+      level: 2,
+      name: 'Érudition',
+      page: 116,
+      description:
+        "En étudiant la magie, vous vous êtes spécialisé dans un autre domaine. Choisissez une compétence que vous maîtrisez parmi Arcanes, Histoire, Intuition, Investigation, Médecine, Nature ou Religion : vous en avez l'Expertise.",
+      effects: [
+        {
+          type: 'choix', key: 'erudition', label: 'Érudition : compétence maîtrisée', kind: 'competence',
+          options: ['arcana', 'history', 'insight', 'investigation', 'medicine', 'nature', 'religion'], count: 1, grants: 'expertise', minLevel: 2,
+        },
+      ],
+    },
+    {
+      level: 3,
+      name: 'Sous-classe de Magicien',
+      page: 117,
+      description:
+        "Vous choisissez une sous-classe de Magicien : Abjurateur, Devin, Évocateur ou Illusionniste. Elle vous donne des aptitudes à certains niveaux de Magicien, jusqu'à votre niveau actuel.",
+    },
+    ...ASI('de Magicien', [4, 8, 12, 16], 117),
+    {
+      level: 5,
+      name: 'Mémorisation de sort',
+      page: 117,
+      description:
+        "En terminant un Repos court, vous pouvez étudier votre grimoire et remplacer un sort de Magicien du 1er niveau ou plus préparé par l'aptitude Sorts par un autre sort du 1er niveau ou plus de votre grimoire.",
+    },
+    {
+      level: 18,
+      name: 'Maîtrise des sorts',
+      page: 117,
+      description:
+        "Vous maîtrisez si bien certains sorts que vous pouvez les lancer à volonté. Choisissez dans votre grimoire un sort du 1er niveau et un sort du 2e niveau dont le temps d'incantation est une action. Ils sont toujours préparés, et vous pouvez les lancer à leur plus bas niveau sans dépenser d'emplacement. Pour les lancer à un niveau supérieur, il faut dépenser un emplacement.\nEn terminant un Repos long, vous pouvez étudier votre grimoire et remplacer l'un de ces sorts par un sort conforme du même niveau tiré du grimoire.",
+      effects: [
+        wizardSpell('maitrise_1', 'Maîtrise des sorts (1er niveau)', 1, 18, 'volonte'),
+        wizardSpell('maitrise_2', 'Maîtrise des sorts (2e niveau)', 2, 18, 'volonte'),
+      ],
+    },
+    EPIC(117, 'Faveur de mémoire magique'),
+    {
+      level: 20,
+      name: 'Sorts de prédilection',
+      page: 117,
+      description:
+        "Choisissez dans votre grimoire deux sorts de Magicien du 3e niveau comme sorts de prédilection. Ils sont toujours préparés, et vous pouvez lancer chacun d'eux une fois au 3e niveau sans dépenser d'emplacement. Il faut ensuite terminer un Repos court ou long pour les relancer ainsi. Pour les lancer à un niveau supérieur, il faut dépenser un emplacement.",
+      effects: [wizardSpell('predilection', 'Sorts de prédilection (3e niveau)', 3, 20, 'repos_court', 2)],
+    },
+  ],
+  options: [],
+};
+
 /** Aptitudes par classe (clé de CLASSES). */
 export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:barbare': BARBARE,
@@ -989,5 +1083,6 @@ export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:druide': DRUIDE,
   'class:ensorceleur': ENSORCELEUR,
   'class:guerrier': GUERRIER,
+  'class:magicien': MAGICIEN,
   'class:occultiste': OCCULTISTE,
 };

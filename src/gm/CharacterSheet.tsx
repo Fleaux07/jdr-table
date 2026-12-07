@@ -601,7 +601,7 @@ export function CharacterSheet({
                     {' '}
                     · 🧬 {s.grantedBy}
                     {s.ability ? ` (${abilityShort(s.ability)})` : ''}
-                    {s.freeCast ? ' · 1× sans emplacement / Repos long' : ''}
+                    {s.freeCast === 'volonte' ? ' · sans emplacement, à volonté (plus bas niveau)' : s.freeCast ? ` · 1× sans emplacement / Repos ${s.freeCast === 'repos_court' ? 'court ou long' : 'long'}` : ''}
                   </small>
                 )}
                 {s.grantedBy && !s.ability && <small className="warn"> · caractéristique à choisir (Espèce)</small>}
