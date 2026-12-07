@@ -479,11 +479,11 @@ export function CharacterSheet({
                 max={30}
                 value={c.abilities[a.key]}
                 onChange={(e) => setAbility(a.key, toNum(e.target.value, 10))}
-                title={d.abilityBonus[a.key] ? "Valeur saisie, avant le bonus de l'historique" : undefined}
+                title={d.abilityBonus[a.key] ? "Valeur saisie, avant les bonus de l'historique et des dons" : undefined}
               />
               {!!d.abilityBonus[a.key] && (
-                <small className="cs-ability-bonus" title="Bonus de l'historique (MdJ 2024 p. 177 : jamais au-dessus de 20)">
-                  +{d.abilityBonus[a.key]} hist. = <b>{d.abilities[a.key]}</b>
+                <small className="cs-ability-bonus" title="Bonus de l'historique et des dons (MdJ 2024 p. 177, 199 : jamais au-dessus de 20 ; 30 avec une Faveur épique)">
+                  +{d.abilityBonus[a.key]} = <b>{d.abilities[a.key]}</b>
                 </small>
               )}
               <label className="cs-save" title={d.grantedSaves[a.key] ? `Maîtrise donnée par : ${d.grantedSaves[a.key]}` : 'Maîtrise du jet de sauvegarde'}>

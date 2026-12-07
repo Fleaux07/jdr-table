@@ -38,13 +38,27 @@ const ASI = (ofCls: string, levels: number[], page: number): FeatureSeed[] =>
       i === 0
         ? `Vous recevez le don Amélioration de caractéristique (chapitre 5) ou un autre don de votre choix dont vous remplissez les conditions. Vous recevez de nouveau cette aptitude aux niveaux ${ofCls} ${levels.slice(1).join(', ').replace(/, (\d+)$/, ' et $1')}.`
         : `Comme au niveau ${levels[0]} : le don Amélioration de caractéristique ou un autre don dont vous remplissez les conditions (chapitre 5).`,
+    effects: [featChoice(level, 'Don (Amélioration de caractéristique ou autre)')],
   }));
+
+/** Choix d'un don par une aptitude : il rejoint les dons du personnage (ses propres choix s'y font). */
+const featChoice = (level: number, label: string): TraitEffect => ({
+  type: 'choix',
+  key: `don_${level}`,
+  label,
+  kind: 'don',
+  options: [],
+  count: 1,
+  grants: 'don',
+  minLevel: level,
+});
 
 const EPIC = (page: number, recommended: string): FeatureSeed => ({
   level: 19,
   name: 'Faveur épique',
   page,
   description: `Vous recevez un don de Faveur épique (chapitre 5) ou un autre don de votre choix dont vous remplissez les conditions. ${recommended} est recommandée.`,
+  effects: [featChoice(19, 'Don (Faveur épique ou autre)')],
 });
 
 // ------------------------------------------------------------------ Occultiste (MdJ 2024 p. 135-139)
@@ -79,7 +93,7 @@ const arcanumChoices: TraitEffect[] = [[11, 6], [13, 7], [15, 8], [17, 9]].map((
 }));
 
 const OCCULTISTE: ClassFeatureSet = {
-  version: 2,
+  version: 3,
   features: [
     {
       level: 1,

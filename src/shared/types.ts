@@ -946,13 +946,15 @@ export type TraitEffect =
       optionLabels?: string[]; // libellés des options, dans le même ordre (« A : Matériel de calligraphe… »)
       count: number; // combien choisir
       // Ce que la réponse donne au personnage (absent = elle sert seulement de réglage, ex. caractéristique d'un sort)
-      grants?: 'maitrise' | 'don' | 'sort';
+      grants?: 'maitrise' | 'don' | 'sort' | 'sauvegarde'; // sauvegarde : maîtrise du jet de sauvegarde de la caractéristique choisie (Résilient)
       featCategory?: FeatCategory; // kind 'don' : catégorie imposée (« Origines »)
       spellLevel?: number; // kind 'sort' : niveau des sorts proposés (0 = sorts mineurs)
       spellListFrom?: string; // kind 'sort' : clé du choix « liste_sorts » qui donne la classe dont viennent les sorts
       spellList?: string; // kind 'sort' : liste de sorts imposée (« Occultiste » pour l'Arcanum mystique)
       minLevel?: number; // choix d'une aptitude de classe : niveau de classe à partir duquel il se fait
       optionGroup?: string; // kind 'option' : groupe d'options de la classe (« manifestation »)
+      total?: number; // bonus_caracteristiques : total des points (3 pour un historique, 2 pour Amélioration de caractéristique, 1 pour un don)
+      cap?: number; // bonus_caracteristiques : valeur maximale atteinte grâce au bonus (20 ; 30 pour une Faveur épique)
     }
   // Avantage aux jets de sauvegarde : contre un état (« Charmé » : pour l'éviter ou y mettre un terme) ou d'une
   // caractéristique (clé : « int »)
@@ -1117,7 +1119,7 @@ export interface Character {
     proficiencyBonus: number;
     // Valeurs finales = celles saisies + bonus de l'historique (MdJ 2024 p. 177 : jamais au-dessus de 20)
     abilities: Record<Ability, number>;
-    abilityBonus: Partial<Record<Ability, number>>; // bonus de l'historique pris en compte
+    abilityBonus: Partial<Record<Ability, number>>; // bonus de l'historique et des dons pris en compte
     // Maîtrises données par l'espèce, l'historique et les dons (en plus de celles cochées à la main) : d'où elles viennent
     grantedSkills: Partial<Record<SkillKey, string>>;
     grantedTools: { name: string; from: string }[];

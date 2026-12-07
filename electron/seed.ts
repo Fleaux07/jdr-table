@@ -405,8 +405,12 @@ export const CLASSES = CLASS_SEEDS.map((k) => {
  * sont liés. Pour l'instant : les 10 dons d'origines (p. 200-202). Un don ne se prend qu'une fois, sauf « Répétable »
  * (p. 199). Les effets que l'appli ne sait pas calculer restent dans le texte.
  */
+import { MORE_FEATS } from './featsMore.js';
+
 const MDJ_FEAT = (p: number) => `Manuel des joueurs 2024, p. ${p}`;
 export const FEATS: FeatInfo[] = [
+  // Dons généraux, de Style de combat et de faveur épique (MdJ 2024 p. 202-211) : electron/featsMore.ts
+  ...MORE_FEATS,
   {
     id: 'feat:bagarreur-de-tavernes',
     name: 'Bagarreur de tavernes',

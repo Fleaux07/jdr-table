@@ -1840,7 +1840,8 @@ export function openDatabase(dataDir: string) {
       const parts = values.map((v) => v.split(':'));
       const total = parts.reduce((n, [, x]) => n + Number(x), 0);
       const distinct = new Set(parts.map(([ab]) => ab)).size === parts.length;
-      return values.every(inKind) && distinct && total === 3 ? values : null;
+      // Total : 3 pour un historique (p. 177), 2 pour Amélioration de caractéristique (p. 202), 1 pour les autres dons
+      return values.every(inKind) && distinct && total === (decl.total ?? 3) ? values : null;
     }
     return values.every((v) => inKind(v) && (!decl.options.length || decl.options.includes(v))) ? values : null;
   }
@@ -1888,16 +1889,25 @@ export function openDatabase(dataDir: string) {
   }
 
   /** Réponses aux choix des classes (compétences, outils, équipement), vérifiées contre ce que chaque classe déclare. */
-  function saveClassChoices(characterId: string, c: Character) {
+  function saveClassChoices(characterId: string, c: Character): Granted[] {
     const answers = Array.isArray(c.choices) ? c.choices.filter((x) => x && typeof x === 'object') : [];
     db.prepare("DELETE FROM character_choices WHERE character_id = ? AND source_kind = 'classe'").run(characterId);
-    for (const t of characterClassTraits(characterId)) saveChoices(characterId, 'classe', t.cls.id, t.effects, answers);
+    const granted: Granted[] = [];
+    for (const t of characterClassTraits(characterId)) {
+      const kept = saveChoices(characterId, 'classe', t.cls.id, t.effects, answers);
+      // Don choisi par une aptitude (Amélioration de caractéristique, Faveur épique), une fois le niveau de classe atteint
+      for (const e of t.effects) {
+        if (e.type !== 'choix' || e.grants !== 'don' || !kept.has(e.key) || (e.minLevel ?? 1) > t.level) continue;
+        for (const featId of [kept.get(e.key)].flat() as string[]) granted.push({ kind: 'classe', originId: `${t.cls.id}/${e.key}`, featId, preset: {} });
+      }
+    }
+    return granted;
   }
 
   /** Un don accordé par un trait d'espèce ou par l'historique, avec les choix que la source impose. */
-  type Granted = { kind: 'race_trait' | 'historique'; originId: string; featId: string; preset: Record<string, unknown> };
+  type Granted = { kind: 'race_trait' | 'historique' | 'classe'; originId: string; featId: string; preset: Record<string, unknown> };
 
-  function saveRaceChoices(characterId: string, raceId: string | null, backgroundId: string | null, c: Character) {
+  function saveRaceChoices(characterId: string, raceId: string | null, backgroundId: string | null, c: Character, classGranted: Granted[]) {
     const race = raceId ? listRaces().find((x) => x.id === raceId) : undefined;
     const variantId = race?.variants.some((v) => v.id === c.raceVariantId) ? c.raceVariantId : null;
     const size = race && c.size && race.sizes.includes(c.size) ? c.size : null;
@@ -1920,7 +1930,7 @@ export function openDatabase(dataDir: string) {
       saveChoices(characterId, 'historique', bg.id, bg.effects, answers);
       if (bg.featId) granted.push({ kind: 'historique', originId: bg.id, featId: bg.featId, preset: bg.featPreset });
     }
-    saveFeats(characterId, c, granted, answers);
+    saveFeats(characterId, c, [...granted, ...classGranted], answers);
   }
 
   /**
@@ -2143,11 +2153,15 @@ export function openDatabase(dataDir: string) {
     addClassSpells(spells, id);
     spells.sort((a, b) => a.level - b.level); // tri stable : l'ordre de la fiche est gardé dans chaque niveau
     const grants = originGrants(r, level);
-    // MdJ 2024 p. 177 : les bonus de l'historique ne peuvent pas porter une valeur au-dessus de 20
+    // MdJ 2024 p. 177, 199 : les bonus de l'historique et des dons ne portent pas une valeur au-dessus de 20 ;
+    // ceux des Faveurs épiques, pas au-dessus de 30 (p. 210)
     const finalAbilities = Object.fromEntries(
       ABILITY_KEYS.map((k) => {
-        const bonus = grants.abilityBonus[k] ?? 0;
-        return [k, bonus ? Math.max(abilities[k], Math.min(20, abilities[k] + bonus)) : abilities[k]];
+        const b20 = grants.abilityBonus[k] ?? 0;
+        const b30 = grants.abilityBonus30[k] ?? 0;
+        let v = b20 ? Math.max(abilities[k], Math.min(20, abilities[k] + b20)) : abilities[k];
+        if (b30) v = Math.max(v, Math.min(30, v + b30));
+        return [k, v];
       }),
     ) as Record<Ability, number>;
     const mods = Object.fromEntries(ABILITY_KEYS.map((k) => [k, abilityMod(finalAbilities[k])])) as Record<Ability, number>;
@@ -2261,7 +2275,12 @@ export function openDatabase(dataDir: string) {
       derived: {
         level,
         abilities: finalAbilities,
-        abilityBonus: grants.abilityBonus,
+        abilityBonus: Object.fromEntries(
+          ABILITY_KEYS.flatMap((k) => {
+            const n = (grants.abilityBonus[k] ?? 0) + (grants.abilityBonus30[k] ?? 0);
+            return n ? [[k, n]] : [];
+          }),
+        ),
         grantedSkills: grants.skills,
         grantedTools: grants.tools,
         grantedWeapons: grants.weapons,
@@ -2437,6 +2456,7 @@ export function openDatabase(dataDir: string) {
    */
   function originGrants(r: Row, level: number) {
     const abilityBonus: Partial<Record<Ability, number>> = {};
+    const abilityBonus30: Partial<Record<Ability, number>> = {}; // Faveurs épiques : jusqu'à 30 (MdJ 2024 p. 210)
     const skills: Partial<Record<SkillKey, string>> = {};
     const tools: { name: string; from: string }[] = [];
     const weapons: { name: string; from: string }[] = [];
@@ -2460,9 +2480,13 @@ export function openDatabase(dataDir: string) {
         else if (e.type === 'maitrise' && e.kind === 'outil') addTool(e.key, from);
         else if (e.type === 'maitrise' && (e.kind === 'arme' || e.kind === 'armure')) (e.kind === 'arme' ? weapons : armor).push({ name: e.key, from });
         else if (e.type === 'choix' && e.kind === 'bonus_caracteristiques') {
+          const into = (e.cap ?? 20) > 20 ? abilityBonus30 : abilityBonus;
           for (const v of answer(kind, id, e.key)) {
             const [ab, n] = v.split(':');
-            if (ABILITY_KEYS.includes(ab as Ability)) abilityBonus[ab as Ability] = (abilityBonus[ab as Ability] ?? 0) + Number(n);
+            if (!ABILITY_KEYS.includes(ab as Ability)) continue;
+            into[ab as Ability] = (into[ab as Ability] ?? 0) + Number(n);
+            // Résilient (MdJ 2024 p. 208) : maîtrise du jet de sauvegarde de la caractéristique augmentée
+            if (e.grants === 'sauvegarde') saves[ab as Ability] ??= from;
           }
         } else if (e.type === 'choix' && e.grants === 'maitrise') {
           for (const v of answer(kind, id, e.key)) {
@@ -2490,7 +2514,7 @@ export function openDatabase(dataDir: string) {
       apply(t.effects, 'classe', t.cls.id, from);
       if (t.first) for (const a of t.cls.saveProfs) saves[a] ??= from;
     }
-    return { abilityBonus, skills, tools, weapons, armor, saves };
+    return { abilityBonus, abilityBonus30, skills, tools, weapons, armor, saves };
   }
 
   function listCharacters(): CharacterSummary[] {
@@ -2588,8 +2612,6 @@ export function openDatabase(dataDir: string) {
         c.portraitUrl ? assetIdForUrl(c.portraitUrl, 'token') : null, id,
       );
 
-      saveRaceChoices(id, raceId, backgroundId, c);
-
       db.prepare('DELETE FROM character_classes WHERE character_id = ?').run(id);
       // La classe et la sous-classe sont CHOISIES dans le catalogue : rien n'est créé ni modifié ici
       // (dé de vie et incantation appartiennent à la classe). Ligne sans classe connue : ignorée.
@@ -2605,7 +2627,8 @@ export function openDatabase(dataDir: string) {
           'INSERT OR IGNORE INTO character_classes (character_id, class_id, subclass_id, level, sort_order) VALUES (?, ?, ?, ?, ?)',
         ).run(id, classId, subclassId, Math.min(20, int(k.level, 1, 1)), i);
       });
-      saveClassChoices(id, c);
+      // Classes d'abord : les dons choisis par leurs aptitudes rejoignent ceux de l'espèce et de l'historique
+      saveRaceChoices(id, raceId, backgroundId, c, saveClassChoices(id, c));
 
       db.prepare('DELETE FROM character_spells WHERE character_id = ?').run(id);
       // Les sorts d'espèce sont recalculés à chaque lecture (addRaceSpells) : seuls ceux ajoutés à la main sont enregistrés.

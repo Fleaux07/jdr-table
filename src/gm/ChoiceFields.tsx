@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { ABILITY_LIST } from '../character/common';
 import {
+  FEAT_CATEGORY_LABELS,
   SKILLS,
   type Ability,
   type Character,
@@ -60,7 +61,9 @@ export function ChoiceFields({ c, src, effects, update, featCatalog, spells, loc
       case 'competence':
         return (e.options.length ? e.options : Object.keys(SKILLS)).map((k) => [k, SKILLS[k as SkillKey]?.label ?? k]);
       case 'don':
-        return featCatalog.filter((f) => !e.featCategory || f.category === e.featCategory).map((f) => [f.id, f.name]);
+        return featCatalog
+          .filter((f) => !e.featCategory || f.category === e.featCategory)
+          .map((f) => [f.id, e.featCategory ? f.name : `${f.name} (${FEAT_CATEGORY_LABELS[f.category]}${f.prerequisite ? ` · ${f.prerequisite}` : ''})`]);
       case 'sort': {
         // Sorts du niveau demandé, de la liste choisie dans le même don (Initié à la magie, MdJ 2024 p. 201)
         const list = e.spellList ?? (e.spellListFrom ? answer(e.spellListFrom) : null);
@@ -78,7 +81,11 @@ export function ChoiceFields({ c, src, effects, update, featCatalog, spells, loc
     const raw = answer(e.key);
     const values = Array.isArray(raw) ? raw.map(String) : raw != null ? [String(raw)] : [];
     const isLocked = e.key in locked;
-    if (e.kind === 'bonus_caracteristiques') return <AbilityBonus key={e.key} e={e} values={values} onChange={(v) => setAnswer(e.key, v)} />;
+    if (e.kind === 'bonus_caracteristiques') {
+      const total = e.total ?? 3;
+      if (total === 3) return <AbilityBonus key={e.key} e={e} values={values} onChange={(v) => setAnswer(e.key, v)} />;
+      return <AbilityIncrease key={e.key} e={e} total={total} values={values} onChange={(v) => setAnswer(e.key, v)} />;
+    }
     const opts = optionsOf(e);
     const set = (i: number, v: string) => {
       if (e.count === 1) return setAnswer(e.key, v);
@@ -176,6 +183,76 @@ function AbilityBonus({ e, values, onChange }: { e: Choice; values: string[]; on
         </>
       )}
       <small className="muted">Ajouté aux valeurs de la fiche · aucune valeur au-dessus de 20</small>
+    </label>
+  );
+}
+
+/**
+ * Augmentation de caractéristique d'un don : +1 à une caractéristique (total 1), ou Amélioration de caractéristique
+ * (MdJ 2024 p. 202, total 2) : +2 à une, ou +1 à deux. Réponse : ["str:1"], ["str:2"] ou ["str:1", "dex:1"].
+ */
+function AbilityIncrease({ e, total, values, onChange }: { e: Choice; total: number; values: string[]; onChange: (v: string[] | '') => void }) {
+  const parts = values.map((v) => v.split(':') as [string, string]);
+  const cap = e.cap ?? 20;
+  const opts = (except: string) =>
+    e.options.map((k) => (
+      <option key={k} value={k} disabled={k === except}>
+        {abilityName(k)}
+      </option>
+    ));
+  if (total === 1) {
+    return (
+      <label className="cs-field">
+        <span>{e.label}</span>
+        <select value={parts[0]?.[0] ?? ''} className={parts.length ? '' : 'warn'} onChange={(ev) => onChange(ev.target.value ? [`${ev.target.value}:1`] : '')}>
+          <option value="">— à choisir —</option>
+          {opts('')}
+        </select>
+        <small className="muted">jusqu'à {cap} au plus</small>
+      </label>
+    );
+  }
+  // Brouillon : la réponse n'est enregistrée qu'une fois complète
+  const savedMode = parts.length === 1 ? 'un' : parts.length === 2 ? 'deux' : '';
+  const savedA = parts[0]?.[0] ?? '';
+  const savedB = parts[1]?.[0] ?? '';
+  const [mode, setMode] = useState(savedMode);
+  const [a, setA] = useState(savedA);
+  const [b, setB] = useState(savedB);
+  useEffect(() => {
+    setMode(savedMode);
+    setA(savedA);
+    setB(savedB);
+  }, [savedMode, savedA, savedB]);
+  const commit = (m: string, x: string, y: string) => {
+    setMode(m);
+    setA(x);
+    setB(y);
+    if (m === 'un' && x) onChange([`${x}:2`]);
+    else if (m === 'deux' && x && y && x !== y) onChange([`${x}:1`, `${y}:1`]);
+    else if (savedMode) onChange('');
+  };
+  return (
+    <label className="cs-field wide">
+      <span>{e.label}</span>
+      <select value={mode} className={mode ? '' : 'warn'} onChange={(ev) => commit(ev.target.value, a, '')}>
+        <option value="">— à choisir —</option>
+        <option value="un">+2 à une caractéristique</option>
+        <option value="deux">+1 à deux caractéristiques</option>
+      </select>
+      {mode && (
+        <select value={a} className={a ? '' : 'warn'} onChange={(ev) => commit(mode, ev.target.value, b)}>
+          <option value="">{mode === 'deux' ? '+1 : …' : '+2 : …'}</option>
+          {opts(b)}
+        </select>
+      )}
+      {mode === 'deux' && (
+        <select value={b} className={b ? '' : 'warn'} onChange={(ev) => commit(mode, a, ev.target.value)}>
+          <option value="">+1 : …</option>
+          {opts(a)}
+        </select>
+      )}
+      <small className="muted">jusqu'à {cap} au plus</small>
     </label>
   );
 }
