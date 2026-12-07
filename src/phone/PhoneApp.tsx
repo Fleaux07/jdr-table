@@ -140,7 +140,7 @@ function CombatTab({ c, send }: { c: Character; send: (m: ClientMessage) => void
       <ul className="ph-list ph-cols">
         {ABILITY_LIST.map((a) => (
           <li key={a.key}>
-            <span className={c.saveProfs.includes(a.key) ? 'ph-prof on' : 'ph-prof'}>●</span>
+            <span className={c.saveProfs.includes(a.key) || d.grantedSaves[a.key] ? 'ph-prof on' : 'ph-prof'}>●</span>
             <b>{signed(d.saves[a.key])}</b> {a.name}
           </li>
         ))}

@@ -154,34 +154,251 @@ export const SPELLS: { key: string; spell: SpellData; mechanics?: SpellMechanics
 ];
 
 /**
- * Catalogue des classes et de leurs sous-classes (Manuel des joueurs 2024). Chacune n'est appliquée qu'une fois
- * (clé dans settings) : une classe déjà en base (même nom) est complétée, pas recréée.
+ * Catalogue des classes et de leurs sous-classes (Manuel des joueurs 2024, chapitre 3). Une classe déjà en base (même
+ * nom) est complétée, pas recréée ; `version` : à augmenter quand une classe change (elle est alors réappliquée).
  * `aliases` : anciens noms de la sous-classe écrits sur les fiches, renommés au nom du livre.
+ * Lot 1 : encadrés « Traits de base » et « En tant que personnage multiclassé » (page citée pour chaque classe).
+ * Noms des sous-classes : d'après l'index du livre (leurs pages seront lues au lot 4).
  */
-export const CLASSES: {
+interface ClassSeed {
   key: string;
   name: string;
+  page: number; // page de l'encadré Traits de base
+  primary: string; // caractéristique principale, telle qu'écrite
   hitDie: string;
-  spellAbility: Ability | null;
-  saveProfs: Ability[];
-  subclassLevel: number;
-  source: string;
-  subclasses: { name: string; aliases?: string[]; source: string }[];
-}[] = [
+  spellAbility: Ability | null; // caractéristique d'incantation de la classe (null = pas de sorts)
+  spellPage?: number;
+  saveProfs: [Ability, Ability];
+  skills: { count: number; options: SkillKey[] }; // options [] = au choix (toutes)
+  weapons: string;
+  tools?: string; // outil fixe
+  toolChoice?: { label: string; count: number };
+  armor: string; // '' = aucune
+  equipment: string[]; // A, B (C pour le Guerrier)
+  multi: { skill?: boolean; tools?: string; toolChoice?: { label: string; count: number }; weapons?: string; armor?: string; text: string };
+  subclassLevel: number | null; // niveau de sous-classe lu dans la page ; null = pas encore lu (lot 2)
+  subclasses: { name: string; page: number; aliases?: string[] }[];
+}
+
+const SK = (...k: SkillKey[]) => k;
+const CLASS_SEEDS: ClassSeed[] = [
   {
-    key: 'class:occultiste',
-    name: 'Occultiste',
-    // MdJ 2024 p. 135 (Traits de base) : d8 par niveau, Sagesse et Charisme ; p. 136 : Charisme, caractéristique d'incantation
-    hitDie: 'd8',
-    spellAbility: 'cha',
-    saveProfs: ['wis', 'cha'],
-    // MdJ 2024 p. 136 : « Niveau 3 : Sous-classe d'Occultiste »
+    key: 'class:barbare', name: 'Barbare', page: 51, primary: 'Force', hitDie: 'd12', spellAbility: null, saveProfs: ['str', 'con'],
+    skills: { count: 2, options: SK('athletics', 'animalHandling', 'intimidation', 'nature', 'perception', 'survival') },
+    weapons: 'Armes courantes et armes de guerre', armor: 'Armures légères et intermédiaires, et boucliers',
+    equipment: ['Hache à deux mains, 4 hachettes, paquetage d\'explorateur et 15 po', '75 po'],
+    multi: { weapons: 'Armes de guerre', armor: 'Boucliers', text: 'Dé de vie, maîtrise des armes de guerre et port des boucliers.' },
+    subclassLevel: null,
+    subclasses: [
+      { name: "Voie de l'Arbre-Monde", page: 54 }, { name: 'Voie du Berserker', page: 55 },
+      { name: 'Voie du Cœur sauvage', page: 56 }, { name: 'Voie du Zélateur', page: 57 },
+    ],
+  },
+  {
+    key: 'class:barde', name: 'Barde', page: 59, primary: 'Charisme', hitDie: 'd8', spellAbility: 'cha', spellPage: 60, saveProfs: ['dex', 'cha'],
+    skills: { count: 3, options: [] }, weapons: 'Armes courantes', toolChoice: { label: 'Instruments de musique', count: 3 },
+    armor: 'Armures légères',
+    equipment: ["Armure de cuir, 2 dagues, instrument de musique de votre choix, paquetage d'artiste et 19 po", '90 po'],
+    multi: { skill: true, toolChoice: { label: 'Instrument de musique', count: 1 }, armor: 'Armures légères', text: "Dé de vie, maîtrise d'une compétence au choix, maîtrise d'un instrument de musique au choix et formation aux armures légères." },
     subclassLevel: 3,
-    source: 'Manuel des joueurs 2024, p. 134',
-    // MdJ 2024 p. 143 : Protecteur Fiélon
-    subclasses: [{ name: 'Protecteur Fiélon', aliases: ['Fiélon'], source: 'Manuel des joueurs 2024, p. 143' }],
+    subclasses: [
+      { name: 'Collège de la Danse', page: 64 }, { name: 'Collège du Savoir', page: 65 },
+      { name: 'Collège de la Séduction', page: 66 }, { name: 'Collège de la Vaillance', page: 67 },
+    ],
+  },
+  {
+    key: 'class:clerc', name: 'Clerc', page: 69, primary: 'Sagesse', hitDie: 'd8', spellAbility: 'wis', spellPage: 69, saveProfs: ['wis', 'cha'],
+    skills: { count: 2, options: SK('history', 'insight', 'medicine', 'persuasion', 'religion') },
+    weapons: 'Armes courantes', armor: 'Armures légères et intermédiaires, et boucliers',
+    equipment: ["Chemise de mailles, bouclier, masse d'armes, symbole sacré, paquetage d'ecclésiastique et 7 po", '110 po'],
+    multi: { armor: 'Armures légères et intermédiaires, et boucliers', text: 'Dé de vie, formation aux armures légères et intermédiaires, et port des boucliers.' },
+    subclassLevel: null,
+    subclasses: [
+      { name: 'Domaine de la Guerre', page: 73 }, { name: 'Domaine de la Lumière', page: 74 },
+      { name: 'Domaine de la Ruse', page: 75 }, { name: 'Domaine de la Vie', page: 77 },
+    ],
+  },
+  {
+    key: 'class:druide', name: 'Druide', page: 79, primary: 'Sagesse', hitDie: 'd8', spellAbility: 'wis', spellPage: 79, saveProfs: ['int', 'wis'],
+    skills: { count: 2, options: SK('arcana', 'animalHandling', 'insight', 'medicine', 'nature', 'perception', 'religion', 'survival') },
+    weapons: 'Armes courantes', tools: "Matériel d'herboriste", armor: 'Armures légères et boucliers',
+    equipment: ["Armure de cuir, bouclier, serpe, focaliseur druidique (bâton de combat), paquetage d'explorateur, matériel d'herboriste et 9 po", '50 po'],
+    multi: { armor: 'Armures légères et boucliers', text: 'Dé de vie, formation aux armures légères et port des boucliers.' },
+    subclassLevel: null,
+    subclasses: [
+      { name: 'Cercle des Astres', page: 84 }, { name: 'Cercle de la Lune', page: 86 },
+      { name: 'Cercle des Mers', page: 87 }, { name: 'Cercle de la Terre', page: 88 },
+    ],
+  },
+  {
+    key: 'class:ensorceleur', name: 'Ensorceleur', page: 91, primary: 'Charisme', hitDie: 'd6', spellAbility: 'cha', spellPage: 92, saveProfs: ['con', 'cha'],
+    skills: { count: 2, options: SK('arcana', 'intimidation', 'insight', 'persuasion', 'religion', 'deception') },
+    weapons: 'Armes courantes', armor: '',
+    equipment: ["Lance, 2 dagues, focaliseur arcanique (cristal), paquetage d'exploration souterraine et 28 po", '50 po'],
+    multi: { text: 'Dé de vie.' },
+    subclassLevel: 3,
+    subclasses: [
+      { name: 'Sorcellerie aberrante', page: 97 }, { name: 'Sorcellerie draconique', page: 98 },
+      { name: 'Sorcellerie mécanique', page: 99 }, { name: 'Sorcellerie sauvage', page: 101 },
+    ],
+  },
+  {
+    key: 'class:guerrier', name: 'Guerrier', page: 105, primary: 'Force ou Dextérité', hitDie: 'd10', spellAbility: null, saveProfs: ['str', 'con'],
+    skills: { count: 2, options: SK('acrobatics', 'athletics', 'animalHandling', 'history', 'insight', 'intimidation', 'perception', 'persuasion', 'survival') },
+    weapons: 'Armes courantes et armes de guerre', armor: 'Armures légères, intermédiaires et lourdes, boucliers',
+    equipment: [
+      "Cotte de mailles, épée à deux mains, fléau d'armes, 8 javelines, paquetage d'exploration souterraine et 4 po",
+      "Armure de cuir clouté, cimeterre, épée courte, arc long, 20 flèches, carquois, paquetage d'exploration souterraine et 11 po",
+      '155 po',
+    ],
+    multi: { weapons: 'Armes de guerre', armor: 'Armures légères, intermédiaires et boucliers', text: 'Dé de vie, maîtrise des armes de guerre, formation aux armures légères, intermédiaires et aux boucliers.' },
+    subclassLevel: null,
+    subclasses: [
+      { name: 'Champion', page: 107 }, { name: 'Chevalier occulte', page: 108 },
+      { name: 'Maître de guerre', page: 110 }, { name: 'Soldat psi', page: 112 },
+    ],
+  },
+  {
+    key: 'class:magicien', name: 'Magicien', page: 115, primary: 'Intelligence', hitDie: 'd6', spellAbility: 'int', spellPage: 116, saveProfs: ['int', 'wis'],
+    skills: { count: 2, options: SK('arcana', 'history', 'insight', 'investigation', 'medicine', 'nature', 'religion') },
+    weapons: 'Armes courantes', armor: '',
+    equipment: ["2 dagues, focaliseur arcanique (bâton de combat), robe, grimoire, paquetage d'érudit et 5 po", '55 po'],
+    multi: { text: 'Dé de vie.' },
+    subclassLevel: 3,
+    subclasses: [
+      { name: 'Abjurateur', page: 122 }, { name: 'Devin', page: 123 }, { name: 'Évocateur', page: 124 }, { name: 'Illusionniste', page: 125 },
+    ],
+  },
+  {
+    key: 'class:moine', name: 'Moine', page: 127, primary: 'Dextérité et Sagesse', hitDie: 'd8', spellAbility: null, saveProfs: ['str', 'dex'],
+    skills: { count: 2, options: SK('acrobatics', 'athletics', 'stealth', 'history', 'insight', 'religion') },
+    weapons: 'Armes courantes ; et armes de guerre dotées de la propriété Légère',
+    toolChoice: { label: "Outils d'artisan ou instrument de musique", count: 1 }, armor: '',
+    equipment: ["Lance, 5 dagues, outils d'artisan ou instrument de musique choisis pour la maîtrise d'outils ci-dessus, paquetage d'explorateur et 11 po", '50 po'],
+    multi: { text: 'Dé de vie.' },
+    subclassLevel: null,
+    subclasses: [
+      { name: 'Credo des Éléments', page: 130 }, { name: 'Credo de la Miséricorde', page: 131 },
+      { name: "Credo de l'Ombre", page: 132 }, { name: 'Credo de la Paume', page: 133 },
+    ],
+  },
+  {
+    key: 'class:occultiste', name: 'Occultiste', page: 135, primary: 'Charisme', hitDie: 'd8', spellAbility: 'cha', spellPage: 136, saveProfs: ['wis', 'cha'],
+    skills: { count: 2, options: SK('arcana', 'history', 'intimidation', 'investigation', 'nature', 'religion', 'deception') },
+    weapons: 'Armes courantes', armor: 'Armures légères',
+    equipment: ["Armure de cuir, serpe, 2 dagues, focaliseur arcanique (orbe), livre (savoir occulte), paquetage d'érudit et 15 po", '100 po'],
+    multi: { armor: 'Armures légères', text: 'Dé de vie et formation aux armures légères.' },
+    subclassLevel: 3, // MdJ 2024 p. 136 : « Niveau 3 : Sous-classe d'Occultiste »
+    subclasses: [
+      { name: 'Protecteur Archifée', page: 141 }, { name: 'Protecteur Céleste', page: 142 },
+      { name: 'Protecteur Fiélon', page: 143, aliases: ['Fiélon'] }, { name: 'Protecteur Grand Ancien', page: 144 },
+    ],
+  },
+  {
+    key: 'class:paladin', name: 'Paladin', page: 147, primary: 'Force et Charisme', hitDie: 'd10', spellAbility: 'cha', spellPage: 148, saveProfs: ['wis', 'cha'],
+    skills: { count: 2, options: SK('athletics', 'intimidation', 'insight', 'medicine', 'persuasion', 'religion') },
+    weapons: 'Armes courantes et armes de guerre', armor: 'Armures légères, intermédiaires et lourdes, boucliers',
+    equipment: ["Cotte de mailles, bouclier, épée longue, 6 javelines, symbole sacré, paquetage d'ecclésiastique et 9 po", '150 po'],
+    multi: { weapons: 'Armes de guerre', armor: 'Armures légères, intermédiaires et boucliers', text: 'Dé de vie, maîtrise des armes de guerre, formation aux armures légères, intermédiaires et aux boucliers.' },
+    subclassLevel: 3,
+    subclasses: [
+      { name: 'Serment des Anciens', page: 151 }, { name: 'Serment de Dévotion', page: 152 },
+      { name: 'Serment de Gloire', page: 153 }, { name: 'Serment de Vengeance', page: 154 },
+    ],
+  },
+  {
+    key: 'class:rodeur', name: 'Rôdeur', page: 157, primary: 'Dextérité et Sagesse', hitDie: 'd10', spellAbility: 'wis', spellPage: 157, saveProfs: ['str', 'dex'],
+    skills: { count: 3, options: SK('athletics', 'stealth', 'animalHandling', 'insight', 'investigation', 'nature', 'perception', 'survival') },
+    weapons: 'Armes courantes et armes de guerre', armor: 'Armures légères, intermédiaires et boucliers',
+    equipment: ["Armure de cuir clouté, cimeterre, épée courte, arc long, 20 flèches, carquois, focaliseur druidique (branche de gui), paquetage d'explorateur et 7 po", '150 po'],
+    multi: {
+      skill: true, weapons: 'Armes de guerre', armor: 'Armures légères, intermédiaires et boucliers',
+      text: "Dé de vie, maîtrise des armes de guerre, maîtrise d'une compétence de votre choix dans la liste des compétences de Rôdeur, formation aux armures légères, intermédiaires et port des boucliers.",
+    },
+    subclassLevel: null,
+    subclasses: [
+      { name: 'Belluaire', page: 160 }, { name: 'Chasseur', page: 162 },
+      { name: 'Traqueur des ténèbres', page: 163 }, { name: 'Vagabond féerique', page: 164 },
+    ],
+  },
+  {
+    key: 'class:roublard', name: 'Roublard', page: 167, primary: 'Dextérité', hitDie: 'd8', spellAbility: null, saveProfs: ['dex', 'int'],
+    skills: { count: 4, options: SK('acrobatics', 'athletics', 'stealth', 'sleightOfHand', 'intimidation', 'insight', 'investigation', 'perception', 'persuasion', 'deception') },
+    weapons: 'Armes courantes et armes de guerre présentant la propriété Finesse ou Légère', tools: 'Outils de voleur', armor: 'Armures légères',
+    equipment: ["Armure de cuir, 2 dagues, épée courte, arc court, 20 flèches, carquois, outils de voleur, paquetage de cambrioleur et 8 po", '100 po'],
+    multi: {
+      skill: true, tools: 'Outils de voleur', armor: 'Armures légères',
+      text: "Dé de vie, maîtrise d'une compétence de votre choix dans la liste des compétences du Roublard, maîtrise des outils de voleur et formation aux armures légères.",
+    },
+    subclassLevel: null,
+    subclasses: [
+      { name: 'Âme acérée', page: 170 }, { name: 'Arnaqueur arcanique', page: 172 }, { name: 'Assassin', page: 174 }, { name: 'Voleur', page: 175 },
+    ],
   },
 ];
+
+const ABILITY_NAMES_FR: Record<Ability, string> = { str: 'Force', dex: 'Dextérité', con: 'Constitution', int: 'Intelligence', wis: 'Sagesse', cha: 'Charisme' };
+const LETTERS_AB = ['A', 'B', 'C'];
+
+/** Ce qu'une classe apporte, en effets : compétences et outils au choix, armes, armures, outils fixes, équipement. */
+function classEffects(k: ClassSeed): { effects: TraitEffect[]; multiclassEffects: TraitEffect[] } {
+  const skillChoice = (count: number): TraitEffect => ({
+    type: 'choix', key: 'competences', label: `Compétences (${count} au choix)`, kind: 'competence', options: [...k.skills.options], count, grants: 'maitrise',
+  });
+  const toolChoice = (t: { label: string; count: number }): TraitEffect => ({
+    type: 'choix', key: 'outils', label: t.count > 1 ? `${t.label} (${t.count} au choix)` : t.label, kind: 'outil', options: [], count: t.count, grants: 'maitrise',
+  });
+  const gear = (kind: 'arme' | 'armure', text?: string): TraitEffect[] => (text ? [{ type: 'maitrise', kind, key: text }] : []);
+  const effects: TraitEffect[] = [
+    skillChoice(k.skills.count),
+    ...gear('arme', k.weapons),
+    ...gear('armure', k.armor),
+    ...(k.tools ? [{ type: 'maitrise', kind: 'outil', key: k.tools } as TraitEffect] : []),
+    ...(k.toolChoice ? [toolChoice(k.toolChoice)] : []),
+    {
+      type: 'choix', key: 'equipement', label: 'Équipement de départ', kind: 'texte', options: LETTERS_AB.slice(0, k.equipment.length), count: 1,
+      optionLabels: k.equipment.map((e, i) => `${LETTERS_AB[i]} : ${e}`),
+    },
+  ];
+  const multiclassEffects: TraitEffect[] = [
+    ...(k.multi.skill ? [skillChoice(1)] : []),
+    ...gear('arme', k.multi.weapons),
+    ...gear('armure', k.multi.armor),
+    ...(k.multi.tools ? [{ type: 'maitrise', kind: 'outil', key: k.multi.tools } as TraitEffect] : []),
+    ...(k.multi.toolChoice ? [toolChoice(k.multi.toolChoice)] : []),
+  ];
+  return { effects, multiclassEffects };
+}
+
+export const CLASSES = CLASS_SEEDS.map((k) => {
+  const skillsText = k.skills.options.length
+    ? `${k.skills.count} au choix parmi : ${k.skills.options.map((s) => SKILLS[s].label).join(', ')}`
+    : `${k.skills.count} compétences au choix`;
+  return {
+    key: k.key,
+    version: 2, // v2 : traits de base complets (lot 1)
+    name: k.name,
+    hitDie: k.hitDie,
+    spellAbility: k.spellAbility,
+    saveProfs: k.saveProfs as Ability[],
+    subclassLevel: k.subclassLevel,
+    source: `Manuel des joueurs 2024, p. ${k.page}`,
+    description: [
+      `Caractéristique principale. ${k.primary}`,
+      `Dé de vie. ${k.hitDie} par niveau de ${k.name}`,
+      `Maîtrise des jets de sauvegarde. ${k.saveProfs.map((a) => ABILITY_NAMES_FR[a]).join(' et ')}`,
+      `Maîtrises de compétence. ${skillsText}`,
+      `Maîtrises d'arme. ${k.weapons}`,
+      ...(k.tools ? [`Maîtrises d'outils. ${k.tools}`] : k.toolChoice ? [`Maîtrises d'outils. ${k.toolChoice.count} au choix : ${k.toolChoice.label.toLowerCase()}`] : []),
+      `Formation aux armures. ${k.armor || 'Aucune'}`,
+      `Équipement de départ. ${k.equipment.map((e, i) => `(${LETTERS_AB[i]}) ${e}`).join(' ; ou ')}`,
+      ...(k.spellAbility ? [`Caractéristique d'incantation. ${ABILITY_NAMES_FR[k.spellAbility]} (p. ${k.spellPage})`] : []),
+      `En tant que personnage multiclassé. ${k.multi.text}`,
+    ].join('\n'),
+    ...classEffects(k),
+    subclasses: k.subclasses.map((s) => ({ name: s.name, aliases: s.aliases, source: `Manuel des joueurs 2024, p. ${s.page}` })),
+  };
+});
 
 /**
  * Catalogue des dons (Manuel des joueurs 2024, chapitre 5). Ids stables (« feat:… ») : les dons des personnages y

@@ -650,6 +650,14 @@ const MIGRATIONS: string[] = [
   ALTER TABLE backgrounds ADD COLUMN feat_id TEXT REFERENCES feats(id) ON DELETE SET NULL;
   ALTER TABLE backgrounds ADD COLUMN feat_preset TEXT NOT NULL DEFAULT '{}';
   `,
+
+  // v23 : traits de base des classes (MdJ 2024 ch. 3) : effects = ce que la classe apporte au niveau 1 de personnage
+  // (compétences au choix, armes, armures, outils, équipement A/B) ; multiclass_effects = ce qu'elle apporte quand
+  // elle est prise en multiclassage (encadré « En tant que personnage multiclassé »).
+  `
+  ALTER TABLE classes ADD COLUMN effects TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE classes ADD COLUMN multiclass_effects TEXT NOT NULL DEFAULT '[]';
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -1589,12 +1597,15 @@ export function openDatabase(dataDir: string) {
   /** Une seule fois par classe : complète le catalogue avec les classes de CLASSES (Manuel des joueurs 2024). */
   function seedClasses() {
     for (const k of CLASSES) {
-      if (getSetting(k.key, false)) continue;
+      // La clé porte la version : une classe complétée dans seed.ts est réappliquée (les fiches restent liées)
+      const settingKey = k.version ? `${k.key}@v${k.version}` : k.key;
+      if (getSetting(settingKey, false)) continue;
       tx(() => {
         const classId = findOrCreate('classes', k.name);
         db.prepare(
-          `UPDATE classes SET hit_die = ?, spell_ability = ?, save_profs = ?, subclass_level = ?, source = ?, updated_at = datetime('now') WHERE id = ?`,
-        ).run(k.hitDie, k.spellAbility, json(k.saveProfs), k.subclassLevel, k.source, classId);
+          `UPDATE classes SET hit_die = ?, spell_ability = ?, save_profs = ?, subclass_level = ?, source = ?, description = ?, effects = ?,
+             multiclass_effects = ?, updated_at = datetime('now') WHERE id = ?`,
+        ).run(k.hitDie, k.spellAbility, json(k.saveProfs), k.subclassLevel, k.source, k.description, json(k.effects), json(k.multiclassEffects), classId);
         for (const sc of k.subclasses) {
           let id = (db.prepare('SELECT id FROM subclasses WHERE class_id = ? AND name = ? COLLATE NOCASE').get(classId, sc.name) as Row | undefined)?.id as
             | string
@@ -1614,7 +1625,7 @@ export function openDatabase(dataDir: string) {
           }
           db.prepare(`UPDATE subclasses SET source = ?, updated_at = datetime('now') WHERE id = ?`).run(sc.source, id);
         }
-        setSetting(k.key, true);
+        setSetting(settingKey, true);
       });
     }
   }
@@ -1782,7 +1793,7 @@ export function openDatabase(dataDir: string) {
   }
 
   /** Enregistre les réponses d'une source (trait ou ligne de don) : seules celles que la source déclare. */
-  function saveChoices(characterId: string, kind: 'race_trait' | 'don' | 'historique', sourceId: string, effects: TraitEffect[], answers: CharacterChoice[]) {
+  function saveChoices(characterId: string, kind: 'race_trait' | 'don' | 'historique' | 'classe', sourceId: string, effects: TraitEffect[], answers: CharacterChoice[]) {
     const decls = effects.filter((e): e is ChoiceDecl => e.type === 'choix');
     const given = new Map(answers.filter((a) => a.sourceKind === kind && a.sourceId === sourceId).map((a) => [a.key, a.value]));
     // Les choix sans dépendance d'abord (la liste de sorts avant les sorts qui en dépendent).
@@ -1805,6 +1816,26 @@ export function openDatabase(dataDir: string) {
    * une taille que l'espèce n'offre pas, un choix qu'aucun trait ne déclare ou un don non répétable pris deux fois
    * sont ignorés.
    */
+  /**
+   * Classes du personnage, dans l'ordre de la fiche, avec ce que chacune apporte : la première donne ses traits de
+   * base au complet, les suivantes seulement ceux de l'encadré « En tant que personnage multiclassé » (MdJ 2024 ch. 3).
+   */
+  function characterClassTraits(characterId: string) {
+    const rows = db.prepare('SELECT class_id FROM character_classes WHERE character_id = ? ORDER BY sort_order').all(characterId) as Row[];
+    const catalog = listClasses();
+    return rows.flatMap((r, i) => {
+      const k = catalog.find((x) => x.id === r.class_id);
+      return k ? [{ cls: k, first: i === 0, effects: i === 0 ? k.effects : k.multiclassEffects }] : [];
+    });
+  }
+
+  /** Réponses aux choix des classes (compétences, outils, équipement), vérifiées contre ce que chaque classe déclare. */
+  function saveClassChoices(characterId: string, c: Character) {
+    const answers = Array.isArray(c.choices) ? c.choices.filter((x) => x && typeof x === 'object') : [];
+    db.prepare("DELETE FROM character_choices WHERE character_id = ? AND source_kind = 'classe'").run(characterId);
+    for (const t of characterClassTraits(characterId)) saveChoices(characterId, 'classe', t.cls.id, t.effects, answers);
+  }
+
   /** Un don accordé par un trait d'espèce ou par l'historique, avec les choix que la source impose. */
   type Granted = { kind: 'race_trait' | 'historique'; originId: string; featId: string; preset: Record<string, unknown> };
 
@@ -1916,6 +1947,9 @@ export function openDatabase(dataDir: string) {
       spellAbility: (r.spell_ability as Ability | null) ?? null,
       saveProfs: parse<Ability[]>(r.save_profs, []),
       subclassLevel: r.subclass_level == null ? null : Number(r.subclass_level),
+      description: String(r.description ?? ''),
+      effects: parse<TraitEffect[]>(r.effects, []).filter((e) => TRAIT_EFFECTS.includes(e?.type)),
+      multiclassEffects: parse<TraitEffect[]>(r.multiclass_effects, []).filter((e) => TRAIT_EFFECTS.includes(e?.type)),
       source: String(r.source),
       subclasses: subs.filter((s) => s.class_id === r.id).map((s) => ({ id: String(s.id), name: String(s.name) })),
     }));
@@ -2046,7 +2080,7 @@ export function openDatabase(dataDir: string) {
     // Maîtrise accordée : au moins « maîtrise » ; l'expertise reste celle cochée à la main
     const profOf = (k: SkillKey) => Math.max(skillProfs[k] ?? 0, grants.skills[k] ? 1 : 0);
     const saves = Object.fromEntries(
-      ABILITY_KEYS.map((k) => [k, mods[k] + (saveProfs.includes(k) ? pb : 0) + (bonuses[`save:${k}`] ?? 0)]),
+      ABILITY_KEYS.map((k) => [k, mods[k] + (saveProfs.includes(k) || grants.saves[k] ? pb : 0) + (bonuses[`save:${k}`] ?? 0)]),
     ) as Record<Ability, number>;
     const skills = Object.fromEntries(
       (Object.keys(SKILLS) as SkillKey[]).map((k) => [
@@ -2156,6 +2190,9 @@ export function openDatabase(dataDir: string) {
         abilityBonus: grants.abilityBonus,
         grantedSkills: grants.skills,
         grantedTools: grants.tools,
+        grantedWeapons: grants.weapons,
+        grantedArmor: grants.armor,
+        grantedSaves: grants.saves,
         proficiencyBonus: pb,
         mods,
         saves,
@@ -2300,6 +2337,9 @@ export function openDatabase(dataDir: string) {
     const abilityBonus: Partial<Record<Ability, number>> = {};
     const skills: Partial<Record<SkillKey, string>> = {};
     const tools: { name: string; from: string }[] = [];
+    const weapons: { name: string; from: string }[] = [];
+    const armor: { name: string; from: string }[] = [];
+    const saves: Partial<Record<Ability, string>> = {};
     const answers = db.prepare('SELECT source_kind, source_id, choice_key, value FROM character_choices WHERE character_id = ?').all(String(r.id)) as Row[];
     const answer = (kind: string, id: string, key: string) => {
       const a = answers.find((x) => x.source_kind === kind && x.source_id === id && x.choice_key === key);
@@ -2316,6 +2356,7 @@ export function openDatabase(dataDir: string) {
       for (const e of effects) {
         if (e.type === 'maitrise' && e.kind === 'competence' && e.key in SKILLS) addSkill(e.key as SkillKey, from);
         else if (e.type === 'maitrise' && e.kind === 'outil') addTool(e.key, from);
+        else if (e.type === 'maitrise' && (e.kind === 'arme' || e.kind === 'armure')) (e.kind === 'arme' ? weapons : armor).push({ name: e.key, from });
         else if (e.type === 'choix' && e.kind === 'bonus_caracteristiques') {
           for (const v of answer(kind, id, e.key)) {
             const [ab, n] = v.split(':');
@@ -2341,7 +2382,13 @@ export function openDatabase(dataDir: string) {
       .prepare('SELECT cf.id, f.name, f.effects FROM character_feats cf JOIN feats f ON f.id = cf.feat_id WHERE cf.character_id = ?')
       .all(String(r.id)) as Row[];
     for (const f of feats) apply(parse<TraitEffect[]>(f.effects, []), 'don', String(f.id), `Don ${String(f.name)}`);
-    return { abilityBonus, skills, tools };
+    // Classes : la première au complet (dont les jets de sauvegarde), les suivantes en multiclassage (MdJ 2024 ch. 3)
+    for (const t of characterClassTraits(String(r.id))) {
+      const from = t.first ? `Classe ${t.cls.name}` : `Classe ${t.cls.name} (multiclassage)`;
+      apply(t.effects, 'classe', t.cls.id, from);
+      if (t.first) for (const a of t.cls.saveProfs) saves[a] ??= from;
+    }
+    return { abilityBonus, skills, tools, weapons, armor, saves };
   }
 
   function listCharacters(): CharacterSummary[] {
@@ -2456,6 +2503,7 @@ export function openDatabase(dataDir: string) {
           'INSERT OR IGNORE INTO character_classes (character_id, class_id, subclass_id, level, sort_order) VALUES (?, ?, ?, ?, ?)',
         ).run(id, classId, subclassId, Math.min(20, int(k.level, 1, 1)), i);
       });
+      saveClassChoices(id, c);
 
       db.prepare('DELETE FROM character_spells WHERE character_id = ?').run(id);
       // Les sorts d'espèce sont recalculés à chaque lecture (addRaceSpells) : seuls ceux ajoutés à la main sont enregistrés.

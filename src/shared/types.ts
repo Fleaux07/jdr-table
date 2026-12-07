@@ -819,6 +819,9 @@ export interface ClassInfo {
   spellAbility: Ability | null;
   saveProfs: Ability[];
   subclassLevel: number | null; // niveau de classe où l'on choisit la sous-classe
+  description: string; // encadré « Traits de base » (texte du livre)
+  effects: TraitEffect[]; // ce que la classe apporte en première classe (compétences, armes, armures, outils, équipement)
+  multiclassEffects: TraitEffect[]; // ce qu'elle apporte prise en multiclassage (MdJ 2024 : « En tant que personnage multiclassé »)
   source: string;
   subclasses: { id: string; name: string }[];
 }
@@ -1097,6 +1100,9 @@ export interface Character {
     // Maîtrises données par l'espèce, l'historique et les dons (en plus de celles cochées à la main) : d'où elles viennent
     grantedSkills: Partial<Record<SkillKey, string>>;
     grantedTools: { name: string; from: string }[];
+    grantedWeapons: { name: string; from: string }[]; // maîtrises d'arme de la classe
+    grantedArmor: { name: string; from: string }[]; // formation aux armures de la classe
+    grantedSaves: Partial<Record<Ability, string>>; // jets de sauvegarde de la première classe
     mods: Record<Ability, number>;
     saves: Record<Ability, number>;
     skills: Record<SkillKey, number>;

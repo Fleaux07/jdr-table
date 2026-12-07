@@ -3,7 +3,7 @@ import { ABILITY_LIST, COIN_LABELS, COIN_NAMES, FEATURE_SOURCE_LABELS, abilitySh
 import { backgroundsApi, charactersApi, classesApi, featsApi, racesApi, spellsApi, uploadImage } from '../net/useSync';
 import { BookRef } from './BookRef';
 import { BackgroundPanel } from './BackgroundPanel';
-import { ChoiceFields } from './ChoiceFields';
+import { ChoiceFields, missingChoices } from './ChoiceFields';
 import { RacePanel } from './RacePanel';
 import { SpellCompendium } from './SpellCompendium';
 import {
@@ -438,6 +438,28 @@ export function CharacterSheet({
             );
           }}
         />
+        {c.classes.map((k, i) => {
+          const info = catalog.find((x) => x.id === k.classId);
+          if (!info || !info.description) return null;
+          const effects = i === 0 ? info.effects : info.multiclassEffects;
+          const src = { sourceKind: 'classe', sourceId: info.id } as const;
+          const missing = missingChoices(c, src, effects);
+          return (
+            <details key={`${info.id}-${i}`} className="cs-feat cs-race" open={missing}>
+              <summary>
+                <b>Traits de base · {info.name}</b>
+                {i > 0 && <span className="muted small"> · multiclassage : seulement les traits de l'encadré « En tant que personnage multiclassé »</span>}
+                {missing && <span className="warn small"> · choix à faire</span>}
+              </summary>
+              {info.description.split('\n').map((line, j) => {
+                const m = /^([^.]{2,45}?)\. (.*)$/.exec(line);
+                return <p key={j} className="small">{m ? <><b>{m[1]}.</b> {m[2]}</> : line}</p>;
+              })}
+              <ChoiceFields c={c} src={src} effects={effects} update={update} featCatalog={featCatalog} spells={spellList} />
+              <p><BookRef source={info.source} /></p>
+            </details>
+          );
+        })}
       </Section>
 
       <Section title="Caractéristiques et sauvegardes">
@@ -459,8 +481,13 @@ export function CharacterSheet({
                   +{d.abilityBonus[a.key]} hist. = <b>{d.abilities[a.key]}</b>
                 </small>
               )}
-              <label className="cs-save" title="Maîtrise du jet de sauvegarde">
-                <input type="checkbox" checked={c.saveProfs.includes(a.key)} onChange={() => toggleSave(a.key)} />
+              <label className="cs-save" title={d.grantedSaves[a.key] ? `Maîtrise donnée par : ${d.grantedSaves[a.key]}` : 'Maîtrise du jet de sauvegarde'}>
+                <input
+                  type="checkbox"
+                  checked={c.saveProfs.includes(a.key) || !!d.grantedSaves[a.key]}
+                  disabled={!!d.grantedSaves[a.key]}
+                  onChange={() => toggleSave(a.key)}
+                />
                 JS {signed(d.saves[a.key])}
               </label>
             </div>
@@ -760,16 +787,24 @@ export function CharacterSheet({
         <Txt wide label="Armes" value={c.profWeapons} onChange={(v) => update({ profWeapons: v })} />
         <Txt wide label="Armures" value={c.profArmor} onChange={(v) => update({ profArmor: v })} />
         <Txt wide label="Outils" value={c.profTools} onChange={(v) => update({ profTools: v })} />
-        {d.grantedTools.length > 0 && (
-          <p className="muted small">
-            Outils maîtrisés grâce aux origines :{' '}
-            {d.grantedTools.map((t, i) => (
-              <span key={t.name} title={t.from}>
-                {i > 0 && ', '}
-                {t.name}
-              </span>
-            ))}
-          </p>
+        {(
+          [
+            ['Armes (classe)', d.grantedWeapons],
+            ['Armures (classe)', d.grantedArmor],
+            ['Outils (origines et classe)', d.grantedTools],
+          ] as const
+        ).map(([label, list]) =>
+          list.length > 0 ? (
+            <p key={label} className="muted small">
+              {label} :{' '}
+              {list.map((t, i) => (
+                <span key={t.name + t.from} title={t.from}>
+                  {i > 0 && ' · '}
+                  {t.name}
+                </span>
+              ))}
+            </p>
+          ) : null,
         )}
         <Txt wide label="Langues" value={c.languages} onChange={(v) => update({ languages: v })} />
       </Section>
