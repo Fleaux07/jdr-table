@@ -756,11 +756,128 @@ const DRUIDE: ClassFeatureSet = {
   ],
 };
 
+// ------------------------------------------------------------------ Ensorceleur (MdJ 2024 p. 91-94)
+
+// Options de Métamagie reçues : 2 au niveau 2, 2 de plus au niveau 10 et au niveau 17 (p. 92)
+const metamagicChoices: TraitEffect[] = [[2, 2], [10, 2], [17, 2]].map(([level, count]) => ({
+  type: 'choix',
+  key: `metamagie_${level}`,
+  label: `Options de Métamagie (niveau ${level})`,
+  kind: 'option',
+  optionGroup: 'metamagie',
+  options: [],
+  count,
+  minLevel: level,
+}));
+
+const ENSORCELEUR: ClassFeatureSet = {
+  version: 1,
+  features: [
+    {
+      level: 1,
+      name: 'Sorts',
+      page: 91,
+      description: [
+        "Vous lancez vos sorts en puisant dans votre magie innée (règles d'incantation au chapitre 7), pris dans la liste Sorts d'Ensorceleur.",
+        "Sorts mineurs. Vous connaissez quatre sorts mineurs d'Ensorceleur de votre choix (éruption ensorcelée, lumière, poigne électrique et prestidigitation sont recommandés). À chaque niveau d'Ensorceleur, vous pouvez remplacer un sort mineur de cette aptitude par un autre sort mineur d'Ensorceleur. Vous en apprenez un de plus aux niveaux 4 et 10 (colonne Sorts mineurs).",
+        "Emplacements de sort. La table indique combien d'emplacements vous avez pour vos sorts du 1er niveau et plus. Vous récupérez tous les emplacements dépensés en terminant un Repos long.",
+        "Sorts préparés du 1er niveau et plus. Au départ, deux sorts du 1er niveau d'Ensorceleur (détection de la magie et mains brûlantes sont recommandés). Le nombre suit la colonne Sorts préparés : à chaque augmentation, ajoutez des sorts d'Ensorceleur d'un niveau pour lequel vous avez des emplacements. Un Ensorceleur de niveau 3, par exemple, a six sorts du 1er ou du 2e niveau, répartis à son gré.",
+        "Les sorts toujours préparés que donne une autre aptitude d'Ensorceleur ne comptent pas dans ce nombre, mais sont des sorts d'Ensorceleur pour vous.",
+        "Modification des sorts préparés. À chaque niveau d'Ensorceleur, vous pouvez remplacer un sort de votre liste par un autre sort d'Ensorceleur pour lequel vous avez au moins un emplacement.",
+        "Caractéristique d'incantation. Charisme.",
+        "Focaliseur d'incantation. Un focaliseur arcanique.",
+      ].join('\n'),
+    },
+    {
+      level: 1,
+      name: 'Sorcellerie innée',
+      page: 92,
+      description: [
+        "Un événement de votre passé vous a laissé une marque indélébile et fait éclore une magie bouillonnante. Par une action Bonus, vous pouvez libérer cette magie pendant 1 minute ; pendant ce temps :",
+        "Le DD de sauvegarde de vos sorts d'Ensorceleur augmente de 1.",
+        "Vous avez l'Avantage aux jets d'attaque des sorts d'Ensorceleur que vous lancez.",
+        "Vous pouvez utiliser cette aptitude deux fois, et vous récupérez les utilisations en terminant un Repos long.",
+      ].join('\n'),
+    },
+    {
+      level: 2,
+      name: 'Métamagie',
+      page: 92,
+      description: [
+        "La magie qui bouillonne en vous vous permet de modifier vos sorts selon les besoins : vous recevez deux options de Métamagie au choix, parmi les Options de Métamagie. Elles vous permettent de modifier un sort au moment de le lancer, en dépensant leur coût en points de Sorcellerie.",
+        "Vous ne pouvez appliquer qu'une option de Métamagie à un même sort, sauf si l'option dit le contraire.",
+        "À chaque niveau d'Ensorceleur, vous pouvez remplacer une de vos options de Métamagie par une autre que vous ne connaissez pas. Vous recevez deux options de plus au niveau 10 d'Ensorceleur, et deux de plus au niveau 17.",
+      ].join('\n'),
+      effects: metamagicChoices,
+    },
+    {
+      level: 2,
+      name: 'Réserve arcanique',
+      page: 92,
+      description: [
+        "Vous pouvez puiser dans la réserve de magie qui sommeille en vous. Elle se mesure en points de Sorcellerie, qui servent à créer divers effets magiques.",
+        "Vous avez 2 points de Sorcellerie, et davantage à plus haut niveau (colonne Points de Sorcellerie). Vous ne pouvez pas avoir plus de points que ce qu'indique la table pour votre niveau. Vous récupérez tous les points dépensés en terminant un Repos long.",
+        "Vos points de Sorcellerie servent aux options ci-dessous et à d'autres aptitudes, comme la Métamagie.",
+        "Conversion d'emplacements de sort en points de Sorcellerie. Vous pouvez dépenser un emplacement de sort pour recevoir autant de points de Sorcellerie que son niveau (sans action).",
+        "Création d'emplacements de sort. Par une action Bonus, vous pouvez transformer des points de Sorcellerie non dépensés en un emplacement de sort. La table Création d'emplacements de sort donne le coût selon le niveau de l'emplacement, et le niveau d'Ensorceleur minimum pour le créer : niveau 1 pour 2 points (Ensorceleur 2), niveau 2 pour 3 points (Ensorceleur 3), niveau 3 pour 5 points (Ensorceleur 5), niveau 4 pour 6 points (Ensorceleur 7), niveau 5 pour 7 points (Ensorceleur 9). Vous ne pouvez pas créer d'emplacement au-dessus du 5e niveau.",
+        "Tout emplacement créé ainsi disparaît quand vous terminez un Repos long.",
+      ].join('\n'),
+      // MdJ 2024 p. 92 : colonne Points de Sorcellerie (2 au niveau 2, puis le niveau d'Ensorceleur)
+      effects: [scale('Points de Sorcellerie', [[1, '—'], ...Array.from({ length: 19 }, (_, i): [number, string] => [i + 2, String(i + 2)])])],
+    },
+    {
+      level: 3,
+      name: "Sous-classe d'Ensorceleur",
+      page: 93,
+      description:
+        "Vous choisissez une sous-classe d'Ensorceleur : Sorcellerie aberrante, Sorcellerie draconique, Sorcellerie mécanique ou Sorcellerie sauvage. Elle vous donne des aptitudes à certains niveaux d'Ensorceleur, jusqu'à votre niveau actuel.",
+    },
+    ...ASI("d'Ensorceleur", [4, 8, 12, 16], 93),
+    {
+      level: 5,
+      name: 'Restauration ensorcelée',
+      page: 93,
+      description:
+        "En terminant un Repos court, vous récupérez des points de Sorcellerie dépensés, jusqu'à la moitié de votre niveau d'Ensorceleur (arrondie à l'inférieur). Il faut ensuite terminer un Repos long pour recommencer.",
+    },
+    {
+      level: 7,
+      name: 'Sorcellerie incarnée',
+      page: 93,
+      description:
+        "S'il ne vous reste aucune utilisation de Sorcellerie innée, vous pouvez dépenser 2 points de Sorcellerie pour l'activer par une action Bonus.\nDe plus, tant que Sorcellerie innée est active, vous pouvez utiliser jusqu'à deux de vos options de Métamagie sur chaque sort que vous lancez.",
+    },
+    EPIC(93, 'Faveur de déplacement dimensionnel'),
+    {
+      level: 20,
+      name: 'Apothéose arcanique',
+      page: 93,
+      description: 'Tant que Sorcellerie innée est active, vous pouvez utiliser une option de Métamagie à chacun de vos tours sans dépenser de points de Sorcellerie.',
+    },
+  ],
+  // Options de Métamagie (MdJ 2024 p. 93-94), dans l'ordre du livre
+  options: (
+    [
+      ['Sort accéléré', 93, 'Coût : 2 points de Sorcellerie.\nQuand vous lancez un sort dont le temps d\'incantation est 1 action, vous pouvez dépenser 2 points de Sorcellerie pour que ce temps devienne 1 action Bonus pour cette incantation. Impossible si vous avez déjà lancé un sort du 1er niveau ou plus pendant ce tour ; et après avoir modifié un sort ainsi, vous ne pouvez plus lancer de sort du 1er niveau ou plus pendant ce tour.'],
+      ['Sort ample', 93, "Coût : 1 point de Sorcellerie.\nQuand vous lancez un sort d'une portée de 1,50 m ou plus, vous pouvez dépenser 1 point de Sorcellerie pour doubler sa portée. Pour un sort de portée « contact », 1 point de Sorcellerie fait passer sa portée à 9 m."],
+      ['Sort chercheur', 93, "Coût : 1 point de Sorcellerie.\nSi vous ratez un jet d'attaque de sort, vous pouvez dépenser 1 point de Sorcellerie pour relancer le d20 ; le nouveau résultat s'applique.\nVous pouvez utiliser Sort chercheur même si vous avez déjà utilisé une autre option de Métamagie pour ce sort."],
+      ['Sort étendu', 94, "Coût : 1 point de Sorcellerie.\nQuand vous lancez un sort d'une durée de 1 minute ou plus, vous pouvez dépenser 1 point de Sorcellerie pour doubler sa durée, jusqu'à 24 heures au plus.\nSi le sort demande la Concentration, vous avez l'Avantage à tous vos jets de sauvegarde pour la maintenir."],
+      ['Sort intensifié', 94, "Coût : 2 points de Sorcellerie.\nQuand vous lancez un sort qui impose un jet de sauvegarde à une créature, vous pouvez dépenser 2 points de Sorcellerie pour qu'une cible du sort ait le Désavantage à ses jets de sauvegarde contre ce sort."],
+      ['Sort jumeau', 94, "Coût : 1 point de Sorcellerie.\nQuand vous lancez un sort qui peut, avec un emplacement de niveau supérieur, cibler une créature de plus (comme charme-personne), vous pouvez dépenser 1 point de Sorcellerie pour augmenter de 1 le niveau effectif du sort."],
+      ['Sort prévenant', 94, "Coût : 1 point de Sorcellerie.\nQuand vous lancez un sort qui impose un jet de sauvegarde à d'autres créatures, vous pouvez dépenser 1 point de Sorcellerie et désigner jusqu'à autant de ces créatures que votre modificateur de Charisme (une au minimum). Elles réussissent automatiquement leur jet de sauvegarde contre le sort, et ne subissent aucun dégât s'il en infligeait la moitié en cas de réussite."],
+      ['Sort renforcé', 94, "Coût : 1 point de Sorcellerie.\nQuand vous lancez les dégâts d'un sort, vous pouvez dépenser 1 point de Sorcellerie pour relancer autant de dés de dégâts que votre modificateur de Charisme (un au minimum) ; les nouveaux résultats s'appliquent.\nVous pouvez utiliser Sort renforcé même si vous avez déjà utilisé une autre option de Métamagie pour ce sort."],
+      ['Sort subtil', 94, "Coût : 1 point de Sorcellerie.\nQuand vous lancez un sort, vous pouvez dépenser 1 point de Sorcellerie pour le lancer sans ses composantes verbale, somatique ou matérielle, sauf les composantes matérielles consumées par le sort ou dont le coût est indiqué."],
+      ['Sort transmuté', 94, "Coût : 1 point de Sorcellerie.\nQuand vous lancez un sort qui inflige des dégâts d'un type de cette liste, vous pouvez dépenser 1 point de Sorcellerie pour les changer en un autre type de la liste : acide, feu, foudre, froid, poison, tonnerre."],
+    ] as [string, number, string][]
+  ).map(([name, page, description]) => ({ group: 'metamagie', name, page, minLevel: 2, prerequisite: '', description })),
+};
+
 /** Aptitudes par classe (clé de CLASSES). */
 export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:barbare': BARBARE,
   'class:barde': BARDE,
   'class:clerc': CLERC,
   'class:druide': DRUIDE,
+  'class:ensorceleur': ENSORCELEUR,
   'class:occultiste': OCCULTISTE,
 };
