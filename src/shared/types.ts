@@ -822,8 +822,26 @@ export interface ClassInfo {
   description: string; // encadré « Traits de base » (texte du livre)
   effects: TraitEffect[]; // ce que la classe apporte en première classe (compétences, armes, armures, outils, équipement)
   multiclassEffects: TraitEffect[]; // ce qu'elle apporte prise en multiclassage (MdJ 2024 : « En tant que personnage multiclassé »)
+  features: ClassFeature[]; // aptitudes de classe par niveau, et options à choisir (Manifestations occultes…)
   source: string;
   subclasses: { id: string; name: string }[];
+}
+
+/**
+ * Une aptitude de classe (ou de sous-classe), obtenue à un niveau de CLASSE ; ou une option qu'une aptitude fait
+ * choisir (kind 'option' : une Manifestation occulte…). Texte du livre reformulé, page citée dans source.
+ */
+export interface ClassFeature {
+  id: string; // stable : « class:occultiste/1/magie de pacte »
+  subclassId: string | null; // null = aptitude de la classe
+  kind: 'aptitude' | 'option';
+  group: string; // kind 'option' : « manifestation »
+  name: string;
+  description: string;
+  level: number; // aptitude : niveau de classe où on l'obtient ; option : niveau de classe requis (prérequis)
+  prerequisite: string; // option : prérequis tel qu'écrit (« niveau d'Occultiste 5+, manifestation Pacte de la lame »)
+  effects: TraitEffect[];
+  source: string;
 }
 
 export interface CharacterSpell {
@@ -923,7 +941,7 @@ export type TraitEffect =
       // autre, ou +1 aux trois ; réponse ["wis:2", "cha:1"] ou ["int:1", "wis:1", "cha:1"], options = les 3 caractéristiques
       kind:
         | 'caracteristique' | 'competence' | 'outil' | 'competence_ou_outil' | 'langue' | 'liste_sorts' | 'sort' | 'don' | 'texte'
-        | 'bonus_caracteristiques';
+        | 'bonus_caracteristiques' | 'option';
       options: string[]; // valeurs possibles ([] = toutes celles du genre ; compétences : clés de SKILLS)
       optionLabels?: string[]; // libellés des options, dans le même ordre (« A : Matériel de calligraphe… »)
       count: number; // combien choisir
@@ -932,6 +950,9 @@ export type TraitEffect =
       featCategory?: FeatCategory; // kind 'don' : catégorie imposée (« Origines »)
       spellLevel?: number; // kind 'sort' : niveau des sorts proposés (0 = sorts mineurs)
       spellListFrom?: string; // kind 'sort' : clé du choix « liste_sorts » qui donne la classe dont viennent les sorts
+      spellList?: string; // kind 'sort' : liste de sorts imposée (« Occultiste » pour l'Arcanum mystique)
+      minLevel?: number; // choix d'une aptitude de classe : niveau de classe à partir duquel il se fait
+      optionGroup?: string; // kind 'option' : groupe d'options de la classe (« manifestation »)
     }
   // Avantage aux jets de sauvegarde : contre un état (« Charmé » : pour l'éviter ou y mettre un terme) ou d'une
   // caractéristique (clé : « int »)

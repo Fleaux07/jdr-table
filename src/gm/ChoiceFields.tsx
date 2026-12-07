@@ -63,7 +63,7 @@ export function ChoiceFields({ c, src, effects, update, featCatalog, spells, loc
         return featCatalog.filter((f) => !e.featCategory || f.category === e.featCategory).map((f) => [f.id, f.name]);
       case 'sort': {
         // Sorts du niveau demandé, de la liste choisie dans le même don (Initié à la magie, MdJ 2024 p. 201)
-        const list = e.spellListFrom ? answer(e.spellListFrom) : null;
+        const list = e.spellList ?? (e.spellListFrom ? answer(e.spellListFrom) : null);
         if (e.spellListFrom && typeof list !== 'string') return [];
         return spells
           .filter((s) => (e.spellLevel == null || s.level === e.spellLevel) && (!list || s.classes.toLowerCase().split(/\s*,\s*/).includes(String(list).toLowerCase())))

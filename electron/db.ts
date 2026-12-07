@@ -56,6 +56,7 @@ import {
 } from '../src/shared/types.js';
 import { guessScaling } from '../src/shared/spellScaling.js';
 import { imageSize } from './imageSize.js';
+import { CLASS_FEATURES } from './classFeatures.js';
 import { BACKGROUNDS, CLASSES, FEATS, RACES, SPELLS } from './seed.js';
 
 /**
@@ -657,6 +658,26 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE classes ADD COLUMN effects TEXT NOT NULL DEFAULT '[]';
   ALTER TABLE classes ADD COLUMN multiclass_effects TEXT NOT NULL DEFAULT '[]';
+  `,
+
+  // v24 : aptitudes de classe par niveau (MdJ 2024 ch. 3) et options qu'elles font choisir (Manifestations occultes).
+  // Ids stables (« class:occultiste/1/magie de pacte ») : les choix des personnages restent attachés.
+  `
+  CREATE TABLE class_features (
+    id            TEXT PRIMARY KEY,
+    class_id      TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+    subclass_id   TEXT REFERENCES subclasses(id) ON DELETE CASCADE,  -- NULL = aptitude de la classe
+    kind          TEXT NOT NULL DEFAULT 'aptitude' CHECK (kind IN ('aptitude', 'option')),
+    grp           TEXT NOT NULL DEFAULT '',          -- option : « manifestation »
+    name          TEXT NOT NULL,
+    description   TEXT NOT NULL DEFAULT '',
+    level         INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 20),  -- niveau de CLASSE
+    prerequisite  TEXT NOT NULL DEFAULT '',
+    effects       TEXT NOT NULL DEFAULT '[]',        -- JSON TraitEffect[]
+    source        TEXT NOT NULL DEFAULT '',
+    sort_order    INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX class_features_class ON class_features(class_id);
   `,
 ];
 
@@ -1598,7 +1619,8 @@ export function openDatabase(dataDir: string) {
   function seedClasses() {
     for (const k of CLASSES) {
       // La clé porte la version : une classe complétée dans seed.ts est réappliquée (les fiches restent liées)
-      const settingKey = k.version ? `${k.key}@v${k.version}` : k.key;
+      const featureSet = CLASS_FEATURES[k.key];
+      const settingKey = (k.version ? `${k.key}@v${k.version}` : k.key) + (featureSet ? `+f${featureSet.version}` : '');
       if (getSetting(settingKey, false)) continue;
       tx(() => {
         const classId = findOrCreate('classes', k.name);
@@ -1625,9 +1647,40 @@ export function openDatabase(dataDir: string) {
           }
           db.prepare(`UPDATE subclasses SET source = ?, updated_at = datetime('now') WHERE id = ?`).run(sc.source, id);
         }
+        if (featureSet) seedClassFeatures(k.key, classId, featureSet);
         setSetting(settingKey, true);
       });
     }
+  }
+
+  /**
+   * Aptitudes de classe et options (electron/classFeatures.ts) : le catalogue de la classe est remplacé par celui du
+   * livre ; les ids sont stables, les choix des personnages restent attachés.
+   */
+  function seedClassFeatures(classKey: string, classId: string, set: (typeof CLASS_FEATURES)[string]) {
+    const MDJ = (p: number) => `Manuel des joueurs 2024, p. ${p}`;
+    const optionNames = (group: string) => set.options.filter((o) => o.group === group).map((o) => o.name);
+    const keep: string[] = [];
+    const put = (id: string, kind: 'aptitude' | 'option', grp: string, name: string, description: string, level: number, prerequisite: string, effects: TraitEffect[], page: number, order: number) => {
+      keep.push(id);
+      db.prepare(
+        `INSERT INTO class_features (id, class_id, subclass_id, kind, grp, name, description, level, prerequisite, effects, source, sort_order)
+         VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, grp = excluded.grp, name = excluded.name, description = excluded.description,
+           level = excluded.level, prerequisite = excluded.prerequisite, effects = excluded.effects, source = excluded.source,
+           sort_order = excluded.sort_order`,
+      ).run(id, classId, kind, grp, name, description, level, prerequisite, json(effects), MDJ(page), order);
+    };
+    set.features.forEach((f, i) => {
+      // Les choix d'option proposent les options du groupe (noms du livre)
+      const effects = (f.effects ?? []).map((e) => (e.type === 'choix' && e.kind === 'option' && e.optionGroup ? { ...e, options: optionNames(e.optionGroup) } : e));
+      put(`${classKey}/${f.level}/${f.name.toLowerCase()}`, 'aptitude', '', f.name, f.description, f.level, '', effects, f.page, i);
+    });
+    set.options.forEach((o, i) =>
+      put(`${classKey}/option/${o.group}/${o.name.toLowerCase()}`, 'option', o.group, o.name, o.description, o.minLevel, o.prerequisite, [], o.page, i),
+    );
+    const old = (db.prepare('SELECT id FROM class_features WHERE class_id = ? AND subclass_id IS NULL').all(classId) as Row[]).map((r) => String(r.id));
+    for (const id of old.filter((x) => !keep.includes(x))) db.prepare('DELETE FROM class_features WHERE id = ?').run(id);
   }
 
   // ------------------------------------------------------------ espèces (catalogue) — MdJ 2024 p. 177, 186-197
@@ -1774,7 +1827,7 @@ export function openDatabase(dataDir: string) {
           // Un sort du catalogue, du niveau demandé, de la liste de sorts choisie (ex. Initié à la magie, p. 201)
           const s = db.prepare('SELECT level, classes FROM spells WHERE name = ? COLLATE NOCASE').get(v) as Row | undefined;
           if (!s || (decl.spellLevel != null && Number(s.level) !== decl.spellLevel)) return false;
-          const list = decl.spellListFrom ? siblings.get(decl.spellListFrom) : null;
+          const list = decl.spellList ?? (decl.spellListFrom ? siblings.get(decl.spellListFrom) : null);
           if (decl.spellListFrom && typeof list !== 'string') return false;
           return !list || String(s.classes).toLowerCase().split(/\s*,\s*/).includes(String(list).toLowerCase());
         }
@@ -1821,11 +1874,16 @@ export function openDatabase(dataDir: string) {
    * base au complet, les suivantes seulement ceux de l'encadré « En tant que personnage multiclassé » (MdJ 2024 ch. 3).
    */
   function characterClassTraits(characterId: string) {
-    const rows = db.prepare('SELECT class_id FROM character_classes WHERE character_id = ? ORDER BY sort_order').all(characterId) as Row[];
+    const rows = db.prepare('SELECT class_id, subclass_id, level FROM character_classes WHERE character_id = ? ORDER BY sort_order').all(characterId) as Row[];
     const catalog = listClasses();
     return rows.flatMap((r, i) => {
       const k = catalog.find((x) => x.id === r.class_id);
-      return k ? [{ cls: k, first: i === 0, effects: i === 0 ? k.effects : k.multiclassEffects }] : [];
+      if (!k) return [];
+      // Aptitudes de la classe (et de la sous-classe du personnage) : leurs choix sont déclarés pour tous les niveaux,
+      // ceux au-delà du niveau de classe restent sans effet (minLevel)
+      const features = k.features.filter((f) => f.kind === 'aptitude' && (!f.subclassId || f.subclassId === r.subclass_id));
+      const base = i === 0 ? k.effects : k.multiclassEffects;
+      return [{ cls: k, first: i === 0, level: Number(r.level), effects: [...base, ...features.flatMap((f) => f.effects)] }];
     });
   }
 
@@ -1940,6 +1998,7 @@ export function openDatabase(dataDir: string) {
   /** Le catalogue des classes et de leurs sous-classes (listes de choix de la fiche). */
   function listClasses(): ClassInfo[] {
     const subs = db.prepare('SELECT id, class_id, name FROM subclasses ORDER BY name COLLATE NOCASE').all() as Row[];
+    const feats = db.prepare('SELECT * FROM class_features ORDER BY kind, level, sort_order').all() as Row[];
     return (db.prepare('SELECT * FROM classes ORDER BY name COLLATE NOCASE').all() as Row[]).map((r) => ({
       id: String(r.id),
       name: String(r.name),
@@ -1950,6 +2009,20 @@ export function openDatabase(dataDir: string) {
       description: String(r.description ?? ''),
       effects: parse<TraitEffect[]>(r.effects, []).filter((e) => TRAIT_EFFECTS.includes(e?.type)),
       multiclassEffects: parse<TraitEffect[]>(r.multiclass_effects, []).filter((e) => TRAIT_EFFECTS.includes(e?.type)),
+      features: feats
+        .filter((f) => f.class_id === r.id)
+        .map((f) => ({
+          id: String(f.id),
+          subclassId: (f.subclass_id as string | null) ?? null,
+          kind: f.kind === 'option' ? ('option' as const) : ('aptitude' as const),
+          group: String(f.grp),
+          name: String(f.name),
+          description: String(f.description),
+          level: Number(f.level),
+          prerequisite: String(f.prerequisite),
+          effects: parse<TraitEffect[]>(f.effects, []).filter((e) => TRAIT_EFFECTS.includes(e?.type)),
+          source: String(f.source),
+        })),
       source: String(r.source),
       subclasses: subs.filter((s) => s.class_id === r.id).map((s) => ({ id: String(s.id), name: String(s.name) })),
     }));
@@ -2067,6 +2140,7 @@ export function openDatabase(dataDir: string) {
     const pb = proficiencyForLevel(level);
     addRaceSpells(spells, r, level);
     addFeatSpells(spells, id);
+    addClassSpells(spells, id);
     spells.sort((a, b) => a.level - b.level); // tri stable : l'ordre de la fiche est gardé dans chaque niveau
     const grants = originGrants(r, level);
     // MdJ 2024 p. 177 : les bonus de l'historique ne peuvent pas porter une valeur au-dessus de 20
@@ -2291,6 +2365,34 @@ export function openDatabase(dataDir: string) {
         manual: false,
         ...extra,
       });
+  }
+
+  /**
+   * Sorts choisis dans une aptitude de classe (Arcanum mystique de l'Occultiste, MdJ 2024 p. 137 : lançable sans
+   * emplacement, une fois par Repos long), à partir du niveau de classe du choix. Interprétation (pas dans le livre) :
+   * marqué « toujours préparé » pour qu'il ne compte pas dans les sorts préparés de la table.
+   */
+  function addClassSpells(spells: CharacterSpell[], characterId: string) {
+    const answers = db
+      .prepare("SELECT source_id, choice_key, value FROM character_choices WHERE character_id = ? AND source_kind = 'classe'")
+      .all(characterId) as Row[];
+    const rows = db.prepare('SELECT class_id, subclass_id, level FROM character_classes WHERE character_id = ? ORDER BY sort_order').all(characterId) as Row[];
+    const catalog = listClasses();
+    for (const r of rows) {
+      const k = catalog.find((x) => x.id === r.class_id);
+      if (!k) continue;
+      for (const f of k.features) {
+        if (f.kind !== 'aptitude' || f.level > Number(r.level) || (f.subclassId && f.subclassId !== r.subclass_id)) continue;
+        for (const e of f.effects) {
+          if (e.type !== 'choix' || e.grants !== 'sort' || (e.minLevel ?? 1) > Number(r.level)) continue;
+          const a = answers.find((x) => x.source_id === k.id && x.choice_key === e.key);
+          for (const name of [a ? parse<unknown>(a.value, null) : null].flat()) {
+            if (typeof name !== 'string') continue;
+            grantSpell(spells, name, { grantedBy: `${k.name} · ${f.name}`, alwaysPrepared: true, freeCast: 'repos_long', ability: k.spellAbility });
+          }
+        }
+      }
+    }
   }
 
   /**

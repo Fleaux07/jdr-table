@@ -4,6 +4,7 @@ import { backgroundsApi, charactersApi, classesApi, featsApi, racesApi, spellsAp
 import { BookRef } from './BookRef';
 import { BackgroundPanel } from './BackgroundPanel';
 import { ChoiceFields, missingChoices } from './ChoiceFields';
+import { ClassFeaturesPanel } from './ClassFeaturesPanel';
 import { RacePanel } from './RacePanel';
 import { SpellCompendium } from './SpellCompendium';
 import { SpellProgression } from './SpellProgression';
@@ -441,12 +442,13 @@ export function CharacterSheet({
         />
         {c.classes.map((k, i) => {
           const info = catalog.find((x) => x.id === k.classId);
-          if (!info || !info.description) return null;
+          if (!info) return null;
           const effects = i === 0 ? info.effects : info.multiclassEffects;
           const src = { sourceKind: 'classe', sourceId: info.id } as const;
           const missing = missingChoices(c, src, effects);
           return (
-            <details key={`${info.id}-${i}`} className="cs-feat cs-race" open={missing}>
+            <div key={`${info.id}-${i}`}>
+            {info.description && <details className="cs-feat cs-race" open={missing}>
               <summary>
                 <b>Traits de base · {info.name}</b>
                 {i > 0 && <span className="muted small"> · multiclassage : seulement les traits de l'encadré « En tant que personnage multiclassé »</span>}
@@ -458,7 +460,9 @@ export function CharacterSheet({
               })}
               <ChoiceFields c={c} src={src} effects={effects} update={update} featCatalog={featCatalog} spells={spellList} />
               <p><BookRef source={info.source} /></p>
-            </details>
+            </details>}
+            <ClassFeaturesPanel c={c} k={k} info={info} update={update} featCatalog={featCatalog} spells={spellList} />
+            </div>
           );
         })}
       </Section>
