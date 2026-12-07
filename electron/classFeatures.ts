@@ -614,10 +614,153 @@ const CLERC: ClassFeatureSet = {
   ],
 };
 
+// ------------------------------------------------------------------ Druide (MdJ 2024 p. 79-82)
+
+const DRUIDE: ClassFeatureSet = {
+  version: 1,
+  features: [
+    {
+      level: 1,
+      name: 'Sorts',
+      page: 79,
+      description: [
+        "Vous avez appris à lancer des sorts en étudiant les forces mystiques de la nature (règles d'incantation au chapitre 7), pris dans la liste Sorts de Druide.",
+        "Sorts mineurs. Vous connaissez deux sorts mineurs de Druide de votre choix (druidisme et flammes sont recommandés). À chaque niveau de Druide, vous pouvez en remplacer un par un autre sort mineur de Druide. Vous en apprenez un de plus aux niveaux 4 et 10 (colonne Sorts mineurs).",
+        "Emplacements de sort. La table indique combien d'emplacements vous avez pour vos sorts du 1er niveau et plus. Vous récupérez tous les emplacements dépensés en terminant un Repos long.",
+        "Sorts préparés du 1er niveau et plus. Au départ, quatre sorts du 1er niveau de Druide (amitié avec les animaux, lueurs féeriques, soins et vague tonnante sont recommandés). Le nombre suit la colonne Sorts préparés : à chaque augmentation, ajoutez des sorts de Druide d'un niveau pour lequel vous avez des emplacements. Un Druide de niveau 3, par exemple, a six sorts du 1er ou du 2e niveau, répartis à son gré.",
+        "Les sorts toujours préparés que donne une autre aptitude de Druide ne comptent pas dans ce nombre, mais sont des sorts de Druide pour vous.",
+        "Modification des sorts préparés. En terminant un Repos long, vous pouvez changer votre liste de sorts préparés : remplacer des sorts par d'autres sorts de Druide pour lesquels vous avez des emplacements.",
+        "Caractéristique d'incantation. Sagesse.",
+        "Focaliseur d'incantation. Un focaliseur druidique.",
+      ].join('\n'),
+    },
+    {
+      level: 1,
+      name: 'Druidique',
+      page: 80,
+      description: [
+        "Vous connaissez le druidique, la langue secrète des Druides. En l'apprenant, vous avez aussi percé les mystères de la conversation animale : le sort communication avec les animaux est toujours préparé pour vous.",
+        "Vous pouvez utiliser le druidique pour laisser des messages cachés. Vous et ceux qui connaissent cette langue repérez automatiquement ces messages. Les autres peuvent détecter leur présence en réussissant un test d'Intelligence (Investigation) DD 15, mais ne peuvent pas les déchiffrer sans magie.",
+      ].join('\n'),
+      effects: [{ type: 'sort', spell: 'Communication avec les animaux', alwaysPrepared: true, freeCast: null, abilityChoice: null, ability: null }],
+    },
+    {
+      level: 1,
+      name: 'Ordre primitif',
+      page: 80,
+      description: "Vous consacrez votre existence à l'un de ces rôles sacrés, au choix : Gardien ou Mage (texte de l'option choisie ci-dessous).",
+      effects: [optionChoice('ordre_primitif', 'Ordre primitif', 'ordre_primitif', 1)],
+    },
+    {
+      level: 2,
+      name: 'Compagnon sauvage',
+      page: 80,
+      description:
+        "Vous pouvez convoquer un esprit de la nature qui prend une forme animale pour vous aider. Par l'action Magie, vous pouvez dépenser un emplacement de sort ou une utilisation de Forme sauvage pour lancer le sort appel de familier sans composantes matérielles.\nLancé ainsi, le familier est une Fée, et il disparaît quand vous terminez un Repos long.",
+    },
+    {
+      level: 2,
+      name: 'Forme sauvage',
+      page: 80,
+      description: [
+        "Le pouvoir de la nature vous permet de prendre la forme d'un animal. Par une action Bonus, vous vous métamorphosez en une Bête dont vous connaissez la forme grâce à cette aptitude (Formes connues, plus bas). Vous gardez cette forme pendant un nombre d'heures égal à la moitié de votre niveau de Druide, ou jusqu'à ce que vous utilisiez de nouveau Forme sauvage, ayez l'état Neutralisé ou mouriez. Vous pouvez aussi quitter la forme plus tôt par une action Bonus.",
+        "Nombre d'utilisations. Vous pouvez utiliser Forme sauvage deux fois. Vous regagnez une utilisation en terminant un Repos court, et toutes en terminant un Repos long. Vous en recevez davantage à certains niveaux de Druide (colonne Forme sauvage).",
+        "Formes connues. Vous connaissez quatre formes de Bête, choisies parmi les profils de Bête d'un facteur de puissance de 1/4 au plus et sans Vitesse de vol (l'annexe B en propose ; araignée, cheval de selle, loup et rat sont recommandés). En terminant un Repos long, vous pouvez remplacer une forme connue par une autre forme autorisée.",
+        "À certains niveaux de Druide, le nombre de formes connues et le facteur de puissance maximal augmentent (table Formes de bête). À partir du niveau 8, vous pouvez prendre une forme qui a une Vitesse de vol. Si le MJ l'autorise, vous pouvez choisir vos formes dans le Manuel des monstres ou d'autres sources.",
+        "Règles sous métamorphose. Sous forme de bête, vous gardez votre personnalité, vos souvenirs et la parole, et :",
+        "Points de vie temporaires. En prenant une Forme sauvage, vous recevez autant de points de vie temporaires que votre niveau de Druide.",
+        "Profil de jeu. Votre profil est remplacé par celui de la Bête, mais vous gardez votre type de créature, vos points de vie, vos dés de vie, vos valeurs d'Intelligence, de Sagesse et de Charisme, vos aptitudes de classe, vos langues et vos dons. Vous gardez aussi vos maîtrises de compétence et de jet de sauvegarde, avec votre bonus de maîtrise, et vous recevez celles de la créature. Si un modificateur de compétence ou de jet de sauvegarde de la Bête est supérieur au vôtre, c'est celui de la Bête qui s'applique.",
+        "Pas d'incantation. Vous ne pouvez pas lancer de sorts, mais la métamorphose ne rompt pas votre Concentration et n'interrompt pas les sorts déjà lancés.",
+        "Objets. Ce que vous pouvez manipuler dépend des membres et appendices de la forme, pas des vôtres. Vous décidez si votre équipement tombe dans votre espace, fusionne avec la nouvelle forme ou est porté par elle. L'équipement porté fonctionne normalement, mais le MJ décide si une pièce d'équipement peut être portée par la créature, selon sa forme et sa taille. L'équipement ne change ni de taille ni de forme : ce que la forme ne peut pas porter tombe au sol ou fusionne avec elle. L'équipement fusionné est sans effet tant que vous restez sous cette forme.",
+      ].join('\n'),
+      effects: [
+        // MdJ 2024 p. 80 : colonne Forme sauvage ; p. 81 : table Formes de bête
+        scale('Forme sauvage', [[1, '—'], [2, '2'], [6, '3'], [17, '4']]),
+        scale('Formes connues', [[1, '—'], [2, '4'], [4, '6'], [8, '8']]),
+        scale('FP max.', [[1, '—'], [2, '1/4'], [4, '1/2'], [8, '1']]),
+        scale('Vitesse de vol', [[1, '—'], [2, 'non'], [8, 'oui']]),
+      ],
+    },
+    {
+      level: 3,
+      name: 'Sous-classe de Druide',
+      page: 81,
+      description:
+        "Vous choisissez une sous-classe de Druide : Cercle des Astres, Cercle de la Lune, Cercle des Mers ou Cercle de la Terre. Elle vous donne des aptitudes à certains niveaux de Druide, jusqu'à votre niveau actuel.",
+    },
+    ...ASI('de Druide', [4, 8, 12, 16], 81),
+    {
+      level: 5,
+      name: 'Regain sauvage',
+      page: 81,
+      description:
+        "Une fois à chacun de vos tours, s'il ne vous reste aucune utilisation de Forme sauvage, vous pouvez en récupérer une en dépensant un emplacement de sort (sans action).\nDe plus, vous pouvez dépenser une utilisation de Forme sauvage (sans action) pour récupérer un emplacement du 1er niveau ; il faut ensuite terminer un Repos long pour recommencer.",
+    },
+    {
+      level: 7,
+      name: 'Fureur élémentaire',
+      page: 81,
+      description: "La puissance des éléments coule en vous. Vous recevez l'une de ces options au choix : Attaques primitives ou Incantation puissante.",
+      effects: [optionChoice('fureur_elementaire', 'Fureur élémentaire', 'fureur_elementaire', 7)],
+    },
+    {
+      level: 15,
+      name: 'Fureur élémentaire améliorée',
+      page: 81,
+      description: [
+        "L'option choisie pour Fureur élémentaire se renforce :",
+        'Attaques primitives. Les dégâts supplémentaires de vos Attaques primitives passent à 2d8.',
+        'Incantation puissante. Quand vous lancez un sort mineur de Druide qui a une portée de 3 m ou plus, sa portée augmente de 90 m.',
+      ].join('\n'),
+    },
+    {
+      level: 18,
+      name: 'Incantation animale',
+      page: 81,
+      description:
+        "Sous Forme sauvage, vous pouvez lancer des sorts comme sous votre forme normale, sauf ceux dont la composante matérielle a un coût indiqué ou est consumée par le sort.",
+    },
+    EPIC(81, 'Faveur de déplacement dimensionnel'),
+    {
+      level: 20,
+      name: 'Archidruide',
+      page: 82,
+      description: [
+        'La vitalité de la nature fleurit en vous et vous donne les bénéfices suivants.',
+        "Forme sauvage immarcescible. Quand vous jouez l'Initiative sans plus avoir d'utilisation de Forme sauvage, vous en récupérez une.",
+        "Mage de dame Nature. Vous pouvez convertir des utilisations de Forme sauvage en un emplacement de sort (sans action) : chaque utilisation non dépensée compte pour 2 niveaux d'emplacement. Par exemple, deux utilisations donnent un emplacement du 4e niveau. Il faut ensuite terminer un Repos long pour recommencer.",
+        "Longévité. La magie primitive que vous pratiquez ralentit votre vieillissement : votre corps ne vieillit que d'un an par décennie.",
+      ].join('\n'),
+    },
+  ],
+  options: [
+    {
+      group: 'ordre_primitif', name: 'Gardien', page: 80, minLevel: 1, prerequisite: '',
+      description: 'Combattant chevronné, vous recevez la maîtrise des armes de guerre et la formation aux armures intermédiaires.',
+      effects: [{ type: 'maitrise', kind: 'arme', key: 'Armes de guerre' }, { type: 'maitrise', kind: 'armure', key: 'Armures intermédiaires' }],
+    },
+    {
+      group: 'ordre_primitif', name: 'Mage', page: 80, minLevel: 1, prerequisite: '',
+      description:
+        "Vous connaissez un sort mineur supplémentaire de la liste du Druide. De plus, votre lien mystique vous donne un bonus aux tests d'Intelligence (Arcanes ou Nature) égal à votre modificateur de Sagesse (minimum +1).",
+    },
+    {
+      group: 'fureur_elementaire', name: 'Attaques primitives', page: 81, minLevel: 7, prerequisite: '',
+      description:
+        "Une fois à chacun de vos tours, quand vous touchez une créature avec un jet d'attaque fait avec une arme ou une attaque de Bête sous Forme sauvage, vous pouvez lui infliger 1d8 dégâts supplémentaires de feu, de foudre, de froid ou de tonnerre (au choix au moment de toucher).",
+    },
+    {
+      group: 'fureur_elementaire', name: 'Incantation puissante', page: 81, minLevel: 7, prerequisite: '',
+      description: 'Vous ajoutez votre modificateur de Sagesse aux dégâts de tout sort mineur de Druide.',
+    },
+  ],
+};
+
 /** Aptitudes par classe (clé de CLASSES). */
 export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:barbare': BARBARE,
   'class:barde': BARDE,
   'class:clerc': CLERC,
+  'class:druide': DRUIDE,
   'class:occultiste': OCCULTISTE,
 };

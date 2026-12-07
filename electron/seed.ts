@@ -224,7 +224,7 @@ const CLASS_SEEDS: ClassSeed[] = [
     weapons: 'Armes courantes', tools: "Matériel d'herboriste", armor: 'Armures légères et boucliers',
     equipment: ["Armure de cuir, bouclier, serpe, focaliseur druidique (bâton de combat), paquetage d'explorateur, matériel d'herboriste et 9 po", '50 po'],
     multi: { armor: 'Armures légères et boucliers', text: 'Dé de vie, formation aux armures légères et port des boucliers.' },
-    subclassLevel: null,
+    subclassLevel: 3, // MdJ 2024 p. 81 : « Niveau 3 : Sous-classe de Druide »
     subclasses: [
       { name: 'Cercle des Astres', page: 84 }, { name: 'Cercle de la Lune', page: 86 },
       { name: 'Cercle des Mers', page: 87 }, { name: 'Cercle de la Terre', page: 88 },
