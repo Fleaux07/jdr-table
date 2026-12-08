@@ -3267,8 +3267,267 @@ const alwaysSpell = (spell: string, freeCast: 'repos_long' | null): TraitEffect 
   type: 'sort', spell, alwaysPrepared: true, freeCast, abilityChoice: null, ability: null,
 });
 
+const oathSpellsText = (oath: string) =>
+  `La magie de votre serment veille à ce que certains sorts soient toujours disponibles : quand vous atteignez un niveau de Paladin de la table Sorts du Serment ${oath}, les sorts indiqués sont toujours préparés pour vous.`;
+
 const PALADIN: ClassFeatureSet = {
-  version: 1,
+  version: 2,
+  subclasses: {
+    // MdJ 2024 p. 151-152
+    'Serment des Anciens': {
+      description:
+        "Préservez la vie et la lumière en ce monde. Le Serment des Anciens remonte au temps des premiers elfes. Les Paladins qui prêtent ce serment vénèrent la lumière : ils placent la beauté du monde et sa préservation au-dessus des concepts d'honneur, de courage et de justice. Ils ornent souvent leur armure et leur tenue d'images de plantes en pleine croissance, de feuilles, de bois de cerf ou de fleurs, pour montrer leur engagement à préserver la vie et la lumière.\nPréceptes : préserver la lumière de l'espoir ; protéger la vie ; apprécier les arts et le rire.",
+      features: [
+        {
+          level: 3,
+          name: 'Courroux de la nature',
+          page: 151,
+          description:
+            "Par l'action Magie, vous pouvez dépenser une utilisation de votre Conduit divin pour faire apparaître des lianes spectrales autour des créatures proches. Chaque créature de votre choix que vous voyez à 4,50 m ou moins doit réussir un jet de sauvegarde de Force, sinon elle a l'état Entravé pendant 1 minute. Une créature Entravée refait le jet de sauvegarde à la fin de chacun de ses tours et met fin à l'effet sur elle-même en cas de réussite.",
+        },
+        {
+          level: 3,
+          name: 'Sorts du Serment des Anciens',
+          page: 151,
+          description: [
+            oathSpellsText('des Anciens'),
+            'Niveau 3. communication avec les animaux, frappe piégeuse',
+            'Niveau 5. foulée brumeuse, rayon de lune',
+            "Niveau 9. croissance végétale, protection contre l'énergie",
+            'Niveau 13. peau de pierre, tempête de grêle',
+            'Niveau 17. communion avec la nature, passage par les arbres',
+          ].join('\n'),
+          effects: subclassSpells([
+            [3, ['Communication avec les animaux', 'Frappe piégeuse']],
+            [5, ['Foulée brumeuse', 'Rayon de lune']],
+            [9, ['Croissance végétale', "Protection contre l'énergie"]],
+            [13, ['Peau de pierre', 'Tempête de grêle']],
+            [17, ['Communion avec la nature', 'Passage par les arbres']],
+          ]),
+        },
+        {
+          level: 7,
+          name: 'Aura de garde',
+          page: 152,
+          description:
+            "La magie des anciens pèse si fort sur vous qu'elle forme une barrière occulte qui atténue les énergies venues d'au-delà du Plan Matériel : vous et vos alliés avez la Résistance aux dégâts nécrotiques, psychiques et radiants tant que vous êtes dans votre Aura de protection.",
+        },
+        {
+          level: 15,
+          name: 'Sentinelle impérissable',
+          page: 152,
+          description: [
+            "Quand vous tombez à 0 point de vie sans être tué sur le coup, vous pouvez tomber à 1 point de vie à la place, puis récupérer un nombre de points de vie égal à trois fois votre niveau de Paladin. Il faut ensuite terminer un Repos long pour réutiliser cette aptitude.",
+            "De plus, vous ne pouvez pas être vieilli par magie, et l'âge ne marque plus votre corps.",
+          ].join('\n'),
+        },
+        {
+          level: 20,
+          name: 'Champion des Anciens',
+          page: 152,
+          description: [
+            "Par une action Bonus, vous imprégnez votre Aura de protection de puissance primordiale, ce qui vous donne les bénéfices suivants pendant 1 minute, ou jusqu'à ce que vous y mettiez fin (sans action). Il faut ensuite terminer un Repos long pour réutiliser cette aptitude. Vous pouvez aussi en récupérer l'usage en dépensant un emplacement de sort du 5e niveau (sans action).",
+            "Adversité diminuée. Les ennemis dans l'aura ont le Désavantage à leurs jets de sauvegarde contre vos sorts et vos options de Conduit divin.",
+            "Régénération. Au début de chacun de vos tours, vous récupérez 10 points de vie.",
+            "Sorts rapides. Chaque fois que vous lancez un sort dont le temps d'incantation est d'une action, vous pouvez le lancer par une action Bonus à la place.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 152-153
+    'Serment de Dévotion': {
+      description:
+        "Défendez les idéaux d'ordre et de justice. Le Serment de Dévotion lie les Paladins aux idéaux de justice et d'ordre. Ces Paladins sont l'incarnation vivante du preux chevalier en armure étincelante. Ils respectent un code de conduite très strict, et certains, pour le meilleur ou pour le pire, imposent la même rigueur au reste du monde. Beaucoup de ceux qui prêtent ce serment sont les fidèles d'une divinité Loyale Bonne et mesurent leur dévotion à l'aune des préceptes de ce dieu. D'autres prennent les anges pour idéal et ornent leur casque ou leurs armoiries d'ailes angéliques.\nPréceptes : que sa parole ait toujours valeur de promesse ; protéger les faibles et ne jamais avoir peur d'agir ; montrer l'exemple par des actes honorables.",
+      features: [
+        {
+          level: 3,
+          name: 'Arme sacrée',
+          page: 153,
+          description: [
+            "Quand vous faites l'action Attaque, vous pouvez dépenser une utilisation de votre Conduit divin pour imprégner d'énergie positive une arme de corps à corps que vous tenez. Pendant 10 minutes, ou jusqu'à ce que vous réutilisiez cette aptitude, vous ajoutez votre modificateur de Charisme aux jets d'attaque faits avec cette arme (bonus minimal de +1), et chaque fois que vous touchez avec elle, elle inflige au choix son type de dégâts normal ou des dégâts radiants.",
+            "L'arme émet aussi une Lumière vive sur 6 m et une Lumière faible sur 6 m de plus.",
+            "Vous pouvez mettre fin à cet effet plus tôt (sans action). L'effet prend fin aussi si vous ne portez plus l'arme.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: 'Sorts du Serment de Dévotion',
+          page: 153,
+          description: [
+            oathSpellsText('de Dévotion'),
+            'Niveau 3. bouclier de la foi, protection contre le mal et le bien',
+            'Niveau 5. aide, zone de vérité',
+            "Niveau 9. dissipation de la magie, lueur d'espoir",
+            'Niveau 13. gardien de la foi, liberté de mouvement',
+            'Niveau 17. colonne de flamme, communion',
+          ].join('\n'),
+          effects: subclassSpells([
+            [3, ['Bouclier de la foi', 'Protection contre le mal et le bien']],
+            [5, ['Aide', 'Zone de vérité']],
+            [9, ['Dissipation de la magie', "Lueur d'espoir"]],
+            [13, ['Gardien de la foi', 'Liberté de mouvement']],
+            [17, ['Colonne de flamme', 'Communion']],
+          ]),
+        },
+        {
+          level: 7,
+          name: 'Aura de dévotion',
+          page: 153,
+          description:
+            "Vous et vos alliés êtes immunisés contre l'état Charmé tant que vous êtes dans votre Aura de protection. Si un allié Charmé entre dans l'aura, cet état n'a plus d'effet sur lui tant qu'il y reste.",
+        },
+        {
+          level: 15,
+          name: 'Châtiment de protection',
+          page: 153,
+          description:
+            "Votre châtiment magique rayonne désormais d'énergie protectrice. Chaque fois que vous lancez châtiment divin, vous et vos alliés avez un Abri partiel dans votre Aura de protection jusqu'au début de votre tour suivant. L'aura a ce bénéfice même pour vous.",
+        },
+        {
+          level: 20,
+          name: 'Nimbe sacré',
+          page: 153,
+          description: [
+            "Par une action Bonus, vous renforcez votre Aura de protection d'une puissance sacrée, ce qui vous donne les bénéfices suivants pendant 10 minutes, ou jusqu'à ce que vous y mettiez fin (sans action). Il faut ensuite terminer un Repos long pour réutiliser cette aptitude. Vous pouvez aussi en récupérer l'usage en dépensant un emplacement de sort du 5e niveau (sans action).",
+            "Dégâts radiants. Chaque fois qu'un ennemi commence son tour dans l'aura, il subit des dégâts radiants égaux à votre modificateur de Charisme + votre bonus de maîtrise.",
+            "Lumière du soleil. L'aura est emplie d'une Lumière vive qui est la lumière du soleil.",
+            "Périmètre sacré. Vous avez l'Avantage à tout jet de sauvegarde imposé par un Fiélon ou un Mort-vivant.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 153-154
+    'Serment de Gloire': {
+      description:
+        "Visez les sommets de l'héroïsme. Les Paladins qui prêtent le Serment de Gloire sont convaincus qu'eux-mêmes et leurs compagnons sont voués à la gloire par l'héroïsme. Ils s'entraînent sans relâche et épaulent leurs amis pour que tous soient prêts quand le destin appellera.\nPréceptes : se faire connaître par ses exploits ; affronter les épreuves avec courage ; inspirer les autres à rechercher la gloire.",
+      features: [
+        {
+          level: 3,
+          name: "Athlète d'exception",
+          page: 153,
+          description:
+            "Par une action Bonus, vous pouvez dépenser une utilisation de votre Conduit divin pour renforcer vos capacités athlétiques. Pendant 1 heure, vous avez l'Avantage aux tests de Force (Athlétisme) et de Dextérité (Acrobaties), et la distance de vos sauts en longueur et en hauteur augmente de 3 m (ce déplacement est dépensé normalement).",
+        },
+        {
+          level: 3,
+          name: "Châtiment d'exaltation",
+          page: 153,
+          description:
+            "Juste après avoir lancé châtiment divin, vous pouvez dépenser une utilisation de votre Conduit divin pour répartir des points de vie temporaires entre des créatures de votre choix à 9 m ou moins, vous compris. Le total des points de vie temporaires est égal à 2d8 + votre niveau de Paladin, répartis comme vous le voulez.",
+        },
+        {
+          level: 3,
+          name: 'Sorts du Serment de Gloire',
+          page: 153,
+          description: [
+            oathSpellsText('de Gloire'),
+            'Niveau 3. héroïsme, rayon traçant',
+            'Niveau 5. amélioration de caractéristique, arme magique',
+            "Niveau 9. hâte, protection contre l'énergie",
+            'Niveau 13. compulsion, liberté de mouvement',
+            'Niveau 17. mythes et légendes, présence royale de Yolane',
+          ].join('\n'),
+          effects: subclassSpells([
+            [3, ['Héroïsme', 'Rayon traçant']],
+            [5, ['Amélioration de caractéristique', 'Arme magique']],
+            [9, ['Hâte', "Protection contre l'énergie"]],
+            [13, ['Compulsion', 'Liberté de mouvement']],
+            [17, ['Mythes et légendes', 'Présence royale de Yolane']],
+          ]),
+        },
+        {
+          level: 7,
+          name: "Aura d'entrain",
+          page: 153,
+          description: [
+            'Votre Vitesse augmente de 3 m.',
+            "De plus, chaque fois qu'un allié entre dans votre Aura de protection pour la première fois lors d'un tour, ou y commence son tour, sa Vitesse augmente de 3 m jusqu'à la fin de son tour suivant.",
+          ].join('\n'),
+        },
+        {
+          level: 15,
+          name: 'Défense glorieuse',
+          page: 154,
+          description: [
+            "Vous pouvez transformer votre défense en ripostes fulgurantes. Quand une créature que vous voyez à 3 m ou moins (ou vous-même) est touchée par un jet d'attaque, vous pouvez utiliser votre Réaction pour donner à la cible un bonus à la CA contre cette attaque, ce qui peut la faire rater. Le bonus est égal à votre modificateur de Charisme (+1 au minimum). Si l'attaque rate, vous pouvez faire une attaque avec une arme contre l'assaillant dans le cadre de cette Réaction, s'il est à portée de votre arme.",
+            "Vous pouvez utiliser cette aptitude autant de fois que votre modificateur de Charisme (une fois au minimum), et vous récupérez ces utilisations en terminant un Repos long.",
+          ].join('\n'),
+        },
+        {
+          level: 20,
+          name: 'Légende vivante',
+          page: 154,
+          description: [
+            "Vous pouvez vous dépasser en puisant dans la légende (exagérée ou non) de vos plus grands exploits. Par une action Bonus, vous recevez les bénéfices suivants pendant 10 minutes. Il faut ensuite terminer un Repos long pour réutiliser cette aptitude. Vous pouvez aussi en récupérer l'usage en dépensant un emplacement de sort du 5e niveau (sans action).",
+            "Charismatique. Vous êtes nimbé d'une présence d'outre-monde : vous avez l'Avantage à tous les tests de Charisme.",
+            "Frappe infaillible. Une fois à chacun de vos tours, quand vous ratez un jet d'attaque avec une arme, vous pouvez décider que l'attaque touche.",
+            "Relance des jets de sauvegarde. Si vous ratez un jet de sauvegarde, vous pouvez utiliser votre Réaction pour le relancer. Vous devez garder le nouveau jet.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 154-155
+    'Serment de Vengeance': {
+      description:
+        "Châtiez les scélérats à tout prix. Le Serment de Vengeance est l'engagement solennel de punir ceux qui ont commis de graves méfaits. Quand les armées du mal massacrent des villageois sans défense, quand un tyran défie la volonté des dieux, quand une guilde de voleurs devient trop violente, quand un dragon se déchaîne dans la campagne : en ces heures sombres, des Paladins se lèvent pour prêter le Serment de Vengeance et redresser les torts.\nPréceptes : être sans pitié envers les scélérats ; lutter contre l'injustice et ses causes ; porter secours aux victimes de l'injustice.",
+      features: [
+        {
+          level: 3,
+          name: 'Sorts du Serment de Vengeance',
+          page: 154,
+          description: [
+            oathSpellsText('de Vengeance'),
+            'Niveau 3. imprécation, marque du chasseur',
+            'Niveau 5. foulée brumeuse, immobilisation de personne',
+            "Niveau 9. hâte, protection contre l'énergie",
+            'Niveau 13. bannissement, porte dimensionnelle',
+            'Niveau 17. immobilisation de monstre, scrutation',
+          ].join('\n'),
+          // MdJ 2024 p. 155 (table Sorts du Serment de Vengeance)
+          effects: subclassSpells([
+            [3, ['Imprécation', 'Marque du chasseur']],
+            [5, ['Foulée brumeuse', 'Immobilisation de personne']],
+            [9, ['Hâte', "Protection contre l'énergie"]],
+            [13, ['Bannissement', 'Porte dimensionnelle']],
+            [17, ['Immobilisation de monstre', 'Scrutation']],
+          ]),
+        },
+        {
+          level: 3,
+          name: "Vœu d'hostilité",
+          page: 155,
+          description: [
+            "Quand vous faites l'action Attaque, vous pouvez dépenser une utilisation de votre Conduit divin pour prononcer un vœu d'hostilité contre une créature que vous voyez à 9 m ou moins. Vous avez l'Avantage aux jets d'attaque contre elle pendant 1 minute, ou jusqu'à ce que vous réutilisiez cette aptitude.",
+            "Si la créature tombe à 0 point de vie avant la fin du vœu, vous pouvez le transférer sur une autre créature à 9 m ou moins de vous (sans action).",
+          ].join('\n'),
+        },
+        {
+          level: 7,
+          name: 'Vengeur implacable',
+          page: 155,
+          description:
+            "Votre concentration surnaturelle vous permet d'empêcher la retraite d'un ennemi. Quand vous touchez une créature avec une attaque d'opportunité, vous pouvez réduire sa Vitesse à 0 jusqu'à la fin du tour en cours. Vous pouvez ensuite vous déplacer d'au plus la moitié de votre Vitesse dans le cadre de la même Réaction. Ce déplacement ne provoque pas d'attaques d'opportunité.",
+        },
+        {
+          level: 15,
+          name: 'Esprit de la vengeance',
+          page: 155,
+          description:
+            "Juste après qu'une créature soumise à votre Vœu d'hostilité a touché ou raté avec un jet d'attaque, vous pouvez utiliser votre Réaction pour faire contre elle une attaque de corps à corps si elle est à portée.",
+        },
+        {
+          level: 20,
+          name: 'Ange vengeur',
+          page: 155,
+          description: [
+            "Par une action Bonus, vous recevez les bénéfices suivants pendant 10 minutes, ou jusqu'à ce que vous y mettiez fin (sans action). Il faut ensuite terminer un Repos long pour réutiliser cette aptitude. Vous pouvez aussi en récupérer l'usage en dépensant un emplacement de sort du 5e niveau (sans action).",
+            "Aura effrayante. Chaque fois qu'un ennemi commence son tour dans votre Aura de protection, il doit réussir un jet de sauvegarde de Sagesse, sinon il a l'état Effrayé pendant 1 minute, ou jusqu'à ce qu'il subisse des dégâts. Les jets d'attaque contre la créature Effrayée ont l'Avantage.",
+            "Vol. Des ailes spectrales vous poussent dans le dos : vous avez une Vitesse de vol de 18 m et pouvez faire du vol stationnaire.",
+          ].join('\n'),
+        },
+      ],
+    },
+  },
   features: [
     {
       level: 1,
