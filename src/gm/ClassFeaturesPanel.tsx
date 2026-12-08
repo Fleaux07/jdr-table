@@ -84,7 +84,7 @@ export function ClassFeaturesPanel({ c, k, info, update, featCatalog, spells }: 
         return (
           <details key={f.id} className="cs-feat" open={todo}>
             <summary>
-              <b>{f.name}</b> <span className="muted small">· niv. {f.level}</span>
+              <b>{f.name}</b> <span className="muted small">· niv. {f.level}{f.subclassId ? ` · ${k.subclass}` : ''}</span>
               {todo && <span className="warn small"> · choix à faire</span>}
             </summary>
             {paragraphs(f.description)}

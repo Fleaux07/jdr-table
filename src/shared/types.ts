@@ -925,6 +925,7 @@ export type TraitEffect =
       // clé du choix (effet « choix ») qui donne sa caractéristique d'incantation, cherché dans tous les traits de l'espèce
       abilityChoice: string | null;
       ability: Ability | null; // caractéristique fixée par le livre (null = celle du choix)
+      minLevel?: number; // sort d'une aptitude de classe : niveau de classe à partir duquel il est préparé (Sorts du Fiélon)
     }
   | {
       // Utilisations limitées du trait (Souffle, Mains guérisseuses…)

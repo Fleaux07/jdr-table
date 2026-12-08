@@ -26,7 +26,15 @@ export interface ClassFeatureSet {
   version: number; // augmente quand les aptitudes de la classe changent ici
   features: FeatureSeed[];
   options: OptionSeed[];
+  // Sous-classes (lot 4), par nom exact du catalogue : présentation et aptitudes par niveau de classe
+  subclasses?: Record<string, { description: string; features: FeatureSeed[] }>;
 }
+
+/** Table « Sorts du … » d'une sous-classe : sorts toujours préparés à partir du niveau de classe indiqué. */
+const subclassSpells = (table: [number, string[]][]): TraitEffect[] =>
+  table.flatMap(([minLevel, spells]) =>
+    spells.map((spell): TraitEffect => ({ type: 'sort', spell, alwaysPrepared: true, freeCast: null, abilityChoice: null, ability: null, minLevel })),
+  );
 
 // Repris tels quels par toutes les classes (le texte est le même partout)
 // MdJ 2024 p. 137 (Occultiste ; même texte dans chaque classe)
@@ -94,7 +102,63 @@ const arcanumChoices: TraitEffect[] = [[11, 6], [13, 7], [15, 8], [17, 9]].map((
 }));
 
 const OCCULTISTE: ClassFeatureSet = {
-  version: 3,
+  version: 4,
+  subclasses: {
+    // MdJ 2024 p. 143-144
+    'Protecteur Fiélon': {
+      description:
+        "Concluez un accord avec les Plans Inférieurs. Ce pacte vous permet de puiser dans les Plans Inférieurs, les royaumes de la perdition : un marché conclu avec un seigneur démon comme Démogorgon ou Orcus, un archidiable comme Asmodée, ou encore un diantrefosse, un balor, un yugoloth ou une guenaude nocturne particulièrement puissante. Les visées de ce protecteur sont maléfiques : corruption ou destruction de toute chose, vous compris, et votre destin personnel peut s'opposer à ces objectifs.",
+      features: [
+        {
+          level: 3,
+          name: 'Bénédiction du ténébreux',
+          page: 143,
+          description:
+            "Quand vous réduisez un adversaire à 0 point de vie, vous recevez autant de points de vie temporaires que votre modificateur de Charisme + votre niveau d'Occultiste (1 au minimum). Vous en profitez aussi quand quelqu'un d'autre réduit à 0 point de vie un adversaire à 3 m ou moins de vous.",
+        },
+        {
+          level: 3,
+          name: 'Sorts du Fiélon',
+          page: 143,
+          description: [
+            "La magie de votre protecteur vous donne des sorts toujours disponibles : quand vous atteignez un niveau d'Occultiste de la table Sorts du Fiélon, les sorts indiqués sont toujours préparés pour vous.",
+            'Niveau 3. injonction, mains brûlantes, rayon ardent, suggestion',
+            'Niveau 5. boule de feu, nuage nauséabond',
+            'Niveau 7. bouclier de feu, mur de feu',
+            "Niveau 9. fléau d'insectes, quête",
+          ].join('\n'),
+          effects: subclassSpells([
+            [3, ['Injonction', 'Mains brûlantes', 'Rayon ardent', 'Suggestion']],
+            [5, ['Boule de feu', 'Nuage nauséabond']],
+            [7, ['Bouclier de feu', 'Mur de feu']],
+            [9, ["Fléau d'insectes", 'Quête']],
+          ]),
+        },
+        {
+          level: 6,
+          name: 'Chance du ténébreux',
+          page: 143,
+          description:
+            "Vous pouvez demander à votre protecteur de modifier le destin en votre faveur. Quand vous faites un test de caractéristique ou un jet de sauvegarde, vous pouvez ajouter 1d10 au jet. Vous pouvez le décider après avoir vu le jet, mais avant que ses effets ne s'appliquent.\nVous pouvez utiliser cette aptitude autant de fois que votre modificateur de Charisme (une fois au minimum), mais pas plus d'une fois par jet. Vous récupérez les utilisations en terminant un Repos long.",
+        },
+        {
+          level: 10,
+          name: 'Résistance fiélonne',
+          page: 144,
+          description:
+            "Choisissez un type de dégâts autre que force chaque fois que vous terminez un Repos court ou long. Vous avez la Résistance à ce type de dégâts jusqu'à ce que vous en choisissiez un autre avec cette aptitude.",
+          effects: [{ type: 'choix', key: 'resistance_fielonne', label: 'Résistance fiélonne : type de dégâts (sauf force)', kind: 'texte', options: [], count: 1, minLevel: 10 }],
+        },
+        {
+          level: 14,
+          name: 'Traversée des enfers',
+          page: 144,
+          description:
+            "Une fois par tour, quand vous touchez une créature avec un jet d'attaque, vous pouvez tenter de la projeter instantanément dans les Plans Inférieurs. Elle doit réussir un jet de sauvegarde de Charisme contre votre DD de sauvegarde des sorts, sinon elle disparaît, précipitée dans un paysage de cauchemar. Si elle n'est pas un Fiélon, elle subit 8d10 dégâts psychiques. Elle a l'état Neutralisé jusqu'à la fin de votre tour suivant, puis revient dans l'espace qu'elle occupait ou dans l'espace inoccupé le plus proche.\nIl faut ensuite terminer un Repos long, ou dépenser un emplacement de Magie de pacte (sans action), pour réutiliser cette aptitude.",
+        },
+      ],
+    },
+  },
   features: [
     {
       level: 1,

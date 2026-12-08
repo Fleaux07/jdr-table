@@ -1661,15 +1661,15 @@ export function openDatabase(dataDir: string) {
     const MDJ = (p: number) => `Manuel des joueurs 2024, p. ${p}`;
     const optionNames = (group: string) => set.options.filter((o) => o.group === group).map((o) => o.name);
     const keep: string[] = [];
-    const put = (id: string, kind: 'aptitude' | 'option', grp: string, name: string, description: string, level: number, prerequisite: string, effects: TraitEffect[], page: number, order: number) => {
+    const put = (id: string, kind: 'aptitude' | 'option', grp: string, name: string, description: string, level: number, prerequisite: string, effects: TraitEffect[], page: number, order: number, subclassId: string | null = null) => {
       keep.push(id);
       db.prepare(
         `INSERT INTO class_features (id, class_id, subclass_id, kind, grp, name, description, level, prerequisite, effects, source, sort_order)
-         VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, grp = excluded.grp, name = excluded.name, description = excluded.description,
-           level = excluded.level, prerequisite = excluded.prerequisite, effects = excluded.effects, source = excluded.source,
-           sort_order = excluded.sort_order`,
-      ).run(id, classId, kind, grp, name, description, level, prerequisite, json(effects), MDJ(page), order);
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET subclass_id = excluded.subclass_id, kind = excluded.kind, grp = excluded.grp, name = excluded.name,
+           description = excluded.description, level = excluded.level, prerequisite = excluded.prerequisite, effects = excluded.effects,
+           source = excluded.source, sort_order = excluded.sort_order`,
+      ).run(id, classId, subclassId, kind, grp, name, description, level, prerequisite, json(effects), MDJ(page), order);
     };
     set.features.forEach((f, i) => {
       // Les choix d'option proposent les options du groupe (noms du livre)
@@ -1679,7 +1679,16 @@ export function openDatabase(dataDir: string) {
     set.options.forEach((o, i) =>
       put(`${classKey}/option/${o.group}/${o.name.toLowerCase()}`, 'option', o.group, o.name, o.description, o.minLevel, o.prerequisite, o.effects ?? [], o.page, i),
     );
-    const old = (db.prepare('SELECT id FROM class_features WHERE class_id = ? AND subclass_id IS NULL').all(classId) as Row[]).map((r) => String(r.id));
+    // Sous-classes (lot 4) : aptitudes liées à la sous-classe du catalogue, retrouvée par son nom
+    for (const [subName, sub] of Object.entries(set.subclasses ?? {})) {
+      const row = db.prepare('SELECT id FROM subclasses WHERE class_id = ? AND name = ? COLLATE NOCASE').get(classId, subName) as Row | undefined;
+      if (!row) throw new Error(`Sous-classe inconnue « ${subName} » (${classKey})`);
+      db.prepare(`UPDATE subclasses SET description = ?, updated_at = datetime('now') WHERE id = ?`).run(sub.description, String(row.id));
+      sub.features.forEach((f, i) =>
+        put(`${classKey}/${subName.toLowerCase()}/${f.level}/${f.name.toLowerCase()}`, 'aptitude', '', f.name, f.description, f.level, '', f.effects ?? [], f.page, 100 + i, String(row.id)),
+      );
+    }
+    const old = (db.prepare('SELECT id FROM class_features WHERE class_id = ?').all(classId) as Row[]).map((r) => String(r.id));
     for (const id of old.filter((x) => !keep.includes(x))) db.prepare('DELETE FROM class_features WHERE id = ?').run(id);
   }
 
@@ -2414,6 +2423,7 @@ export function openDatabase(dataDir: string) {
         for (const e of f.effects) {
           // Sort fixe de l'aptitude (Verbe de la création du Barde, MdJ 2024 p. 61 : toujours préparés)
           if (e.type === 'sort') {
+            if ((e.minLevel ?? 1) > Number(r.level)) continue;
             grantSpell(spells, e.spell, { grantedBy: `${k.name} · ${f.name}`, alwaysPrepared: e.alwaysPrepared, freeCast: e.freeCast, ability: e.ability ?? k.spellAbility });
             continue;
           }
