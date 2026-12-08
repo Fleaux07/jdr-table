@@ -330,7 +330,7 @@ const CLASS_SEEDS: ClassSeed[] = [
       skill: true, tools: 'Outils de voleur', armor: 'Armures légères',
       text: "Dé de vie, maîtrise d'une compétence de votre choix dans la liste des compétences du Roublard, maîtrise des outils de voleur et formation aux armures légères.",
     },
-    subclassLevel: null,
+    subclassLevel: 3, // MdJ 2024 p. 168 : « Niveau 3 : Sous-classe de Roublard »
     subclasses: [
       { name: 'Âme acérée', page: 170 }, { name: 'Arnaqueur arcanique', page: 172 }, { name: 'Assassin', page: 174 }, { name: 'Voleur', page: 175 },
     ],

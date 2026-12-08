@@ -1535,6 +1535,153 @@ const RODEUR: ClassFeatureSet = {
   options: [],
 };
 
+// ------------------------------------------------------------------ Roublard (MdJ 2024 p. 167-169)
+
+const rogueExpertise = (level: number): TraitEffect => ({
+  type: 'choix', key: `expertise_${level}`, label: `Expertise (niveau ${level}) : 2 compétences maîtrisées`, kind: 'competence',
+  options: [], count: 2, grants: 'expertise', minLevel: level,
+});
+
+const ROUBLARD: ClassFeatureSet = {
+  version: 1,
+  features: [
+    {
+      level: 1,
+      name: 'Argot des voleurs',
+      page: 167,
+      description: "Vous avez appris diverses langues auprès des communautés où vous avez fait vos armes de Roublard. Vous connaissez l'argot des voleurs et une autre langue de votre choix, parmi les tables des langues du chapitre 2.",
+      effects: [{ type: 'choix', key: 'langue', label: 'Langue (en plus de l\'argot des voleurs)', kind: 'langue', options: [], count: 1, minLevel: 1 }],
+    },
+    {
+      level: 1,
+      name: 'Attaque sournoise',
+      page: 167,
+      description: [
+        "Vous savez frapper subtilement en profitant des moments d'inattention de l'adversaire. Une fois par tour, vous pouvez infliger 1d6 dégâts supplémentaires à une créature que vous touchez avec un jet d'attaque fait avec l'Avantage, si l'attaque utilise une arme ayant la propriété Finesse ou À distance. Ces dégâts sont du même type que ceux de l'arme.",
+        "Vous n'avez pas besoin de l'Avantage si au moins un de vos alliés est à 1,50 m ou moins de la cible, que cet allié n'a pas l'état Neutralisé et que vous n'avez pas le Désavantage au jet d'attaque.",
+        "Ces dégâts supplémentaires augmentent avec votre niveau de Roublard (colonne Attaque sournoise).",
+      ].join('\n'),
+      // MdJ 2024 p. 168 : colonne Attaque sournoise (1d6 au niveau 1, +1d6 tous les deux niveaux)
+      effects: [scale('Attaque sournoise', Array.from({ length: 20 }, (_, i): [number, string] => [i + 1, `${Math.ceil((i + 1) / 2)}d6`]))],
+    },
+    {
+      level: 1,
+      name: "Bottes d'arme",
+      page: 167,
+      description:
+        "Votre entraînement martial vous permet d'utiliser la botte de deux types d'arme de votre choix que vous maîtrisez, par exemple la dague et l'arc court.\nEn terminant un Repos long, vous pouvez changer ces types d'arme : par exemple, prendre les bottes du cimeterre et de l'épée courte.",
+    },
+    {
+      level: 1,
+      name: 'Expertise',
+      page: 167,
+      description:
+        "Vous recevez l'Expertise dans deux de vos maîtrises de compétence, au choix. Escamotage et Discrétion sont recommandées si vous les maîtrisez.\nAu niveau 6 de Roublard, vous recevez l'Expertise dans deux autres de vos maîtrises de compétence, au choix.",
+      effects: [rogueExpertise(1), rogueExpertise(6)],
+    },
+    {
+      level: 2,
+      name: 'Ruse',
+      page: 168,
+      description: "Votre vivacité d'esprit et votre agilité vous permettent d'agir vite. À votre tour, vous pouvez prendre l'une de ces actions par une action Bonus : Désengagement, Furtivité ou Pointe.",
+    },
+    {
+      level: 3,
+      name: 'Sous-classe de Roublard',
+      page: 168,
+      description:
+        "Vous choisissez une sous-classe de Roublard : Âme acérée, Arnaqueur arcanique, Assassin ou Voleur. Elle vous donne des aptitudes à certains niveaux de Roublard, jusqu'à votre niveau actuel.",
+    },
+    {
+      level: 3,
+      name: 'Visée appliquée',
+      page: 168,
+      description:
+        "Par une action Bonus, vous vous donnez l'Avantage à votre prochain jet d'attaque du tour. Vous ne pouvez le faire que si vous ne vous êtes pas déplacé pendant ce tour, et votre Vitesse tombe ensuite à 0 jusqu'à la fin du tour.",
+    },
+    // MdJ 2024 p. 168 : niveaux 4, 8, 10, 12 et 16
+    ...ASI('de Roublard', [4, 8, 10, 12, 16], 168),
+    {
+      level: 5,
+      name: 'Esquive instinctive',
+      page: 168,
+      description: "Quand un assaillant que vous voyez vous touche avec un jet d'attaque, vous pouvez jouer votre Réaction pour réduire de moitié les dégâts de cette attaque (arrondis à l'inférieur).",
+    },
+    {
+      level: 5,
+      name: 'Frappe malicieuse',
+      page: 168,
+      description: [
+        "Vous avez trouvé des façons astucieuses d'utiliser votre Attaque sournoise. Quand vous infligez ses dégâts, vous pouvez y ajouter l'un des effets de Frappe malicieuse ci-dessous. Chaque effet a un coût en dés : le nombre de dés d'Attaque sournoise auxquels vous renoncez. Vous retirez ces dés avant le jet, et l'effet se produit juste après que les dégâts de l'attaque ont été infligés. Par exemple, pour l'effet Poison, retirez 1d6 aux dégâts d'Attaque sournoise avant de les lancer.",
+        "Si un effet demande un jet de sauvegarde, le DD est égal à 8 + votre modificateur de Dextérité + votre bonus de maîtrise.",
+        "Croc-en-jambe (coût : 1d6). Si la cible est de taille G ou inférieure, elle doit réussir un jet de sauvegarde de Dextérité, sinon elle a l'état À terre.",
+        "Poison (coût : 1d6). Vous ajoutez une toxine au coup : la cible fait un jet de sauvegarde de Constitution. En cas d'échec, elle a l'état Empoisonné pendant 1 minute ; elle refait le jet à la fin de chacun de ses tours et met fin à l'effet en cas de réussite. Il faut avoir un matériel d'empoisonneur sur vous.",
+        "Repli (coût : 1d6). Juste après l'attaque, vous vous déplacez de la moitié de votre Vitesse au plus, sans provoquer d'attaques d'Opportunité.",
+      ].join('\n'),
+    },
+    {
+      level: 6,
+      name: 'Expertise (niveau 6)',
+      page: 167,
+      description: "Vous recevez l'Expertise dans deux autres de vos maîtrises de compétence, au choix (voir Expertise, niveau 1).",
+    },
+    {
+      level: 7,
+      name: 'Esquive totale',
+      page: 169,
+      description:
+        "Quand un effet vous permet un jet de sauvegarde de Dextérité pour ne subir que la moitié des dégâts, vous ne subissez aucun dégât en cas de réussite et seulement la moitié en cas d'échec.\nVous ne profitez pas de cette aptitude si vous avez l'état Neutralisé.",
+    },
+    {
+      level: 7,
+      name: 'Savoir-faire',
+      page: 169,
+      description: "Quand vous faites un test de caractéristique avec une compétence ou un outil que vous maîtrisez, vous pouvez considérer tout résultat de 9 ou moins au d20 comme un 10.",
+    },
+    {
+      level: 11,
+      name: 'Frappe malicieuse améliorée',
+      page: 169,
+      description: "Quand vous infligez des dégâts d'Attaque sournoise, vous pouvez utiliser jusqu'à deux effets de Frappe malicieuse, en payant le coût en dés de chacun.",
+    },
+    {
+      level: 14,
+      name: 'Coups vicieux',
+      page: 169,
+      description: [
+        "Vous avez appris de nouvelles bottes pour « agrémenter » votre Attaque sournoise. Ces effets s'ajoutent à vos options de Frappe malicieuse.",
+        "Assommer (coût : 6d6). La cible doit réussir un jet de sauvegarde de Constitution, sinon elle a l'état Inconscient pendant 1 minute ou jusqu'à ce qu'elle subisse des dégâts. Elle refait le jet à la fin de chacun de ses tours et met fin à l'état en cas de réussite.",
+        "Aveugler (coût : 3d6). La cible doit réussir un jet de sauvegarde de Dextérité, sinon elle a l'état Aveuglé jusqu'à la fin de son tour suivant.",
+        "Hébéter (coût : 2d6). La cible doit réussir un jet de sauvegarde de Constitution, sinon à son tour suivant elle ne peut faire qu'une de ces choses : se déplacer, prendre une action ou prendre une action Bonus.",
+      ].join('\n'),
+    },
+    {
+      level: 15,
+      name: 'Esprit fuyant',
+      page: 169,
+      description: 'Votre esprit retors est particulièrement difficile à contrôler : vous recevez la maîtrise des jets de sauvegarde de Sagesse et de Charisme.',
+      effects: [
+        { type: 'maitrise', kind: 'sauvegarde', key: 'wis' },
+        { type: 'maitrise', kind: 'sauvegarde', key: 'cha' },
+      ],
+    },
+    {
+      level: 18,
+      name: 'Insaisissable',
+      page: 169,
+      description: "Vous êtes si agile que vos assaillants ont rarement le dessus : aucun jet d'attaque contre vous ne peut avoir l'Avantage, sauf si vous avez l'état Neutralisé.",
+    },
+    EPIC(169, "Faveur de l'esprit nocturne"),
+    {
+      level: 20,
+      name: 'Coup de chance',
+      page: 169,
+      description: "Vous avez le don de réussir quand l'enjeu est grand. Si vous ratez un Test d20, vous pouvez transformer le résultat du d20 en 20.\nIl faut ensuite terminer un Repos court ou long pour recommencer.",
+    },
+  ],
+  options: [],
+};
+
 /** Aptitudes par classe (clé de CLASSES). */
 export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:barbare': BARBARE,
@@ -1547,5 +1694,6 @@ export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:moine': MOINE,
   'class:paladin': PALADIN,
   'class:rodeur': RODEUR,
+  'class:roublard': ROUBLARD,
   'class:occultiste': OCCULTISTE,
 };
