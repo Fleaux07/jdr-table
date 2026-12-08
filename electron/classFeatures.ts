@@ -102,8 +102,131 @@ const arcanumChoices: TraitEffect[] = [[11, 6], [13, 7], [15, 8], [17, 9]].map((
 }));
 
 const OCCULTISTE: ClassFeatureSet = {
-  version: 4,
+  version: 5,
   subclasses: {
+    // MdJ 2024 p. 141-142
+    'Protecteur Archifée': {
+      description:
+        "Négociez avec une Fée capricieuse. Ce pacte vous permet de puiser dans le pouvoir de la Féerie : vous avez conclu un accord avec une archifée, par exemple le Prince du Gel, la Reine de l'Air et des Ténèbres (souveraine de la cour du Crépuscule), Titania de la cour du Soleil, ou encore une guenaude ancienne. Ou bien vous avez fait appel à un large éventail de fées, en nouant tout un réseau de faveurs et de dettes. Quel qu'il soit, votre protecteur est aussi imprévisible que capricieux.",
+      features: [
+        {
+          level: 3,
+          name: 'Foulée des fées',
+          page: 141,
+          description: [
+            "Votre protecteur vous permet de passer d'un plan à l'autre. Vous pouvez lancer foulée brumeuse sans dépenser d'emplacement de sort, autant de fois que votre modificateur de Charisme (une fois au minimum), et vous récupérez ces utilisations en terminant un Repos long.",
+            "Chaque fois que vous lancez ce sort, vous pouvez aussi choisir un des effets suivants.",
+            "Foulée provocatrice. Les créatures à 1,50 m ou moins de l'espace que vous venez de quitter doivent réussir un jet de sauvegarde de Sagesse contre votre DD de sauvegarde des sorts, sinon elles ont le Désavantage à leurs jets d'attaque contre toute créature autre que vous jusqu'au début de votre tour suivant.",
+            "Foulée revigorante. Juste après votre téléportation, vous-même ou une créature que vous voyez à 3 m ou moins recevez 1d10 points de vie temporaires.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: "Sorts de l'Archifée",
+          page: 141,
+          description: [
+            "La magie de votre protecteur vous donne des sorts toujours disponibles : quand vous atteignez un niveau d'Occultiste de la table Sorts de l'Archifée, les sorts indiqués sont toujours préparés pour vous.",
+            'Niveau 3. apaisement des émotions, force fantasmagorique, foulée brumeuse, lueurs féeriques, sommeil',
+            'Niveau 5. clignotement, croissance végétale',
+            'Niveau 7. domination de bête, invisibilité suprême',
+            'Niveau 9. apparence trompeuse, domination de personne',
+          ].join('\n'),
+          // MdJ 2024 p. 142 (table Sorts de l'Archifée)
+          effects: subclassSpells([
+            [3, ['Apaisement des émotions', 'Force fantasmagorique', 'Foulée brumeuse', 'Lueurs féeriques', 'Sommeil']],
+            [5, ['Clignotement', 'Croissance végétale']],
+            [7, ['Domination de bête', 'Invisibilité suprême']],
+            [9, ['Apparence trompeuse', 'Domination de personne']],
+          ]),
+        },
+        {
+          level: 6,
+          name: 'Échappatoire brumeuse',
+          page: 142,
+          description: [
+            "Vous pouvez lancer foulée brumeuse avec votre Réaction quand vous subissez des dégâts.",
+            "Ces effets s'ajoutent aussi à vos options de Foulée des fées.",
+            "Foulée de disparition. Vous avez l'état Invisible jusqu'au début de votre tour suivant, ou jusqu'à ce que vous fassiez un jet d'attaque, infligiez des dégâts ou lanciez un sort.",
+            "Foulée effroyable. Les créatures à 1,50 m ou moins de l'espace que vous venez de quitter ou de celui où vous apparaissez (au choix) doivent réussir un jet de sauvegarde de Sagesse contre votre DD de sauvegarde des sorts, sinon elles subissent 2d10 dégâts psychiques.",
+          ].join('\n'),
+        },
+        {
+          level: 10,
+          name: 'Charmantes défenses',
+          page: 142,
+          description: [
+            "Votre protecteur vous apprend à protéger votre corps et votre esprit. Vous êtes immunisé contre l'état Charmé.",
+            "De plus, juste après qu'une créature que vous voyez vous touche avec un jet d'attaque, vous pouvez utiliser votre Réaction pour réduire de moitié les dégâts que vous subissez (arrondi à l'inférieur) et forcer l'assaillant à faire un jet de sauvegarde de Sagesse contre votre DD de sauvegarde des sorts. En cas d'échec, il subit autant de dégâts psychiques que les dégâts qu'il vous a infligés.",
+            "Il faut ensuite terminer un Repos long, ou dépenser un emplacement de Magie de pacte (sans action), pour réutiliser cette Réaction.",
+          ].join('\n'),
+        },
+        {
+          level: 14,
+          name: 'Magie envoûtante',
+          page: 142,
+          description:
+            "Votre protecteur vous permet de mêler votre magie et la téléportation. Juste après avoir lancé un sort d'Enchantement ou d'Illusion avec votre action et un emplacement de sort, vous pouvez lancer foulée brumeuse dans le cadre de la même action, sans dépenser d'emplacement.",
+        },
+      ],
+    },
+    // MdJ 2024 p. 142-143
+    'Protecteur Céleste': {
+      description:
+        "Faites appel à la puissance des cieux. Ce pacte vous permet de puiser dans les Plans Supérieurs, royaumes de la félicité éternelle : vous avez conclu un accord avec un empyréen, un couatl, un sphinx, une licorne ou une autre entité céleste. Ou bien vous faites appel à de nombreux êtres de ce type, tout en poursuivant des objectifs en phase avec les leurs. Ce pacte vous fait goûter un peu de la lumière sacrée qui illumine le multivers.",
+      features: [
+        {
+          level: 3,
+          name: 'Lumière guérisseuse',
+          page: 143,
+          description: [
+            "Vous pouvez canaliser l'énergie céleste pour soigner les blessures. Vous avez une réserve de d6 pour cette guérison, dont le total est égal à 1 + votre niveau d'Occultiste.",
+            "Par une action Bonus, vous pouvez soigner vous-même ou une créature que vous voyez à 18 m ou moins en dépensant des dés de la réserve. Vous pouvez en dépenser au plus autant que votre modificateur de Charisme (un dé au minimum) en une fois. Lancez les dés dépensés : la cible récupère autant de points de vie que le total. Votre réserve se reconstitue entièrement quand vous terminez un Repos long.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: 'Sorts du Céleste',
+          page: 143,
+          description: [
+            "La magie de votre protecteur vous donne des sorts toujours disponibles : quand vous atteignez un niveau d'Occultiste de la table Sorts du Céleste, les sorts indiqués sont toujours préparés pour vous.",
+            'Niveau 3. aide, flamme sacrée, lumière, rayon traçant, restauration partielle, soins',
+            'Niveau 5. lumière du jour, retour à la vie',
+            'Niveau 7. gardien de la foi, mur de feu',
+            'Niveau 9. convocation de céleste, restauration suprême',
+          ].join('\n'),
+          // MdJ 2024 p. 143 (table Sorts du Céleste)
+          effects: subclassSpells([
+            [3, ['Aide', 'Flamme sacrée', 'Lumière', 'Rayon traçant', 'Restauration partielle', 'Soins']],
+            [5, ['Lumière du jour', 'Retour à la vie']],
+            [7, ['Gardien de la foi', 'Mur de feu']],
+            [9, ['Convocation de céleste', 'Restauration suprême']],
+          ]),
+        },
+        {
+          level: 6,
+          name: 'Âme radiante',
+          page: 143,
+          description:
+            "Votre lien avec votre protecteur fait de vous un vecteur d'énergie radiante. Vous avez la Résistance aux dégâts radiants. Une fois par tour, quand un sort que vous lancez inflige des dégâts radiants ou de feu, vous pouvez ajouter votre modificateur de Charisme aux dégâts de ce sort contre une de ses cibles.",
+        },
+        {
+          level: 10,
+          name: 'Résilience céleste',
+          page: 143,
+          description:
+            "Vous recevez des points de vie temporaires chaque fois que vous utilisez Rouerie magique ou que vous terminez un Repos court ou long : votre niveau d'Occultiste + votre modificateur de Charisme. De plus, choisissez jusqu'à cinq créatures que vous voyez quand vous les recevez : chacune reçoit des points de vie temporaires égaux à la moitié de votre niveau d'Occultiste + votre modificateur de Charisme.",
+        },
+        {
+          level: 14,
+          name: 'Vengeance aveuglante',
+          page: 143,
+          description: [
+            "Quand vous-même ou un allié à 18 m ou moins êtes sur le point de faire un jet de sauvegarde contre la mort, vous pouvez libérer de l'énergie radiante pour sauver cette créature. Elle récupère la moitié de son maximum de points de vie et peut mettre fin à l'état À terre sur elle-même. Chaque créature de votre choix à 9 m ou moins d'elle subit 2d8 + votre modificateur de Charisme dégâts radiants et a l'état Aveuglé jusqu'à la fin du tour en cours.",
+            "Il faut ensuite terminer un Repos long pour réutiliser cette aptitude.",
+          ].join('\n'),
+        },
+      ],
+    },
     // MdJ 2024 p. 143-144
     'Protecteur Fiélon': {
       description:
@@ -155,6 +278,81 @@ const OCCULTISTE: ClassFeatureSet = {
           page: 144,
           description:
             "Une fois par tour, quand vous touchez une créature avec un jet d'attaque, vous pouvez tenter de la projeter instantanément dans les Plans Inférieurs. Elle doit réussir un jet de sauvegarde de Charisme contre votre DD de sauvegarde des sorts, sinon elle disparaît, précipitée dans un paysage de cauchemar. Si elle n'est pas un Fiélon, elle subit 8d10 dégâts psychiques. Elle a l'état Neutralisé jusqu'à la fin de votre tour suivant, puis revient dans l'espace qu'elle occupait ou dans l'espace inoccupé le plus proche.\nIl faut ensuite terminer un Repos long, ou dépenser un emplacement de Magie de pacte (sans action), pour réutiliser cette aptitude.",
+        },
+      ],
+    },
+    // MdJ 2024 p. 144-145
+    'Protecteur Grand Ancien': {
+      description:
+        "Exploitez le savoir interdit d'entités ineffables. Avec cette sous-classe, vous êtes lié à un être indicible du Royaume Lointain ou à un dieu des temps anciens : une entité comme Tharizdun le dieu enchaîné, Zargon le Ressurgi, Hadar le Dévoreur sombre ou le Grand Cthulhu. Vous pouvez aussi invoquer plusieurs entités sans vous lier à l'une d'elles. Les motivations de ces êtres restent obscures, et le Grand Ancien peut se montrer parfaitement indifférent envers vous. Mais les secrets glanés vous permettent d'user d'une magie étrange.",
+      features: [
+        {
+          level: 3,
+          name: 'Esprit éveillé',
+          page: 144,
+          description: [
+            "Vous pouvez créer un lien télépathique entre votre esprit et celui d'autrui. Par une action Bonus, choisissez une créature que vous voyez à 9 m ou moins. Vous et elle pouvez communiquer par télépathie tant que la distance entre vous ne dépasse pas votre modificateur de Charisme multiplié par 1,5, en kilomètres (1,5 km au minimum). Pour se comprendre, chacun doit s'exprimer mentalement dans une langue que l'autre comprend.",
+            "Le lien dure un nombre de minutes égal à votre niveau d'Occultiste. Il prend fin plus tôt si vous utilisez cette aptitude pour créer un lien avec une autre créature.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: 'Sorts du Grand Ancien',
+          page: 144,
+          description: [
+            "La magie de votre protecteur vous donne des sorts toujours disponibles : quand vous atteignez un niveau d'Occultiste de la table Sorts du Grand Ancien, les sorts indiqués sont toujours préparés pour vous.",
+            'Niveau 3. détection des pensées, force fantasmagorique, fou rire de Tasha, murmures dissonants',
+            'Niveau 5. clairvoyance, voracité de Hadar',
+            "Niveau 7. confusion, convocation d'aberration",
+            'Niveau 9. modification de mémoire, télékinésie',
+          ].join('\n'),
+          // MdJ 2024 p. 145 (table Sorts du Grand Ancien)
+          effects: subclassSpells([
+            [3, ['Détection des pensées', 'Force fantasmagorique', 'Fou rire de Tasha', 'Murmures dissonants']],
+            [5, ['Clairvoyance', 'Voracité de Hadar']],
+            [7, ['Confusion', "Convocation d'aberration"]],
+            [9, ['Modification de mémoire', 'Télékinésie']],
+          ]),
+        },
+        {
+          level: 3,
+          name: 'Sorts psychiques',
+          page: 145,
+          description:
+            "Quand vous lancez un sort d'Occultiste qui inflige des dégâts, vous pouvez changer leur type en dégâts psychiques. Quand vous lancez un sort d'Occultiste d'Enchantement ou d'Illusion, vous pouvez aussi le lancer sans composante verbale ni somatique.",
+        },
+        {
+          level: 6,
+          name: 'Combattant clairvoyant',
+          page: 145,
+          description: [
+            "Quand vous créez un lien télépathique avec une créature grâce à Esprit éveillé, vous pouvez la forcer à faire un jet de sauvegarde de Sagesse contre votre DD de sauvegarde des sorts. En cas d'échec, pendant toute la durée du lien, elle a le Désavantage à ses jets d'attaque contre vous et vous avez l'Avantage à vos jets d'attaque contre elle.",
+            "Il faut ensuite terminer un Repos court ou long, ou dépenser un emplacement de Magie de pacte (sans action), pour réutiliser cette aptitude.",
+          ].join('\n'),
+        },
+        {
+          level: 10,
+          name: 'Bouclier mental',
+          page: 145,
+          description:
+            "Vos pensées ne peuvent pas être lues par télépathie ni par aucun autre moyen, sauf si vous le permettez. Vous avez aussi la Résistance aux dégâts psychiques, et chaque fois qu'une créature vous inflige des dégâts psychiques, elle subit le même montant de dégâts que vous.",
+        },
+        {
+          level: 10,
+          name: 'Maléfice occulte',
+          page: 145,
+          description:
+            "Votre protecteur venu d'ailleurs vous donne une puissante malédiction : maléfice est toujours préparé pour vous. Quand vous lancez maléfice et choisissez une caractéristique, la cible a aussi le Désavantage à ses jets de sauvegarde de cette caractéristique pendant toute la durée du sort.",
+          effects: subclassSpells([[10, ['Maléfice']]]),
+        },
+        {
+          level: 14,
+          name: 'Asservissement',
+          page: 145,
+          description: [
+            "Quand vous lancez convocation d'aberration, vous pouvez modifier le sort pour qu'il ne demande pas de Concentration. Sa durée devient alors 1 minute pour cette incantation, et l'Aberration convoquée reçoit des points de vie temporaires égaux à votre niveau d'Occultiste + votre modificateur de Charisme.",
+            "De plus, la première fois à chaque tour que l'Aberration touche une créature affectée par votre maléfice, elle inflige à la cible des dégâts psychiques supplémentaires égaux au bonus de dégâts de ce sort.",
+          ].join('\n'),
         },
       ],
     },
