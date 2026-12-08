@@ -9,6 +9,7 @@ import { RacePanel } from './RacePanel';
 import { SpellCompendium } from './SpellCompendium';
 import { SpellProgression } from './SpellProgression';
 import { ResourcesPanel } from './ResourcesPanel';
+import { ComputedPanel } from './ComputedPanel';
 import {
   ALIGNMENTS,
   SKILLS,
@@ -526,6 +527,7 @@ export function CharacterSheet({
           <DeathBoxes label="Succès" value={c.deathSuccesses} onChange={(v) => update({ deathSuccesses: v })} />
           <DeathBoxes label="Échecs" value={c.deathFailures} onChange={(v) => update({ deathFailures: v })} />
         </div>
+        <ComputedPanel c={c} baseSpeed={raceCatalog.find((r) => r.name === c.raceName)?.speedM ?? null} update={update} />
         <ResourcesPanel c={c} update={update} />
       </Section>
 

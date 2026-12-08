@@ -924,8 +924,10 @@ export interface CharacterSummary {
  * (ex. Révélation céleste). Les valeurs viennent du livre, page citée dans le catalogue.
  */
 export type TraitEffect =
-  | { type: 'vision_noir'; m: number } // Vision dans le noir sur m mètres
-  | { type: 'resistance'; damage: string } // Résistance à un type de dégâts : « feu », « nécrotiques »
+  // Vision dans le noir sur m mètres ; add : « si vous l'avez déjà, sa portée augmente de m » (Credo de l'Ombre, MdJ 2024 p. 132)
+  | { type: 'vision_noir'; m: number; add?: boolean }
+  // Résistance à un type de dégâts : « feu », « nécrotiques » ; condition : seulement dans ce cas (« pendant la Rage »)
+  | { type: 'resistance'; damage: string; condition?: string }
   | { type: 'vitesse'; m: number } // Vitesse de base de l'espèce remplacée par m (si un trait la change)
   | { type: 'vol'; equalsSpeed: true } // Vitesse de vol égale à la Vitesse (pendant l'effet du trait)
   | { type: 'maitrise'; kind: 'competence' | 'outil' | 'arme' | 'armure' | 'sauvegarde'; key: string } // maîtrise fixe (sauvegarde : clé 'str'…)
@@ -1005,7 +1007,21 @@ export type TraitEffect =
       onSuccess: 'moitie' | 'aucun';
     }
   | { type: 'initiative'; bonus: number | 'maitrise' } // ajouté au jet d'Initiative
-  | { type: 'pv_max_par_niveau'; n: number }; // maximum de points de vie + n × niveau de personnage
+  | { type: 'pv_max_par_niveau'; n: number; classLevel?: boolean } // maximum de PV + n × niveau de personnage (classLevel : de la classe)
+  // Classe d'armure de base sans armure = 10 + modificateurs (Défense sans armure, MdJ 2024 p. 51, 127) ; shield : bouclier permis
+  | { type: 'ca_sans_armure'; abilities: Ability[]; shield: boolean }
+  // Bonus de Vitesse (Déplacement rapide, MdJ 2024 p. 52) : m mètres, ou la colonne « scale » (« +4,50 m ») ; à une condition
+  | { type: 'bonus_vitesse'; m?: number; scale?: string; condition: string }
+  // Vitesse d'escalade, de nage ou de vol égale à la Vitesse (Arpenteur, MdJ 2024 p. 158) ; condition éventuelle
+  | { type: 'vitesse_speciale'; kind: 'escalade' | 'nage' | 'vol'; condition?: string }
+  // Moitié du bonus de maîtrise (arrondie à l'inférieur) aux tests de compétence non maîtrisée (Touche-à-tout, MdJ 2024 p. 60)
+  | { type: 'demi_maitrise' }
+  // Bonus aux jets de sauvegarde égal au modificateur (minimum min) : Aura de protection (MdJ 2024 p. 149)
+  | { type: 'bonus_sauvegardes'; ability: Ability; min: number; condition: string }
+  // Immunité contre un état (Charmantes défenses, MdJ 2024 p. 142) ; condition éventuelle
+  | { type: 'immunite_etat'; state: string; condition?: string }
+  // Effets qui ne s'appliquent que si un choix de la même source a cette réponse (Aspect de faune Chouette, MdJ 2024 p. 56)
+  | { type: 'si_choix'; key: string; value: string; effects: TraitEffect[] };
 
 // ------------------------------------------------------------------ Dons (MdJ 2024 chapitre 5, p. 198-213)
 
@@ -1172,6 +1188,18 @@ export interface Character {
     spellAbility: Ability | null;
     spellSaveDc: number | null;
     spellAttack: number | null;
+    // Ce que les aptitudes, traits et dons apportent en plus (affiché à côté des valeurs saisies)
+    unarmoredAc: { ac: number; formula: string; shield: boolean; from: string }[]; // CA sans armure possibles
+    speedBonuses: { m: number; condition: string; from: string }[];
+    speeds: { kind: 'escalade' | 'nage' | 'vol'; condition: string; from: string }[];
+    darkvisionM: number | null;
+    darkvisionFrom: string[];
+    resistances: { damage: string; condition: string; from: string }[];
+    immunities: { state: string; condition: string; from: string }[];
+    saveAdvantages: { against: string; from: string }[];
+    hpBonus: { n: number; from: string }[]; // PV max en plus (déjà comptés ou non : le MJ compare avec le PV max saisi)
+    halfProficiencyFrom: string | null; // Touche-à-tout : déjà ajouté aux compétences non maîtrisées
+    saveBonus: { bonus: number; condition: string; from: string } | null; // Aura de protection : déjà ajoutée aux sauvegardes
   };
 }
 

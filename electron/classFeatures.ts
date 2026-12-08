@@ -4499,16 +4499,109 @@ const RESOURCES: Record<string, Record<string, Res[]>> = {
     'Pouvoir psionique': [res('energie_psi', "Dés d'Énergie psionique", { scale: "Dés d'Énergie psionique" }, 'repos_long', { shortRegain: 1 })],
   },
 };
-const RESOURCES_VERSION = 1;
+const RESOURCES_VERSION = 2;
+
+// ------------------------------------------------------------------ Effets calculés (lot 5)
+// CA sans armure, Vitesse, vision, résistances et immunités, d'après le texte des aptitudes (pages dans chaque aptitude).
+const res3 = (condition?: string): TraitEffect[] =>
+  ['contondants', 'perforants', 'tranchants'].map((damage) => ({ type: 'resistance', damage, ...(condition ? { condition } : {}) }));
+const resList = (damages: string[], condition?: string): TraitEffect[] =>
+  damages.map((damage) => ({ type: 'resistance', damage, ...(condition ? { condition } : {}) }));
+const byChoice = (key: string, table: [string, TraitEffect[]][]): TraitEffect[] => table.map(([value, effects]) => ({ type: 'si_choix', key, value, effects }));
+const SANS_ARMURE_LOURDE = 'sans armure lourde';
+
+const COMPUTED: Record<string, Record<string, TraitEffect[]>> = {
+  'class:barbare': {
+    Rage: res3('pendant la Rage'),
+    'Défense sans armure': [{ type: 'ca_sans_armure', abilities: ['dex', 'con'], shield: true }],
+    'Déplacement rapide': [{ type: 'bonus_vitesse', m: 3, condition: SANS_ARMURE_LOURDE }],
+    'Aspect de faune': byChoice('aspect_faune', [
+      ['Chouette', [{ type: 'vision_noir', m: 18, add: true }]],
+      ['Panthère', [{ type: 'vitesse_speciale', kind: 'escalade' }]],
+      ['Saumon', [{ type: 'vitesse_speciale', kind: 'nage' }]],
+    ]),
+    'Rage aveugle': [
+      { type: 'immunite_etat', state: 'Charmé', condition: 'pendant la Rage' },
+      { type: 'immunite_etat', state: 'Effrayé', condition: 'pendant la Rage' },
+    ],
+  },
+  'class:barde': {
+    'Touche-à-tout': [{ type: 'demi_maitrise' }],
+    'Pirouettes éblouissantes': [{ type: 'ca_sans_armure', abilities: ['dex', 'cha'], shield: false }],
+  },
+  'class:clerc': {
+    'Avatar de la bataille': res3(),
+  },
+  'class:druide': {
+    'Affinité aquatique': [{ type: 'vitesse_speciale', kind: 'nage' }],
+    'Enfant de la tempête': [
+      ...resList(['foudre', 'froid', 'tonnerre'], 'Courroux des mers actif'),
+      { type: 'vitesse_speciale', kind: 'vol', condition: 'Courroux des mers actif' },
+    ],
+    'Plénitude stellaire': res3('sous forme stellaire'),
+    'Protégé de dame Nature': [
+      { type: 'immunite_etat', state: 'Empoisonné' },
+      ...byChoice('environnement_terre', [
+        ['Aride', resList(['feu'])], ['Polaire', resList(['froid'])], ['Tempéré', resList(['foudre'])], ['Tropical', resList(['poison'])],
+      ]),
+    ],
+  },
+  'class:ensorceleur': {
+    'Résistance draconique': [
+      { type: 'ca_sans_armure', abilities: ['dex', 'cha'], shield: true },
+      { type: 'pv_max_par_niveau', n: 1, classLevel: true },
+    ],
+    'Affinité élémentaire': byChoice('affinite_elementaire', ['acide', 'feu', 'foudre', 'froid', 'poison'].map((d): [string, TraitEffect[]] => [d, resList([d])])),
+  },
+  'class:magicien': {
+    'Résistance aux sorts': [{ type: 'resistance', damage: 'des sorts' }, { type: 'avantage_sauvegarde', against: 'les sorts' }],
+  },
+  'class:moine': {
+    'Défense sans armure': [{ type: 'ca_sans_armure', abilities: ['dex', 'wis'], shield: false }],
+    'Déplacement sans armure': [{ type: 'bonus_vitesse', scale: 'Déplacement sans armure', condition: 'sans armure ni bouclier' }],
+    'Artiste des ombres': [{ type: 'vision_noir', m: 18, add: true }],
+    'Excursion élémentaire': [
+      { type: 'vitesse_speciale', kind: 'vol', condition: 'Harmonisation élémentaire active' },
+      { type: 'vitesse_speciale', kind: 'nage', condition: 'Harmonisation élémentaire active' },
+    ],
+  },
+  'class:occultiste': {
+    'Âme radiante': resList(['radiants']),
+    'Bouclier mental': resList(['psychiques']),
+    'Charmantes défenses': [{ type: 'immunite_etat', state: 'Charmé' }],
+  },
+  'class:paladin': {
+    'Aura de protection': [{ type: 'bonus_sauvegardes', ability: 'cha', min: 1, condition: "dans l'aura, sauf état Neutralisé" }],
+    'Aura de courage': [{ type: 'immunite_etat', state: 'Effrayé', condition: "dans l'Aura de protection" }],
+    'Aura de dévotion': [{ type: 'immunite_etat', state: 'Charmé', condition: "dans l'Aura de protection" }],
+    'Aura de garde': resList(['nécrotiques', 'psychiques', 'radiants'], "dans l'Aura de protection"),
+    "Aura d'entrain": [{ type: 'bonus_vitesse', m: 3, condition: '' }],
+  },
+  'class:rodeur': {
+    Arpenteur: [
+      { type: 'bonus_vitesse', m: 3, condition: SANS_ARMURE_LOURDE },
+      { type: 'vitesse_speciale', kind: 'escalade' },
+      { type: 'vitesse_speciale', kind: 'nage' },
+    ],
+    'Vision ombreuse': [{ type: 'vision_noir', m: 18, add: true }],
+  },
+  'class:roublard': {
+    "Monte-en-l'air": [{ type: 'vitesse_speciale', kind: 'escalade' }],
+  },
+};
 
 /** Ajoute les ressources aux aptitudes (classe et sous-classes) ; une aptitude introuvable est une erreur de saisie. */
 function withResources(classKey: string, set: ClassFeatureSet): ClassFeatureSet {
-  const table = RESOURCES[classKey] ?? {};
   const all = [...set.features, ...Object.values(set.subclasses ?? {}).flatMap((s) => s.features)];
-  for (const [name, effects] of Object.entries(table)) {
+  for (const [name, effects] of Object.entries(RESOURCES[classKey] ?? {})) {
     const hits = all.filter((f) => f.name === name);
     if (!hits.length) throw new Error(`Ressource : aptitude inconnue « ${name} » (${classKey})`);
     for (const f of hits) f.effects = [...(f.effects ?? []), ...effects.map((e) => ({ ...e, minLevel: f.level }))];
+  }
+  for (const [name, effects] of Object.entries(COMPUTED[classKey] ?? {})) {
+    const hits = all.filter((f) => f.name === name);
+    if (!hits.length) throw new Error(`Effet calculé : aptitude inconnue « ${name} » (${classKey})`);
+    for (const f of hits) f.effects = [...(f.effects ?? []), ...effects];
   }
   return { ...set, version: set.version + 1000 * RESOURCES_VERSION };
 }

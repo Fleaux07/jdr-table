@@ -709,6 +709,7 @@ function parse<T>(v: unknown, fallback: T): T {
 export type Db = ReturnType<typeof openDatabase>;
 
 // Caractéristique d'incantation des sous-classes qui lancent des sorts (MdJ 2024 p. 110 : Chevalier occulte)
+const ABILITY_SHORT: Record<Ability, string> = { str: 'For', dex: 'Dex', con: 'Con', int: 'Int', wis: 'Sag', cha: 'Cha' };
 const SUBCLASS_SPELL_ABILITY: Record<string, Ability> = { 'Chevalier occulte': 'int', 'Arnaqueur arcanique': 'int' }; // p. 110, p. 173
 
 export function openDatabase(dataDir: string) {
@@ -1709,7 +1710,8 @@ export function openDatabase(dataDir: string) {
 
   // ------------------------------------------------------------ espèces (catalogue) — MdJ 2024 p. 177, 186-197
   const SIZES: CreatureSize[] = ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'];
-  const TRAIT_EFFECTS = ['vision_noir', 'resistance', 'vitesse', 'vol', 'maitrise', 'sort', 'utilisations', 'choix', 'initiative', 'pv_max_par_niveau', 'avantage_sauvegarde', 'zone_sauvegarde', 'echelle', 'ressource'];
+  const TRAIT_EFFECTS = ['vision_noir', 'resistance', 'vitesse', 'vol', 'maitrise', 'sort', 'utilisations', 'choix', 'initiative', 'pv_max_par_niveau', 'avantage_sauvegarde', 'zone_sauvegarde', 'echelle', 'ressource',
+    'ca_sans_armure', 'bonus_vitesse', 'vitesse_speciale', 'demi_maitrise', 'bonus_sauvegardes', 'immunite_etat', 'si_choix'];
 
   /** Une seule fois par espèce : complète le catalogue avec les espèces de RACES (Manuel des joueurs 2024). */
   function seedRaces() {
@@ -2202,13 +2204,18 @@ export function openDatabase(dataDir: string) {
       const p = Math.max(skillProfs[k] ?? 0, grants.skills[k] ? 1 : 0);
       return p >= 1 && grants.expertise[k] ? 2 : p;
     };
+    const ex = grants.extra;
+    // Aura de protection (MdJ 2024 p. 149) : bonus égal au modificateur de Charisme (+1 au minimum) à tous les jets de sauvegarde
+    const saveBonus = ex.saveBonus ? Math.max(ex.saveBonus.min, mods[ex.saveBonus.ability]) : 0;
     const saves = Object.fromEntries(
-      ABILITY_KEYS.map((k) => [k, mods[k] + (saveProfs.includes(k) || grants.saves[k] ? pb : 0) + (bonuses[`save:${k}`] ?? 0)]),
+      ABILITY_KEYS.map((k) => [k, mods[k] + (saveProfs.includes(k) || grants.saves[k] ? pb : 0) + (bonuses[`save:${k}`] ?? 0) + saveBonus]),
     ) as Record<Ability, number>;
+    // Touche-à-tout (MdJ 2024 p. 60) : moitié du bonus de maîtrise (arrondie à l'inférieur) sans maîtrise de la compétence
+    const half = ex.halfProficiencyFrom ? Math.floor(pb / 2) : 0;
     const skills = Object.fromEntries(
       (Object.keys(SKILLS) as SkillKey[]).map((k) => [
         k,
-        mods[SKILLS[k].ability] + pb * profOf(k) + (bonuses[`skill:${k}`] ?? 0),
+        mods[SKILLS[k].ability] + (profOf(k) ? pb * profOf(k) : half) + (bonuses[`skill:${k}`] ?? 0),
       ]),
     ) as Record<SkillKey, number>;
     const spellAbility = classes.find((c) => c.spellAbility)?.spellAbility ?? null;
@@ -2333,6 +2340,27 @@ export function openDatabase(dataDir: string) {
         spellAbility,
         spellSaveDc: spellAbility ? 8 + pb + mods[spellAbility] : null,
         spellAttack: spellAbility ? pb + mods[spellAbility] : null,
+        // CA sans armure : 10 + modificateurs (Défense sans armure, MdJ 2024 p. 51, 127 ; Danse p. 64 ; draconique p. 98)
+        unarmoredAc: ex.unarmored.map((u) => ({
+          ac: 10 + u.abilities.reduce((n, a) => n + mods[a], 0),
+          formula: `10 + ${u.abilities.map((a) => ABILITY_SHORT[a]).join(' + ')}`,
+          shield: u.shield,
+          from: u.from,
+        })),
+        speedBonuses: ex.speedBonuses,
+        speeds: ex.speeds,
+        // Vision dans le noir : la plus grande ; « si vous l'avez déjà, sa portée augmente » (MdJ 2024 p. 132, 163)
+        ...(() => {
+          let m = Math.max(0, ...ex.darkvision.filter((v) => !v.add).map((v) => v.m));
+          for (const v of ex.darkvision.filter((v) => v.add)) m = m ? m + v.m : v.m;
+          return { darkvisionM: m || null, darkvisionFrom: ex.darkvision.map((v) => v.from) };
+        })(),
+        resistances: ex.resistances,
+        immunities: ex.immunities,
+        saveAdvantages: ex.saveAdvantages,
+        hpBonus: ex.hpBonus,
+        halfProficiencyFrom: ex.halfProficiencyFrom,
+        saveBonus: ex.saveBonus ? { bonus: saveBonus, condition: ex.saveBonus.condition, from: ex.saveBonus.from } : null,
       },
     };
   }
@@ -2560,6 +2588,24 @@ export function openDatabase(dataDir: string) {
     const weapons: { name: string; from: string }[] = [];
     const armor: { name: string; from: string }[] = [];
     const saves: Partial<Record<Ability, string>> = {};
+    // Effets calculés (lot 5) : affichés sur la fiche à côté des valeurs saisies
+    const extra = {
+      unarmored: [] as { abilities: Ability[]; shield: boolean; from: string }[],
+      speedBonuses: [] as { m: number; condition: string; from: string }[],
+      speeds: [] as { kind: 'escalade' | 'nage' | 'vol'; condition: string; from: string }[],
+      darkvision: [] as { m: number; add: boolean; from: string }[],
+      resistances: [] as { damage: string; condition: string; from: string }[],
+      immunities: [] as { state: string; condition: string; from: string }[],
+      saveAdvantages: [] as { against: string; from: string }[],
+      hpBonus: [] as { n: number; from: string }[],
+      halfProficiencyFrom: null as string | null,
+      saveBonus: null as { ability: Ability; min: number; condition: string; from: string } | null,
+    };
+    let ctx: { level: number; effects: TraitEffect[] } = { level, effects: [] }; // niveau de classe et colonnes, pour les classes
+    const scaleM = (label: string) => {
+      const e = ctx.effects.find((x): x is Extract<TraitEffect, { type: 'echelle' }> => x.type === 'echelle' && x.label === label);
+      return Number(String(e?.values[ctx.level - 1] ?? '').replace(/[^\d,]/g, '').replace(',', '.')) || 0;
+    };
     const answers = db.prepare('SELECT source_kind, source_id, choice_key, value FROM character_choices WHERE character_id = ?').all(String(r.id)) as Row[];
     const answer = (kind: string, id: string, key: string) => {
       const a = answers.find((x) => x.source_kind === kind && x.source_id === id && x.choice_key === key);
@@ -2574,7 +2620,22 @@ export function openDatabase(dataDir: string) {
     };
     const apply = (effects: TraitEffect[], kind: string, id: string, from: string) => {
       for (const e of effects) {
-        if (e.type === 'maitrise' && e.kind === 'competence' && e.key in SKILLS) addSkill(e.key as SkillKey, from);
+        if (e.type === 'si_choix') {
+          if (answer(kind, id, e.key).includes(e.value)) apply(e.effects, kind, id, `${from} (${e.value})`);
+        } else if (e.type === 'vision_noir') extra.darkvision.push({ m: e.m, add: !!e.add, from });
+        else if (e.type === 'resistance') extra.resistances.push({ damage: e.damage, condition: e.condition ?? '', from });
+        else if (e.type === 'immunite_etat') extra.immunities.push({ state: e.state, condition: e.condition ?? '', from });
+        else if (e.type === 'avantage_sauvegarde') extra.saveAdvantages.push({ against: e.against, from });
+        else if (e.type === 'ca_sans_armure') extra.unarmored.push({ abilities: e.abilities, shield: e.shield, from });
+        else if (e.type === 'bonus_vitesse') {
+          const m = e.m ?? (e.scale ? scaleM(e.scale) : 0);
+          if (m) extra.speedBonuses.push({ m, condition: e.condition, from });
+        } else if (e.type === 'vitesse_speciale') extra.speeds.push({ kind: e.kind, condition: e.condition ?? '', from });
+        else if (e.type === 'vol') extra.speeds.push({ kind: 'vol', condition: '', from });
+        else if (e.type === 'demi_maitrise') extra.halfProficiencyFrom ??= from;
+        else if (e.type === 'bonus_sauvegardes') extra.saveBonus ??= { ability: e.ability, min: e.min, condition: e.condition, from };
+        else if (e.type === 'pv_max_par_niveau') extra.hpBonus.push({ n: e.n * (e.classLevel ? ctx.level : level), from });
+        else if (e.type === 'maitrise' && e.kind === 'competence' && e.key in SKILLS) addSkill(e.key as SkillKey, from);
         else if (e.type === 'maitrise' && e.kind === 'outil') addTool(e.key, from);
         else if (e.type === 'maitrise' && (e.kind === 'arme' || e.kind === 'armure')) (e.kind === 'arme' ? weapons : armor).push({ name: e.key, from });
         else if (e.type === 'maitrise' && e.kind === 'sauvegarde' && ABILITY_KEYS.includes(e.key as Ability)) saves[e.key as Ability] ??= from;
@@ -2620,6 +2681,7 @@ export function openDatabase(dataDir: string) {
       const from = t.first ? `Classe ${t.cls.name}` : `Classe ${t.cls.name} (multiclassage)`;
       // Choix d'aptitude au-delà du niveau de classe : sans effet (réponse gardée si le niveau remonte)
       const open = t.effects.filter((e) => e.type !== 'choix' || (e.minLevel ?? 1) <= t.level);
+      ctx = { level: t.level, effects: t.effects };
       apply(open, 'classe', t.cls.id, from);
       // Options choisies (Ordre divin Protecteur, MdJ 2024 p. 70) : leurs effets s'ajoutent
       for (const e of open) {
@@ -2631,7 +2693,7 @@ export function openDatabase(dataDir: string) {
       }
       if (t.first) for (const a of t.cls.saveProfs) saves[a] ??= from;
     }
-    return { abilityBonus, abilityBonus30, skills, expertise, tools, weapons, armor, saves };
+    return { abilityBonus, abilityBonus30, skills, expertise, tools, weapons, armor, saves, extra };
   }
 
   function listCharacters(): CharacterSummary[] {
