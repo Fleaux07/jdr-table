@@ -215,7 +215,7 @@ export interface Combat {
 /** Alerte affichée au MJ : rappel de début / fin de tour, jet de Concentration. */
 export interface CombatAlert {
   id: string;
-  kind: 'debut' | 'fin' | 'concentration' | 'rage';
+  kind: 'debut' | 'fin' | 'concentration' | 'rage' | 'aptitude';
   tokenId: string;
   name: string; // nom du pion
   round: number;

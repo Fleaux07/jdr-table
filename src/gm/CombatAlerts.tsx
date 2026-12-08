@@ -5,6 +5,7 @@ const LABEL: Record<CombatAlert['kind'], (name: string) => string> = {
   fin: (n) => `⌛ Fin du tour de ${n}`,
   concentration: (n) => `🧠 Concentration de ${n}`,
   rage: (n) => `😡 Rage de ${n}`,
+  aptitude: (n) => `✨ Aptitude de ${n}`,
 };
 
 /**

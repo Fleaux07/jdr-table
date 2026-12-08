@@ -509,7 +509,7 @@ export class CastManager {
       color: a.color,
       startSoundUrl: null,
       impactSoundUrl: null,
-      rays: null,
+      rays: a.rays && a.rays > 1 ? { '1': a.rays } : null,
       sprite: null,
       auto: a.auto,
       heals: a.heals,

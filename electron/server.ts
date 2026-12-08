@@ -638,6 +638,15 @@ export async function startServer(opts: ServerOptions) {
     if (!c || !a) return casts.onNotice?.(characterId, "Cet effet n'est pas disponible : rouvre ta fiche.");
     const r = c.resources.find((x) => x.key === a.resourceKey);
     if (!r || r.used >= r.max) return casts.onNotice?.(characterId, `Plus d'utilisation de ${r?.label ?? 'cette aptitude'} : il faut un Repos.`);
+    if (a.announce) {
+      // Effet sans carte : on décompte et on prévient le MJ (c'est lui qui en tient compte).
+      db.useCharacterResource(characterId, a.resourceKey, 1);
+      const t = store.scene.tokens.find((x) => x.characterId === characterId);
+      if (t) pushAlert({ kind: 'aptitude', tokenId: t.id, name: t.name, round: store.scene.combat?.round ?? 0, text: `✝️ ${a.name} (MdJ 2024 p. ${a.page}) : ${a.announce}` });
+      casts.onNotice?.(characterId, `✝️ ${a.name} : ${a.announce}`);
+      characterChanged(characterId);
+      return;
+    }
     if (!casts.startClassAction(c, a)) return;
     db.useCharacterResource(characterId, a.resourceKey, 1);
     characterChanged(characterId);

@@ -1,6 +1,7 @@
 // Effets d'aptitudes de classe lancés depuis le téléphone, comme un sort : cible ou zone sur la carte, jets de
 // sauvegarde, dés. Le téléphone en tire la liste des choix ; le serveur, ce qu'il lance (mêmes valeurs des deux côtés).
-// Pour l'instant : le Conduit divin du Clerc (MdJ 2024 p. 70-71) et la Radiance de l'Aube (Domaine de la Lumière, p. 74).
+// Conduit divin du Clerc (MdJ 2024 p. 70-71, 74) et du Paladin (p. 148-149, 151, 153, 155).
+// Un effet sans cible ni dés sur la carte (announce) dépense seulement l'utilisation et prévient le MJ.
 
 import type { Ability, AreaShape, Character, FxKind } from './types';
 
@@ -21,6 +22,8 @@ export interface ClassAction {
   failStates: string[]; // états posés sur une cible qui rate son jet de sauvegarde
   fx: FxKind;
   color: string;
+  rays?: number; // plusieurs cibles choisies une à une (Abjuration d'ennemis : autant que le modificateur de Charisme)
+  announce?: string; // effet sans carte : texte envoyé au MJ et au joueur
 }
 
 const signed = (n: number) => (n >= 0 ? `+ ${n}` : `− ${-n}`);
@@ -103,6 +106,73 @@ export function classActions(c: Character): ClassAction[] {
         fx: 'explosion',
         color: '#ffd23f',
       });
+    }
+  }
+  const paladin = c.classes.find((k) => k.name === 'Paladin');
+  // Conduit divin du Paladin : à partir du niveau 3 (MdJ 2024 p. 148-149)
+  if (paladin && paladin.level >= 3) {
+    const resourceKey = `${paladin.classId}/conduit`;
+    const cha = c.derived.mods.cha;
+    const dc = 8 + c.derived.proficiencyBonus + cha; // DD des sorts du Paladin (Charisme), p. 149
+    const lvl = paladin.level;
+    const sub = paladin.subclass;
+    const base = {
+      resourceKey, rangeM: 0, damage: '', extraBonus: 0, heals: false, auto: true, noSelf: false, save: null,
+      onlyUndead: false, failStates: [] as string[], fx: 'halo' as FxKind, color: '#ffd23f',
+    };
+    const announce = (id: string, name: string, page: number, detail: string): ClassAction => ({ ...base, id, name, page, detail, announce: detail });
+    out.push(
+      announce('perception-divine', 'Perception divine', 149,
+        "Action Bonus : pendant 10 minutes (ou jusqu'à l'état Neutralisé), tu sais où sont les Célestes, Fiélons et Morts-vivants à 18 m ou moins, et leur type ; tu détectes aussi les lieux et objets consacrés ou profanés."),
+    );
+    if (lvl >= 9) {
+      // Abjuration d'ennemis (p. 149) : autant de cibles que le modificateur de Charisme (1 au minimum), à 18 m
+      const n = Math.max(1, cha);
+      out.push({
+        ...base,
+        id: 'abjuration',
+        name: "Abjuration d'ennemis",
+        page: 149,
+        detail: `Jusqu'à ${n} créature(s) à 18 m ou moins : JS de Sagesse DD ${dc} ; raté, Effrayé 1 minute ou jusqu'à subir des dégâts (une seule chose par tour : se déplacer, action ou action Bonus)`,
+        rangeM: 18,
+        auto: false,
+        noSelf: true,
+        save: { ability: 'wis', dc, onSuccess: 'aucun', areaRadiusM: null, areaShape: 'sphere' },
+        failStates: ['effrayé'],
+        rays: n,
+        color: '#c0392b',
+      });
+    }
+    if (sub === 'Serment des Anciens') {
+      // Courroux de la nature (p. 151) : chaque créature de ton choix à 4,50 m ; le MJ retire les alliés de la zone
+      out.push({
+        ...base,
+        id: 'courroux-nature',
+        name: 'Courroux de la nature',
+        page: 151,
+        detail: `Créatures de ton choix à 4,50 m ou moins : JS de Force DD ${dc} ; raté, Entravé 1 minute (nouveau JS à la fin de chacun de ses tours)`,
+        auto: false,
+        save: { ability: 'str', dc, onSuccess: 'aucun', areaRadiusM: 4.5, areaShape: 'emanation' },
+        failStates: ['entravé'],
+        fx: 'acide',
+        color: '#4caf50',
+      });
+    }
+    if (sub === 'Serment de Dévotion') {
+      out.push(announce('arme-sacree', 'Arme sacrée', 153,
+        `Pendant l'action Attaque : pendant 10 minutes, +${Math.max(1, cha)} aux jets d'attaque avec ton arme de corps à corps, dégâts normaux ou radiants au choix ; Lumière vive sur 6 m et faible sur 6 m de plus.`));
+    }
+    if (sub === 'Serment de Gloire') {
+      out.push(
+        announce('athlete', "Athlète d'exception", 153,
+          "Action Bonus : pendant 1 heure, Avantage aux tests de Force (Athlétisme) et de Dextérité (Acrobaties), sauts en longueur et en hauteur + 3 m."),
+        announce('chatiment-exaltation', "Châtiment d'exaltation", 153,
+          `Juste après châtiment divin : répartis 2d8 + ${lvl} PV temporaires entre des créatures de ton choix à 9 m ou moins, toi compris (le MJ les ajoute).`),
+      );
+    }
+    if (sub === 'Serment de Vengeance') {
+      out.push(announce('voeu-hostilite', "Vœu d'hostilité", 155,
+        "Pendant l'action Attaque : une créature que tu vois à 9 m ou moins ; Avantage à tes jets d'attaque contre elle pendant 1 minute (transférable si elle tombe à 0 PV)."));
     }
   }
   return out;

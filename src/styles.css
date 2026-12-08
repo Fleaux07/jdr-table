@@ -693,6 +693,7 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--accen
 }
 .combat-alert.concentration { border-color: #a259ff; }
 .combat-alert.rage { border-color: #e74c3c; }
+.combat-alert.aptitude { border-color: #ffd23f; }
 .combat-alert p { margin: 2px 0 0; font-size: 0.9rem; }
 .combat-alert button { padding: 0 6px; flex-shrink: 0; }
 
