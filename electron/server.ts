@@ -20,6 +20,7 @@ import type {
 } from '../src/shared/types.js';
 import type { Db } from './db.js';
 import { CastManager } from './cast.js';
+import { classActions } from '../src/shared/classActions.js';
 import { inspectCampaign, stagePendingImport } from './campaignFile.js';
 import { isDead, SPELL_FX, type AreaShape } from '../src/shared/types.js';
 import { concentrationDc, type CombatEventMap } from './combat.js';
@@ -627,6 +628,24 @@ export async function startServer(opts: ServerOptions) {
     characterChanged(characterId);
   }
 
+  /**
+   * Aptitude de classe lancée comme un sort (Conduit divin du Clerc, MdJ 2024 p. 70-71, 74) : une utilisation est
+   * dépensée quand le cercle de portée apparaît, et rendue si le joueur annule avant tout résultat.
+   */
+  function classAction(characterId: string, actionId: string) {
+    const c = db.getCharacter(characterId);
+    const a = c && classActions(c).find((x) => x.id === actionId);
+    if (!c || !a) return casts.onNotice?.(characterId, "Cet effet n'est pas disponible : rouvre ta fiche.");
+    const r = c.resources.find((x) => x.key === a.resourceKey);
+    if (!r || r.used >= r.max) return casts.onNotice?.(characterId, `Plus d'utilisation de ${r?.label ?? 'cette aptitude'} : il faut un Repos.`);
+    if (!casts.startClassAction(c, a)) return;
+    db.useCharacterResource(characterId, a.resourceKey, 1);
+    characterChanged(characterId);
+  }
+  casts.onRefund = (characterId, key) => {
+    if (db.useCharacterResource(characterId, key, -1)) characterChanged(characterId);
+  };
+
   /** La Rage s'est arrêtée à cause d'un état posé sur le pion (Neutralisé…) : on prévient le joueur et le MJ. */
   store.onRageEnded = (characterId, tokenId, state) => {
     casts.onNotice?.(characterId, `Ta Rage se termine : état « ${state} » (MdJ 2024 p. 51).`);
@@ -846,6 +865,8 @@ export async function startServer(opts: ServerOptions) {
         if (typeof msg.key === 'string' && db.useCharacterResource(client.characterId, msg.key, Number(msg.amount))) {
           characterChanged(client.characterId);
         }
+      } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/class') {
+        if (typeof msg.actionId === 'string') classAction(client.characterId, msg.actionId);
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/rage') {
         rage(client.characterId, msg.on === true);
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/second-wind') {

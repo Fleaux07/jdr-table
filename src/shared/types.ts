@@ -312,6 +312,7 @@ export type ClientMessage =
   | { type: 'resource/use'; key: string; amount: number } // téléphone : dépenser (> 0) ou rendre (< 0) une ressource d'aptitude
   | { type: 'ability/second-wind'; d10: number } // téléphone : Second souffle du Guerrier, résultat du d10 physique
   | { type: 'ability/rage'; on: boolean } // téléphone : entrer en Rage (dépense une Rage) ou y mettre fin
+  | { type: 'ability/class'; actionId: string } // téléphone : effet d'aptitude lancé comme un sort (Conduit divin…)
   | { type: 'cast/target'; letter: string }
   | { type: 'cast/slot'; level: number } // niveau de l'emplacement dépensé (sort du 1er niveau ou plus)
   | { type: 'cast/attack'; d20: number; bonus: number }

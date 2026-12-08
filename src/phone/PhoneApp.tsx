@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ABILITY_LIST, COIN_LABELS, FEATURE_SOURCE_LABELS, abilityShort, meters, signed, spellLevelLabel } from '../character/common';
 import { useCharacterSheet } from '../net/useSync';
 import { SKILLS, type Character, type CharacterResource, type ClientMessage, type SkillKey } from '../shared/types';
+import { classActions } from '../shared/classActions';
 import { CastFlow, NumberGrid } from './CastFlow';
 import { PhoneSpellCard } from './PhoneSpellCard';
 import { PhoneTurnBanner } from './PhoneTurn';
@@ -234,6 +235,9 @@ function PhoneResource({ r, c, send }: { r: CharacterResource; c: Character; sen
   const fighter = c.classes.find((k) => `${k.classId}/second_souffle` === r.key);
   const isRage = c.classes.some((k) => k.name === 'Barbare' && `${k.classId}/rage` === r.key);
   const [rolling, setRolling] = useState(false);
+  // Effets lançables sur la carte avec cette ressource (Conduit divin du Clerc…)
+  const actions = classActions(c).filter((a) => a.resourceKey === r.key);
+  const [choosing, setChoosing] = useState(false);
   return (
     <li className="ph-attack">
       <div className="ph-attack-row">
@@ -264,13 +268,53 @@ function PhoneResource({ r, c, send }: { r: CharacterResource; c: Character; sen
           <button
             className="ph-cast-btn ph-res-use"
             disabled={left === 0 || (isRage && c.rageActive)}
-            onClick={() => (fighter ? setRolling(true) : isRage ? send({ type: 'ability/rage', on: true }) : use(pool ? amount : 1))}
+            onClick={() =>
+              fighter ? setRolling(true) : isRage ? send({ type: 'ability/rage', on: true }) : actions.length ? setChoosing(true) : use(pool ? amount : 1)
+            }
           >
             {isRage && c.rageActive ? 'En Rage' : left === 0 ? 'Épuisé' : isRage ? '😡 Entrer en Rage' : pool ? 'Dépenser' : 'Utiliser'}
           </button>
         </span>
       </div>
       {rolling && fighter && <SecondWind level={fighter.level} c={c} send={send} close={() => setRolling(false)} />}
+      {choosing && (
+        <div className="ph-cast" style={{ ['--spell' as string]: '#ffe27a' }}>
+          <header className="ph-cast-head">
+            <h2>✝️ {r.label}</h2>
+            <span>
+              {r.max - r.used}/{r.max} utilisation(s) · choisis l'effet
+            </span>
+          </header>
+          {actions.map((a) => (
+            <button
+              key={a.id}
+              className="ph-choice"
+              onClick={() => {
+                send({ type: 'ability/class', actionId: a.id });
+                setChoosing(false);
+              }}
+            >
+              <b>{a.name}</b>
+              <small>
+                {a.detail} · MdJ p. {a.page}
+              </small>
+            </button>
+          ))}
+          <button
+            className="ph-choice"
+            onClick={() => {
+              use(1);
+              setChoosing(false);
+            }}
+          >
+            <b>Autre effet</b>
+            <small>Décompter une utilisation seulement (le MJ applique l'effet)</small>
+          </button>
+          <button className="ph-cancel" onClick={() => setChoosing(false)}>
+            Annuler
+          </button>
+        </div>
+      )}
     </li>
   );
 }

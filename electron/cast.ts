@@ -19,6 +19,7 @@ import type {
   SpriteSheet,
   Token,
 } from '../src/shared/types.js';
+import type { ClassAction } from '../src/shared/classActions.js';
 import type { Db } from './db.js';
 import { toPlayerView, type SceneStore } from './state.js';
 
@@ -52,6 +53,11 @@ interface CastSource {
   upcastTargets: number; // cibles / rayons en plus par niveau d'emplacement
   casterLevel: number; // niveau du personnage (sorts mineurs)
   slotChoices: number[]; // niveaux d'emplacement possibles (vide = sort mineur ou arme)
+  // Aptitudes de classe (src/shared/classActions.ts)
+  noSelf?: boolean; // « une autre créature » : le lanceur n'est pas proposé
+  onlyUndead?: boolean; // zone : seuls les Morts-vivants (Renvoi des morts-vivants)
+  failStates?: string[]; // états posés sur une cible qui rate son jet de sauvegarde
+  resourceKey?: string; // ressource dépensée au lancement, rendue si on annule avant tout résultat
 }
 
 /** Une créature qui fait son jet de sauvegarde (ses PV sont lus au moment d'afficher). */
@@ -169,6 +175,8 @@ export class CastManager {
   onNotice: ((characterId: string, message: string) => void) | null = null;
   /** Les PV d'un pion ont changé (dégâts) : la carte doit être renvoyée. */
   onStateChanged: (() => void) | null = null;
+  /** Une aptitude annulée avant tout résultat : l'utilisation dépensée est rendue. */
+  onRefund: ((characterId: string, resourceKey: string) => void) | null = null;
 
   constructor(private db: Db, private store: SceneStore) {}
 
@@ -358,7 +366,7 @@ export class CastManager {
     const directionOnly = !!sv?.areaRadiusM && FROM_CASTER.includes(sv.areaShape) && sv.areaShape !== 'emanation';
     return scene.tokens
       // Émanation : la zone part de soi, seul le lanceur est proposé.
-      .filter((t) => (s.spell.save?.areaRadiusM && s.spell.save.areaShape === 'emanation' ? t.id === caster.id : t.id !== caster.id || s.spell.auto))
+      .filter((t) => (s.spell.save?.areaRadiusM && s.spell.save.areaShape === 'emanation' ? t.id === caster.id : t.id !== caster.id || (s.spell.auto && !s.spell.noSelf)))
       .filter((t) => visibleIds.has(t.id))
       .map((t) => ({ t, d: tokenDistanceCells(scene.grid, caster, t) }))
       .filter(({ d }) => directionOnly || d <= rangeCells)
@@ -486,6 +494,40 @@ export class CastManager {
     });
   }
 
+  /**
+   * Aptitude de classe lancée comme un sort (Conduit divin…, src/shared/classActions.ts). Renvoie false si elle n'a pas
+   * pu commencer (pion absent de la carte) : le serveur ne dépense alors rien.
+   */
+  startClassAction(character: Character, a: ClassAction): boolean {
+    return this.begin(character, 0, {
+      kind: 'spell',
+      name: a.name,
+      icon: '✝️',
+      rangeM: a.rangeM,
+      damage: a.damage,
+      fx: a.fx,
+      color: a.color,
+      startSoundUrl: null,
+      impactSoundUrl: null,
+      rays: null,
+      sprite: null,
+      auto: a.auto,
+      heals: a.heals,
+      extraBonus: a.extraBonus,
+      save: a.save,
+      level: 0,
+      cantripDice: null,
+      upcastDice: '',
+      upcastTargets: 0,
+      casterLevel: character.derived.level,
+      slotChoices: [],
+      noSelf: a.noSelf,
+      onlyUndead: a.onlyUndead,
+      failStates: a.failStates,
+      resourceKey: a.resourceKey,
+    });
+  }
+
   /** Attaque au corps à corps avec une ligne « Attaques » de la fiche (bonus et dégâts tels qu'écrits). */
   startAttack(character: Character, attackId: string) {
     const atk = character.attacks.find((a) => a.id === attackId);
@@ -518,13 +560,19 @@ export class CastManager {
     });
   }
 
-  private begin(character: Character, attackBonus: number, spell: CastSource) {
+  private begin(character: Character, attackBonus: number, spell: CastSource): boolean {
     const notice = (m: string) => this.onNotice?.(character.id, m);
     const caster = this.store.scene.tokens.find((t) => t.characterId === character.id);
-    if (!caster) return notice("Ton pion n'est pas sur la carte affichée : demande au MJ de le poser.");
+    if (!caster) {
+      notice("Ton pion n'est pas sur la carte affichée : demande au MJ de le poser.");
+      return false;
+    }
     // Un seul sort à la fois : l'ancien (s'il en reste un) est remplacé.
     const old = this.session(character.id);
-    if (old) this.remove(old);
+    if (old) {
+      this.remove(old);
+      if (old.spell.resourceKey && old.results.length === 0 && old.step !== 'done') this.onRefund?.(old.characterId, old.spell.resourceKey);
+    }
 
     const s: Session = {
       id: crypto.randomUUID(),
@@ -564,6 +612,7 @@ export class CastManager {
       this.onFx?.({ id: crypto.randomUUID(), kind: '', color: s.color, tokenId: caster.id, soundUrl: spell.startSoundUrl }, 'visual');
     }
     this.changed();
+    return true;
   }
 
   /** Niveau de l'emplacement dépensé (avant la première cible). */
@@ -595,7 +644,17 @@ export class CastManager {
     if (s.spell.save && t) {
       const sv = s.spell.save;
       const caster = this.token(s.casterTokenId) ?? t;
-      const inZone = sv.areaRadiusM ? this.tokensInZone(caster, t, sv.areaRadiusM, sv.areaShape) : [t];
+      let inZone = sv.areaRadiusM ? this.tokensInZone(caster, t, sv.areaRadiusM, sv.areaShape) : [t];
+      // Renvoi des morts-vivants (MdJ 2024 p. 70) : seuls les Morts-vivants. Interprétation (pas dans le livre) :
+      // un pion sans statblock garde sa place (type inconnu), le MJ retire ceux qui n'en sont pas ; jamais un PJ.
+      if (s.spell.onlyUndead) {
+        inZone = inZone.filter((x) => {
+          if (x.characterId) return false;
+          const cr = x.creatureId ? this.db.getCreature(x.creatureId) : null;
+          return !cr || /mort[- ]vivant/i.test(cr.creatureType);
+        });
+        if (!inZone.length) this.onNotice?.(s.characterId, 'Aucun Mort-vivant visible dans la zone.');
+      }
       s.save = { ...sv, targets: inZone.map((x) => this.saveTarget(x, sv.ability)) };
       s.saveFxDone = false;
       s.rayResultsStart = s.results.length;
@@ -720,8 +779,22 @@ export class CastManager {
    * Dégâts d'un sort à jet de sauvegarde : un seul jet pour toutes les cibles (MdJ 2024 p. 28, « Dégâts contre
    * plusieurs cibles ») ; une cible qui a réussi subit la moitié, arrondie à l'inférieur (p. 28, « Réduction de moitié »).
    */
+  /** États posés sur chaque cible qui a raté son jet (Renvoi des morts-vivants : Effrayé et Neutralisé, MdJ 2024 p. 70). */
+  private applyFailStates(s: Session) {
+    const states = s.spell.failStates ?? [];
+    if (!states.length || !s.save) return;
+    for (const x of s.save.targets) {
+      const t = this.token(x.tokenId);
+      if (!t || x.success) continue;
+      const conditions = [...new Set([...(t.conditions ?? []), ...states])];
+      this.store.apply({ type: 'token/update', id: t.id, patch: { conditions } });
+    }
+    this.onStateChanged?.();
+  }
+
   private saveDamage(s: Session, full: number) {
     const sv = s.save!;
+    this.applyFailStates(s);
     for (const x of sv.targets) {
       if (!this.takesDamage(s, x)) continue;
       const dmg = x.success ? Math.floor(full / 2) : full;
@@ -760,7 +833,11 @@ export class CastManager {
       s.phoneClosed = true; // le joueur a fermé ; la carte reste chez le MJ (annuler les dégâts…)
     } else if (characterId && !['target', 'attack', 'save'].includes(s.step) && !(s.spell.auto && s.step === 'damage')) {
       return; // après le jet, seul le MJ peut annuler
-    } else this.remove(s);
+    } else {
+      this.remove(s);
+      // Aptitude annulée avant tout résultat : son utilisation est rendue.
+      if (s.spell.resourceKey && s.results.length === 0 && s.step !== 'done') this.onRefund?.(s.characterId, s.spell.resourceKey);
+    }
     this.changed();
   }
 
@@ -836,6 +913,7 @@ export class CastManager {
     s.results.length = s.rayResultsStart;
     if (!s.spell.damage.trim()) {
       // Sort sans dés (ex. Injonction) : seule la sauvegarde compte ; le MJ applique l'effet.
+      this.applyFailStates(s);
       for (const x of sv.targets) s.results.push(this.saveResult(s, x, null));
       return this.nextRay(s);
     }
