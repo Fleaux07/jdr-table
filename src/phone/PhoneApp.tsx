@@ -120,6 +120,7 @@ function CombatTab({ c, send }: { c: Character; send: (m: ClientMessage) => void
   const d = c.derived;
   return (
     <>
+      {c.rageActive && <RageBanner c={c} send={send} />}
       <div className="ph-boxes">
         <Box label="CA" value={c.ac} />
         <Box label="Initiative" value={signed(d.initiative)} />
@@ -231,6 +232,7 @@ function PhoneResource({ r, c, send }: { r: CharacterResource; c: Character; sen
   const use = (k: number) => send({ type: 'resource/use', key: r.key, amount: k });
   // Second souffle (MdJ 2024 p. 105) : 1d10 + niveau de Guerrier PV ; le joueur lance son d10, le serveur soigne.
   const fighter = c.classes.find((k) => `${k.classId}/second_souffle` === r.key);
+  const isRage = c.classes.some((k) => k.name === 'Barbare' && `${k.classId}/rage` === r.key);
   const [rolling, setRolling] = useState(false);
   return (
     <li className="ph-attack">
@@ -259,8 +261,12 @@ function PhoneResource({ r, c, send }: { r: CharacterResource; c: Character; sen
           <button className="ph-res-undo" disabled={r.used === 0} onClick={() => use(-1)} title="Rendre 1 (erreur)">
             ↩
           </button>
-          <button className="ph-cast-btn ph-res-use" disabled={left === 0} onClick={() => (fighter ? setRolling(true) : use(pool ? amount : 1))}>
-            {left === 0 ? 'Épuisé' : pool ? 'Dépenser' : 'Utiliser'}
+          <button
+            className="ph-cast-btn ph-res-use"
+            disabled={left === 0 || (isRage && c.rageActive)}
+            onClick={() => (fighter ? setRolling(true) : isRage ? send({ type: 'ability/rage', on: true }) : use(pool ? amount : 1))}
+          >
+            {isRage && c.rageActive ? 'En Rage' : left === 0 ? 'Épuisé' : isRage ? '😡 Entrer en Rage' : pool ? 'Dépenser' : 'Utiliser'}
           </button>
         </span>
       </div>
@@ -302,6 +308,34 @@ function SecondWind({ level, c, send, close }: { level: number; c: Character; se
   );
 }
 
+/**
+ * Rage en cours (MdJ 2024 p. 51) : ce qu'elle donne, et le bouton pour y mettre fin. Les résistances sont rappelées au
+ * MJ sur le pion (effet 😡) : c'est lui qui applique les dégâts.
+ */
+function RageBanner({ c, send }: { c: Character; send: (m: ClientMessage) => void }) {
+  const r = c.resources.find((x) => x.rageDamage != null);
+  const level = c.classes.find((k) => k.name === 'Barbare')?.level ?? 0;
+  return (
+    <div className="ph-rage">
+      <b>😡 En Rage</b>
+      <ul>
+        <li>Résistance aux dégâts contondants, perforants et tranchants</li>
+        {r?.rageDamage ? <li>+{r.rageDamage} aux dégâts des attaques basées sur la Force (arme ou mains nues)</li> : null}
+        <li>Avantage aux tests et jets de sauvegarde de Force</li>
+        <li>Ni sorts ni Concentration</li>
+        <li>
+          {level >= 15
+            ? 'Dure 10 minutes (Rage persistante) ; se termine si tu tombes Inconscient'
+            : "À chaque tour, prolonge-la : jet d'attaque contre un ennemi, jet de sauvegarde imposé à un ennemi, ou action Bonus. Sinon elle finit à la fin de ton tour (10 minutes au plus)."}
+        </li>
+      </ul>
+      <button className="ph-cancel" onClick={() => send({ type: 'ability/rage', on: false })}>
+        Mettre fin à la Rage
+      </button>
+    </div>
+  );
+}
+
 function SpellsTab({ c, send, code }: { c: Character; send: (m: ClientMessage) => void; code: string }) {
   const [openSpell, setOpenSpell] = useState<string | null>(null);
   const opened = c.spells.find((s) => s.spellId === openSpell);
@@ -310,6 +344,7 @@ function SpellsTab({ c, send, code }: { c: Character; send: (m: ClientMessage) =
   if (!d.spellAbility && c.spells.length === 0) return <p className="ph-note">Pas de sorts.</p>;
   return (
     <>
+      {c.rageActive && <p className="ph-note">😡 Tu es en Rage : pas de sorts ni de Concentration (MdJ 2024 p. 51).</p>}
       <div className="ph-boxes">
         <Box label="Caractéristique" value={abilityShort(d.spellAbility) || '—'} />
         <Box label="DD des sorts" value={d.spellSaveDc ?? '—'} />

@@ -593,6 +593,46 @@ export async function startServer(opts: ServerOptions) {
     );
   }
 
+  /**
+   * Rage du Barbare, depuis le téléphone (MdJ 2024 p. 51). Entrer en Rage dépense une utilisation (action Bonus,
+   * pas d'armure lourde : le joueur le sait, l'appli ne connaît pas l'armure portée). Pendant la Rage : Résistance
+   * aux dégâts contondants, perforants et tranchants, bonus de Dégâts de Rage, Avantage en Force, ni sorts ni
+   * Concentration (une Concentration en cours est brisée). Le joueur peut y mettre fin quand il veut.
+   */
+  function rage(characterId: string, on: boolean) {
+    const c = db.getCharacter(characterId);
+    const barb = c?.classes.find((k) => k.name === 'Barbare');
+    if (!c || !barb || on === c.rageActive) return;
+    if (on) {
+      const r = c.resources.find((x) => x.key === `${barb.classId}/rage`);
+      if (!r || !db.useCharacterResource(characterId, r.key, 1)) {
+        casts.onNotice?.(characterId, "Plus d'utilisation de Rage : il faut un Repos (court : 1 ; long : toutes).");
+        return;
+      }
+      casts.cancel(characterId); // un sort en cours de lancement s'arrête
+    }
+    store.setCharacterRage(characterId, on);
+    const tokens = store.scene.tokens.filter((t) => t.characterId === characterId);
+    const combat = store.scene.combat;
+    if (on && combat) {
+      for (const k of combat.combatants) {
+        if (k.concentration && tokens.some((t) => t.id === k.tokenId)) {
+          store.apply({ type: 'combat/update', tokenId: k.tokenId, patch: { concentration: '' } });
+          pushAlert({ kind: 'rage', tokenId: k.tokenId, name: tokenName(k.tokenId), round: combat.round, text: `Concentration brisée par la Rage : « ${k.concentration} » prend fin (MdJ 2024 p. 51).` });
+        }
+      }
+    }
+    broadcastState();
+    for (const t of tokens) casts.onFx?.({ id: crypto.randomUUID(), kind: 'degats', color: '#e74c3c', tokenId: t.id, label: on ? 'Rage !' : 'Fin de la Rage' }, 'visual');
+    characterChanged(characterId);
+  }
+
+  /** La Rage s'est arrêtée à cause d'un état posé sur le pion (Neutralisé…) : on prévient le joueur et le MJ. */
+  store.onRageEnded = (characterId, tokenId, state) => {
+    casts.onNotice?.(characterId, `Ta Rage se termine : état « ${state} » (MdJ 2024 p. 51).`);
+    pushAlert({ kind: 'rage', tokenId, name: tokenName(tokenId), round: store.scene.combat?.round ?? 0, text: `Rage terminée : état « ${state} ».` });
+  };
+
   // --- Combat : alertes au MJ (rappels de début / fin de tour, Concentration) ---
   let alerts: CombatAlert[] = [];
   const sendAlerts = (ws: WebSocket, c: Client) => {
@@ -614,10 +654,21 @@ export async function startServer(opts: ServerOptions) {
     }
   };
   store.combatEvents.on('turnStart', remind('debut'));
+  // Rage (MdJ 2024 p. 51) : au début de son tour, le Barbare doit la prolonger, sinon elle finit à la fin de ce tour.
+  // Rage persistante (niveau 15, p. 53) : 10 minutes sans la prolonger.
+  store.combatEvents.on('turnStart', ({ combatant, combat }) => {
+    const t = store.scene.tokens.find((x) => x.id === combatant.tokenId);
+    const c = t?.characterId ? db.getCharacter(t.characterId) : null;
+    if (!c?.rageActive || (c.classes.find((k) => k.name === 'Barbare')?.level ?? 0) >= 15) return;
+    const text = "Pour la garder, ce tour : un jet d'attaque contre un ennemi, imposer un jet de sauvegarde à un ennemi, ou une action Bonus. Sinon elle se termine à la fin du tour (10 minutes au plus).";
+    pushAlert({ kind: 'rage', tokenId: combatant.tokenId, name: tokenName(combatant.tokenId), round: combat.round, text });
+    casts.onNotice?.(c.id, `😡 Ta Rage : ${text}`);
+  });
   store.combatEvents.on('turnEnd', remind('fin'));
 
   // Concentration : un combattant qui se concentre perd des PV → rappel du jet de sauvegarde (MdJ 2024 p. 364).
   store.onDamage = (tokenId, amount) => {
+    rageAtZero(tokenId);
     const combat = store.scene.combat;
     const c = combat?.combatants.find((x) => x.tokenId === tokenId);
     if (!combat || !c?.concentration) return;
@@ -629,6 +680,34 @@ export async function startServer(opts: ServerOptions) {
       text: `${amount} dégât(s) : jet de sauvegarde de Constitution DD ${concentrationDc(amount)} pour garder « ${c.concentration} »`,
     });
   };
+
+  /**
+   * Barbare en Rage tombé à 0 PV : il perd connaissance (état Inconscient, MdJ 2024 p. 28), ce qui met fin à la Rage
+   * (p. 51, et p. 53 pour la Rage persistante). Rage implacable (niveau 11, p. 53) : il peut d'abord tenter un JS de
+   * Constitution DD 10 (+5 à chaque réutilisation, retombe à 10 après un Repos court ou long) ; réussi, ses PV
+   * passent au double de son niveau de Barbare. Le MJ tranche : l'appli ne fait que le rappeler.
+   */
+  function rageAtZero(tokenId: string) {
+    const t = store.scene.tokens.find((x) => x.id === tokenId);
+    if (!t?.characterId || (t.hpCurrent ?? 1) > 0) return;
+    const c = db.getCharacter(t.characterId);
+    const level = c?.classes.find((k) => k.name === 'Barbare')?.level ?? 0;
+    if (!c?.rageActive) return;
+    const round = store.scene.combat?.round ?? 0;
+    if (level >= 11) {
+      pushAlert({
+        kind: 'rage', tokenId, name: tokenName(tokenId), round,
+        text: `0 PV en Rage → Rage implacable : JS de Constitution DD 10 (+5 par réutilisation depuis le dernier repos). Réussi : ${2 * level} PV. Raté : Inconscient, retire l'effet 😡.`,
+      });
+      casts.onNotice?.(c.id, `0 PV ! Rage implacable : JS de Constitution DD 10 (+5 par réutilisation depuis ton dernier repos). Réussi : tu remontes à ${2 * level} PV.`);
+      return;
+    }
+    store.setCharacterRage(c.id, false);
+    broadcastState();
+    characterChanged(c.id);
+    pushAlert({ kind: 'rage', tokenId, name: tokenName(tokenId), round, text: 'Rage terminée : 0 PV, état Inconscient (MdJ 2024 p. 28 et 51).' });
+    casts.onNotice?.(c.id, 'Tu tombes à 0 PV : tu perds connaissance et ta Rage se termine.');
+  }
 
   /**
    * Téléphone : où en est le combat pour son personnage. « Encore N tours » ne compte que les combattants
@@ -767,6 +846,8 @@ export async function startServer(opts: ServerOptions) {
         if (typeof msg.key === 'string' && db.useCharacterResource(client.characterId, msg.key, Number(msg.amount))) {
           characterChanged(client.characterId);
         }
+      } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/rage') {
+        rage(client.characterId, msg.on === true);
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/second-wind') {
         secondWind(client.characterId, Number(msg.d10));
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'race/start') {
@@ -780,7 +861,9 @@ export async function startServer(opts: ServerOptions) {
         const id = client.characterId;
         if (msg.type === 'cast/start') {
           const character = db.getCharacter(id);
-          if (character && typeof msg.spellId === 'string') casts.start(character, msg.spellId);
+          // MdJ 2024 p. 51 : pendant la Rage, on ne peut pas lancer de sorts.
+          if (character?.rageActive) casts.onNotice?.(id, "Tu es en Rage : tu ne peux pas lancer de sorts (MdJ 2024 p. 51). Mets fin à ta Rage d'abord.");
+          else if (character && typeof msg.spellId === 'string') casts.start(character, msg.spellId);
         } else if (msg.type === 'attack/start') {
           const character = db.getCharacter(id);
           if (character && typeof msg.attackId === 'string') casts.startAttack(character, msg.attackId);

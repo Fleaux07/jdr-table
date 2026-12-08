@@ -70,7 +70,23 @@ export const TOKEN_EFFECTS = [
   { key: 'neutralisé', icon: '🚫', label: 'Neutralisé' },
   { key: 'paralysé', icon: '⚡', label: 'Paralysé' },
   { key: 'pétrifié', icon: '🗿', label: 'Pétrifié' },
+  // Effet d'aptitude, relié à la fiche du personnage (Character.rageActive)
+  { key: 'rage', icon: '😡', label: 'En Rage' },
 ] as const;
+
+/** Conditions d'un pion avec ou sans l'effet « rage ». */
+export const withRage = (conditions: string[], on: boolean) =>
+  on ? (conditions.includes('rage') ? conditions : [...conditions, 'rage']) : conditions.filter((c) => c !== 'rage');
+
+/**
+ * La Rage se termine si le personnage subit l'état Neutralisé (MdJ 2024 p. 51) : Neutralisé, ou un état qui l'impose
+ * (Étourdi p. 366, Inconscient p. 368, Paralysé et Pétrifié p. 371). Rage persistante, Barbare niveau 15 (p. 53) :
+ * seul l'état Inconscient l'arrête. Mort : interprétation (pas dans le livre), la Rage s'arrête aussi.
+ */
+export function rageEndingState(conditions: string[], barbarianLevel: number): string | null {
+  const ending = barbarianLevel >= 15 ? ['inconscient', 'mort'] : ['neutralisé', 'étourdi', 'inconscient', 'paralysé', 'pétrifié', 'mort'];
+  return conditions.find((c) => ending.includes(c)) ?? null;
+}
 /** Icône d'un état (les états inconnus, ex. notes libres, n'en ont pas). */
 export const stateIcon = (key: string) => TOKEN_EFFECTS.find((e) => e.key === key)?.icon;
 export type TokenEffect = (typeof TOKEN_EFFECTS)[number]['key'];
@@ -199,7 +215,7 @@ export interface Combat {
 /** Alerte affichée au MJ : rappel de début / fin de tour, jet de Concentration. */
 export interface CombatAlert {
   id: string;
-  kind: 'debut' | 'fin' | 'concentration';
+  kind: 'debut' | 'fin' | 'concentration' | 'rage';
   tokenId: string;
   name: string; // nom du pion
   round: number;
@@ -295,6 +311,7 @@ export type ClientMessage =
   | { type: 'race/start'; traitId: string; shape: AreaShape } // trait d'espèce à zone (Souffle du drakéide)
   | { type: 'resource/use'; key: string; amount: number } // téléphone : dépenser (> 0) ou rendre (< 0) une ressource d'aptitude
   | { type: 'ability/second-wind'; d10: number } // téléphone : Second souffle du Guerrier, résultat du d10 physique
+  | { type: 'ability/rage'; on: boolean } // téléphone : entrer en Rage (dépense une Rage) ou y mettre fin
   | { type: 'cast/target'; letter: string }
   | { type: 'cast/slot'; level: number } // niveau de l'emplacement dépensé (sort du 1er niveau ou plus)
   | { type: 'cast/attack'; d20: number; bonus: number }
@@ -874,6 +891,7 @@ export interface CharacterResource {
   recharge: 'repos_court' | 'repos_long';
   shortRegain: number | null; // Repos court : rend ce nombre (null = tout si recharge repos_court, rien sinon)
   unit: string;
+  rageDamage?: number; // Rage : colonne Dégâts de Rage (MdJ 2024 p. 52)
 }
 
 export interface CharacterSpellSlot {
@@ -1131,6 +1149,7 @@ export interface Character {
   hpCurrent: number | null; // null = PV au maximum
   hpTemp: number;
   hitDiceUsed: number;
+  rageActive: boolean; // Rage du Barbare en cours (MdJ 2024 p. 51) ; ses pions portent l'effet « rage »
   deathSuccesses: number;
   deathFailures: number;
   inspiration: boolean;

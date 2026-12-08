@@ -23,6 +23,7 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
       ),
       // Magie de pacte : emplacements rendus par un Repos court ou long (MdJ 2024 p. 135)
       spellSlots: c.spellSlots.map((s) => (s.kind === 'pacte' ? { ...s, used: 0 } : s)),
+      rageActive: false, // un repos dure au moins 1 heure, la Rage 10 minutes au plus (MdJ 2024 p. 51, 373)
     });
   };
 
@@ -34,6 +35,7 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
       spellSlots: c.spellSlots.map((s) => ({ ...s, used: 0 })),
       hpCurrent: null,
       hitDiceUsed: 0,
+      rageActive: false,
     });
   };
 
@@ -82,6 +84,13 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
                   {left}/{r.max}
                   {r.unit ? ` ${r.unit}` : ''} · {RECHARGE(r)}
                 </span>
+                {r.rageDamage != null && (
+                  <label className="small" title="Rage en cours (MdJ 2024 p. 51) : effet 😡 sur ses pions. Cocher ne dépense pas d'utilisation.">
+                    {' '}
+                    <input type="checkbox" checked={c.rageActive} onChange={(e) => update({ rageActive: e.target.checked })} /> 😡 En Rage
+                    {c.rageActive && <span className="muted"> (Dégâts de Rage +{r.rageDamage})</span>}
+                  </label>
+                )}
               </li>
             );
           })}

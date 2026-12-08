@@ -21,12 +21,15 @@ export function HpEditor({ token, dispatch }: { token: Token; dispatch: (a: Acti
 
   const n = Math.max(0, Math.floor(Number(amount) || 0));
 
-  const damage = () => {
+  const damage = (half = false) => {
+    // Résistance : dégâts réduits de moitié, arrondis à l'inférieur (MdJ 2024 p. 28, exemple 23 → 11 ; p. 373)
+    const dmg = half ? Math.floor(n / 2) : n;
     if (!n) return;
-    const absorbed = Math.min(temp, n);
-    update({ hpTemp: temp - absorbed, hpCurrent: Math.max(0, cur - (n - absorbed)) });
+    const absorbed = Math.min(temp, dmg);
+    update({ hpTemp: temp - absorbed, hpCurrent: Math.max(0, cur - (dmg - absorbed)) });
     setAmount('');
   };
+  const raging = (token.conditions ?? []).includes('rage');
   const heal = () => {
     if (!n) return;
     update({ hpCurrent: max == null ? cur + n : Math.min(max, cur + n) });
@@ -52,6 +55,9 @@ export function HpEditor({ token, dispatch }: { token: Token; dispatch: (a: Acti
         {temp > 0 && <span className="hp-temp">+{temp} temp.</span>}
         {cur === 0 && <span className="hp-down">À terre</span>}
       </div>
+      {raging && (
+        <p className="small hp-rage">😡 En Rage : Résistance aux dégâts contondants, perforants et tranchants (− ½)</p>
+      )}
       <div className="hp-bar-ui">
         <div style={{ width: `${Math.min(100, ratio * 100)}%`, background: hpColor(ratio) }} />
       </div>
@@ -63,12 +69,15 @@ export function HpEditor({ token, dispatch }: { token: Token; dispatch: (a: Acti
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') (e.shiftKey ? heal : damage)();
+            if (e.key === 'Enter') (e.shiftKey ? heal() : damage());
           }}
           title="Entrée = dégâts, Maj+Entrée = soins"
         />
-        <button className="danger" onClick={damage} title="Les PV temporaires absorbent les dégâts en premier">
+        <button className="danger" onClick={() => damage()} title="Les PV temporaires absorbent les dégâts en premier">
           − Dégâts
+        </button>
+        <button className="danger" onClick={() => damage(true)} title="Résistance : dégâts réduits de moitié, arrondis à l'inférieur (MdJ 2024 p. 28)">
+          − ½
         </button>
         <button className="heal" onClick={heal}>
           + Soins

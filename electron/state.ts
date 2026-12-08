@@ -1,5 +1,5 @@
 import { pointVisibleThroughFog, visibleThroughFog } from '../src/shared/geometry.js';
-import { abilityMod, isDead, LINKED_TOKEN_FIELDS, TOKEN_EFFECTS, type Action, type Character, type Combat, type Fog, type LinkedTokenField, type Scene, type Token, type TokenTemplate } from '../src/shared/types.js';
+import { abilityMod, isDead, LINKED_TOKEN_FIELDS, rageEndingState, TOKEN_EFFECTS, withRage, type Action, type Character, type Combat, type Fog, type LinkedTokenField, type Scene, type Token, type TokenTemplate } from '../src/shared/types.js';
 import { CombatEvents, reduceCombat, removeTokenFromCombat, rollInitiative, type CombatAction } from './combat.js';
 import type { Db } from './db.js';
 
@@ -141,12 +141,15 @@ export class SceneStore {
   readonly combatEvents = new CombatEvents();
   /** Un pion vient de perdre des PV (pour le rappel de Concentration). */
   onDamage: ((tokenId: string, amount: number) => void) | null = null;
+  /** La Rage d'un personnage vient de se terminer à cause d'un état posé sur son pion (MdJ 2024 p. 51). */
+  onRageEnded: ((characterId: string, tokenId: string, state: string) => void) | null = null;
 
   apply(action: Action): Scene {
     const before = this.scene;
     const prepared = isCombatAction(action) ? this.prepareCombat(action) : this.linkTemplates(action);
     this.scene = reduce(this.scene, prepared);
     this.syncCharacterHp(action);
+    this.syncCharacterRage(action);
     this.dirty = true;
     this.scheduleSave();
     if (isCombatAction(prepared)) this.combatEvents.afterAction(prepared, before, this.scene);
@@ -235,6 +238,40 @@ export class SceneStore {
     this.onCharacterChanged?.(token.characterId);
   }
 
+  /**
+   * Effet « rage » posé ou retiré sur le pion d'un personnage (onglet ✨ Effets) : la fiche suit, ses autres pions aussi.
+   * Un état qui met fin à la Rage (Neutralisé…) la retire (MdJ 2024 p. 51 et 53).
+   */
+  private syncCharacterRage(action: Action) {
+    if (action.type !== 'token/update' || !('conditions' in action.patch)) return;
+    const token = this.scene.tokens.find((t) => t.id === action.id);
+    if (!token?.characterId) return;
+    const c = this.db.getCharacter(token.characterId);
+    if (!c) return;
+    let on = (token.conditions ?? []).includes('rage');
+    const ending = on ? rageEndingState(token.conditions ?? [], c.classes.find((k) => k.name === 'Barbare')?.level ?? 0) : null;
+    if (ending) on = false;
+    if (on !== c.rageActive) this.db.setCharacterRage(c.id, on);
+    this.setCharacterTokensRage(c.id, on);
+    if (on !== c.rageActive) this.onCharacterChanged?.(c.id);
+    if (ending && c.rageActive) this.onRageEnded?.(c.id, token.id, ending);
+  }
+
+  /** Rage d'un personnage : la fiche et l'effet « rage » de ses pions (appelé par le serveur). */
+  setCharacterRage(characterId: string, on: boolean) {
+    this.db.setCharacterRage(characterId, on);
+    this.setCharacterTokensRage(characterId, on);
+    this.dirty = true;
+    this.scheduleSave();
+  }
+
+  private setCharacterTokensRage(characterId: string, on: boolean) {
+    this.scene = {
+      ...this.scene,
+      tokens: this.scene.tokens.map((t) => (t.characterId === characterId ? { ...t, conditions: withRage(t.conditions ?? [], on) } : t)),
+    };
+  }
+
   private setCharacterTokensHp(characterId: string, hp: { hpCurrent: number | null; hpMax: number; hpTemp: number }) {
     this.scene = {
       ...this.scene,
@@ -248,7 +285,10 @@ export class SceneStore {
 
   /** La fiche d'un personnage a changé (écran MJ) : ses pions sur la carte affichée reprennent ses PV. */
   applyCharacter(c: Character | null, id: string) {
-    if (c) this.setCharacterTokensHp(c.id, { hpCurrent: c.hpCurrent, hpMax: c.hpMax, hpTemp: c.hpTemp });
+    if (c) {
+      this.setCharacterTokensHp(c.id, { hpCurrent: c.hpCurrent, hpMax: c.hpMax, hpTemp: c.hpTemp });
+      this.setCharacterTokensRage(c.id, c.rageActive);
+    }
     else {
       // Personnage supprimé : ses pions restent, sans lien.
       this.scene = {
@@ -291,6 +331,7 @@ export class SceneStore {
             hpMax: character.hpMax,
             hpCurrent: character.hpCurrent ?? character.hpMax,
             hpTemp: character.hpTemp,
+            conditions: withRage(t.conditions ?? [], character.rageActive),
           }),
         },
       };

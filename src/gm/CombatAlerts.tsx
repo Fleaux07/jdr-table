@@ -4,6 +4,7 @@ const LABEL: Record<CombatAlert['kind'], (name: string) => string> = {
   debut: (n) => `⏰ Début du tour de ${n}`,
   fin: (n) => `⌛ Fin du tour de ${n}`,
   concentration: (n) => `🧠 Concentration de ${n}`,
+  rage: (n) => `😡 Rage de ${n}`,
 };
 
 /**

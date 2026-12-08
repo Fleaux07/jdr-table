@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { exportCampaign } from './campaignFile.js';
 import {
   SPELL_FX,
+  withRage,
   AREA_SHAPES,
   type AreaShape,
   abilityMod,
@@ -691,6 +692,11 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (character_id, key)
   );
   `,
+
+  // v26 : Rage du Barbare en cours (MdJ 2024 p. 51) ; les pions du personnage portent l'effet « rage »
+  `
+  ALTER TABLE characters ADD COLUMN rage_active INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -873,7 +879,8 @@ export function openDatabase(dataDir: string) {
           `SELECT t.*, a.file AS image_file,
              tt.id AS tpl_id, tt.name AS tpl_name, tt.color AS tpl_color, tt.size AS tpl_size, ta.file AS tpl_image,
              c.hp_max AS creature_hp_max,
-             ch.id AS character_id, ch.hp_max AS ch_hp_max, ch.hp_current AS ch_hp_current, ch.hp_temp AS ch_hp_temp
+             ch.id AS character_id, ch.hp_max AS ch_hp_max, ch.hp_current AS ch_hp_current, ch.hp_temp AS ch_hp_temp,
+             ch.rage_active AS ch_rage
            FROM tokens t
            LEFT JOIN creatures c ON c.id = t.creature_id
            LEFT JOIN assets a ON a.id = t.image_asset_id
@@ -909,6 +916,7 @@ export function openDatabase(dataDir: string) {
         token.hpMax = Number(t.ch_hp_max);
         token.hpCurrent = t.ch_hp_current == null ? Number(t.ch_hp_max) : Number(t.ch_hp_current);
         token.hpTemp = Number(t.ch_hp_temp);
+        token.conditions = withRage(token.conditions ?? [], Number(t.ch_rage) === 1);
       }
       return token;
     });
@@ -2280,6 +2288,7 @@ export function openDatabase(dataDir: string) {
       hpCurrent: r.hp_current == null ? null : Number(r.hp_current),
       hpTemp: Number(r.hp_temp),
       hitDiceUsed: Number(r.hit_dice_used),
+      rageActive: Number(r.rage_active) === 1,
       deathSuccesses: Number(r.death_successes),
       deathFailures: Number(r.death_failures),
       inspiration: Number(r.inspiration) === 1,
@@ -2494,6 +2503,7 @@ export function openDatabase(dataDir: string) {
             recharge: shortAll ? 'repos_court' : 'repos_long',
             shortRegain: shortAll ? null : e.shortRegain === 'demi_niveau' ? Math.floor(level / 2) : (e.shortRegain ?? null),
             unit: e.unit ?? '',
+            ...(e.key === 'rage' && { rageDamage: scaleOf('Dégâts de Rage') }), // MdJ 2024 p. 52
           });
         }
       }
@@ -2764,6 +2774,11 @@ export function openDatabase(dataDir: string) {
    * Enregistre la fiche modifiée par le MJ. Les listes (classes, sorts, objets…) sont réécrites ;
    * les catalogues (classes, races, objets, capacités…) sont retrouvés par leur nom, ou créés.
    */
+  /** Rage du Barbare en cours ou terminée (MdJ 2024 p. 51). */
+  function setCharacterRage(id: string, on: boolean) {
+    db.prepare(`UPDATE characters SET rage_active = ?, updated_at = datetime('now') WHERE id = ?`).run(on ? 1 : 0, id);
+  }
+
   function updateCharacter(id: string, c: Character): Character | null {
     if (!getCharacter(id)) return null;
     const int = (v: unknown, min = 0, def = 0) =>
@@ -2850,6 +2865,7 @@ export function openDatabase(dataDir: string) {
         ).run(id, level, sl.kind === 'pacte' ? 'pacte' : 'normal', max, Math.min(max, int(sl.used)));
       }
 
+      if (typeof c.rageActive === 'boolean') setCharacterRage(id, c.rageActive);
       // Ressources : seules les utilisations dépensées (le maximum se recalcule)
       if (Array.isArray(c.resources)) {
         db.prepare('DELETE FROM character_resources WHERE character_id = ?').run(id);
@@ -3004,6 +3020,7 @@ export function openDatabase(dataDir: string) {
     regenerateAccessCode,
     setCharacterHp,
     useCharacterResource,
+    setCharacterRage,
     setCharacterPortrait,
     linkTemplateToCharacter,
     getSpell,
