@@ -742,3 +742,9 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--accen
 /* Bonus de l'historique sous la valeur saisie ; maîtrise donnée par les origines */
 .cs-ability-bonus { display: block; font-size: 0.75em; opacity: 0.85; }
 .cs-prof.granted { color: #6fb3ff; }
+
+/* Ressources des aptitudes (Rage, Credo…) */
+.cs-resources { margin-top: 8px; }
+.cs-pips { display: inline-flex; gap: 1px; }
+.cs-pip { padding: 0 2px; min-width: 0; font-size: 14px; line-height: 1; }
+.cs-res-num { width: 56px; }

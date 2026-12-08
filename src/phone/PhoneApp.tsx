@@ -165,6 +165,21 @@ function CombatTab({ c, send }: { c: Character; send: (m: ClientMessage) => void
           </ul>
         </>
       )}
+      {c.resources.length > 0 && (
+        <>
+          <H>Ressources</H>
+          <ul className="ph-list">
+            {c.resources.map((r) => (
+              <li key={r.key}>
+                <b>{r.label}</b> : {r.max - r.used}/{r.max}
+                {r.unit ? ` ${r.unit}` : ''}{' '}
+                <small>· {r.recharge === 'repos_court' ? 'Repos court ou long' : r.shortRegain ? `${r.shortRegain} par Repos court, tout par Repos long` : 'Repos long'}</small>
+              </li>
+            ))}
+          </ul>
+          <p className="ph-note">Le MJ décompte les ressources sur la fiche.</p>
+        </>
+      )}
       {c.raceActions.length > 0 && (
         <>
           <H>Traits d'espèce</H>

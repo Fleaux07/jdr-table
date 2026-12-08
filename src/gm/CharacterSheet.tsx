@@ -8,6 +8,7 @@ import { ClassFeaturesPanel } from './ClassFeaturesPanel';
 import { RacePanel } from './RacePanel';
 import { SpellCompendium } from './SpellCompendium';
 import { SpellProgression } from './SpellProgression';
+import { ResourcesPanel } from './ResourcesPanel';
 import {
   ALIGNMENTS,
   SKILLS,
@@ -525,6 +526,7 @@ export function CharacterSheet({
           <DeathBoxes label="Succès" value={c.deathSuccesses} onChange={(v) => update({ deathSuccesses: v })} />
           <DeathBoxes label="Échecs" value={c.deathFailures} onChange={(v) => update({ deathFailures: v })} />
         </div>
+        <ResourcesPanel c={c} update={update} />
       </Section>
 
       <Section title="Compétences">

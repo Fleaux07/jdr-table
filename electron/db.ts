@@ -35,6 +35,7 @@ import {
   type CharacterItem,
   type CharacterSpell,
   type CharacterSpellSlot,
+  type CharacterResource,
   type CharacterSummary,
   type Creature,
   type FeatureSource,
@@ -678,6 +679,17 @@ const MIGRATIONS: string[] = [
     sort_order    INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX class_features_class ON class_features(class_id);
+  `,
+
+  // v25 : ressources des aptitudes (Rage, points de Credo…) : seules les utilisations dépensées sont enregistrées,
+  // le maximum se calcule d'après la classe et le niveau
+  `
+  CREATE TABLE character_resources (
+    character_id  TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    key           TEXT NOT NULL,          -- « classId/rage »
+    used          INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (character_id, key)
+  );
   `,
 ];
 
@@ -1697,7 +1709,7 @@ export function openDatabase(dataDir: string) {
 
   // ------------------------------------------------------------ espèces (catalogue) — MdJ 2024 p. 177, 186-197
   const SIZES: CreatureSize[] = ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'];
-  const TRAIT_EFFECTS = ['vision_noir', 'resistance', 'vitesse', 'vol', 'maitrise', 'sort', 'utilisations', 'choix', 'initiative', 'pv_max_par_niveau', 'avantage_sauvegarde', 'zone_sauvegarde', 'echelle'];
+  const TRAIT_EFFECTS = ['vision_noir', 'resistance', 'vitesse', 'vol', 'maitrise', 'sort', 'utilisations', 'choix', 'initiative', 'pv_max_par_niveau', 'avantage_sauvegarde', 'zone_sauvegarde', 'echelle', 'ressource'];
 
   /** Une seule fois par espèce : complète le catalogue avec les espèces de RACES (Manuel des joueurs 2024). */
   function seedRaces() {
@@ -2291,6 +2303,7 @@ export function openDatabase(dataDir: string) {
       classes,
       spells,
       spellSlots,
+      resources: resourcesOf(id, mods),
       items,
       attacks,
       features,
@@ -2415,6 +2428,51 @@ export function openDatabase(dataDir: string) {
    * emplacement, une fois par Repos long), à partir du niveau de classe du choix. Interprétation (pas dans le livre) :
    * marqué « toujours préparé » pour qu'il ne compte pas dans les sorts préparés de la table.
    */
+  /**
+   * Ressources des aptitudes de classe atteintes (Rage, Inspiration bardique…) : maximum calculé d'après le niveau de
+   * classe, les colonnes de la table de classe et les modificateurs ; utilisations dépensées lues dans la base.
+   */
+  function resourcesOf(characterId: string, mods: Record<Ability, number>): CharacterResource[] {
+    const used = new Map(
+      (db.prepare('SELECT key, used FROM character_resources WHERE character_id = ?').all(characterId) as Row[]).map((x) => [String(x.key), Number(x.used)]),
+    );
+    const rows = db.prepare('SELECT class_id, subclass_id, level FROM character_classes WHERE character_id = ? ORDER BY sort_order').all(characterId) as Row[];
+    const catalog = listClasses();
+    const out: CharacterResource[] = [];
+    for (const r of rows) {
+      const k = catalog.find((x) => x.id === r.class_id);
+      if (!k) continue;
+      const level = Number(r.level);
+      const own = k.features.filter((f) => f.kind === 'aptitude' && f.level <= level && (!f.subclassId || f.subclassId === r.subclass_id));
+      const scaleOf = (label: string) => {
+        for (const f of own) for (const e of f.effects) if (e.type === 'echelle' && e.label === label) return parseInt(e.values[level - 1] ?? '', 10) || 0;
+        return 0;
+      };
+      for (const f of own) {
+        for (const e of f.effects) {
+          if (e.type !== 'ressource' || (e.minLevel ?? 1) > level) continue;
+          const m = e.max;
+          const mod = m.ability ? (m.minOne ? Math.max(1, mods[m.ability]) : mods[m.ability]) : 0;
+          const max = Math.max(0, (m.fixed ?? 0) + (m.scale ? scaleOf(m.scale) : 0) + mod + (m.perLevel ?? 0) * level);
+          if (!max) continue;
+          const key = `${k.id}/${e.key}`;
+          const shortAll = e.recharge === 'repos_court' || (e.shortFromLevel != null && level >= e.shortFromLevel);
+          out.push({
+            key,
+            label: e.label,
+            source: `${k.name} · ${f.name}`,
+            max,
+            used: Math.min(max, used.get(key) ?? 0),
+            recharge: shortAll ? 'repos_court' : 'repos_long',
+            shortRegain: shortAll ? null : e.shortRegain === 'demi_niveau' ? Math.floor(level / 2) : (e.shortRegain ?? null),
+            unit: e.unit ?? '',
+          });
+        }
+      }
+    }
+    return out;
+  }
+
   function addClassSpells(spells: CharacterSpell[], characterId: string) {
     const answers = db
       .prepare("SELECT source_id, choice_key, value FROM character_choices WHERE character_id = ? AND source_kind = 'classe'")
@@ -2712,6 +2770,15 @@ export function openDatabase(dataDir: string) {
         db.prepare(
           'INSERT OR REPLACE INTO character_spell_slots (character_id, level, kind, max, used) VALUES (?, ?, ?, ?, ?)',
         ).run(id, level, sl.kind === 'pacte' ? 'pacte' : 'normal', max, Math.min(max, int(sl.used)));
+      }
+
+      // Ressources : seules les utilisations dépensées (le maximum se recalcule)
+      if (Array.isArray(c.resources)) {
+        db.prepare('DELETE FROM character_resources WHERE character_id = ?').run(id);
+        for (const rs of c.resources) {
+          if (rs && typeof rs.key === 'string' && int(rs.used) > 0)
+            db.prepare('INSERT OR REPLACE INTO character_resources (character_id, key, used) VALUES (?, ?, ?)').run(id, rs.key, int(rs.used));
+        }
       }
 
       db.prepare('DELETE FROM character_items WHERE character_id = ?').run(id);

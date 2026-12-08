@@ -862,6 +862,18 @@ export interface CharacterSpell {
   ability?: Ability | null; // caractéristique d'incantation du trait (null = pas encore choisie)
 }
 
+/** Ressource d'une aptitude, calculée d'après la classe et le niveau ; seules les utilisations dépensées sont enregistrées. */
+export interface CharacterResource {
+  key: string; // « classId/rage »
+  label: string;
+  source: string; // « Barbare · Rage »
+  max: number;
+  used: number;
+  recharge: 'repos_court' | 'repos_long';
+  shortRegain: number | null; // Repos court : rend ce nombre (null = tout si recharge repos_court, rien sinon)
+  unit: string;
+}
+
 export interface CharacterSpellSlot {
   level: number;
   kind: 'normal' | 'pacte'; // emplacements de magie de pacte (occultiste) à part
@@ -968,6 +980,20 @@ export type TraitEffect =
   | { type: 'avantage_sauvegarde'; against: string }
   // Colonne de la table d'une classe (Rages, Dégâts de Rage…) : valeur aux niveaux de classe 1 à 20, affichée sur la fiche
   | { type: 'echelle'; label: string; values: string[] }
+  | {
+      // Ressource à décompter sur la fiche (Rage, Inspiration bardique, points de Credo…), rechargée par un repos
+      type: 'ressource';
+      key: string; // unique dans la classe : « rage »
+      label: string; // « Rages »
+      // maximum = fixed + valeur (nombre en tête) de la colonne « scale » + modificateur de « ability » (min. 1 si minOne)
+      // + perLevel × niveau de classe
+      max: { fixed?: number; scale?: string; ability?: Ability; minOne?: boolean; perLevel?: number };
+      recharge: 'repos_court' | 'repos_long'; // tout est rendu par ce repos (un Repos long rend tout dans les deux cas)
+      shortRegain?: number | 'demi_niveau'; // Repos court : rend ce nombre seulement (Rage : 1 ; Restauration ensorcelée)
+      shortFromLevel?: number; // à partir de ce niveau de classe, tout est rendu par un Repos court (Source d'inspiration)
+      unit?: string; // « pv », « d8 » : affiché après le nombre
+      minLevel?: number; // niveau de classe à partir duquel la ressource existe
+    }
   | {
       // Zone de dégâts à jet de sauvegarde, lancée depuis le téléphone (Souffle du drakéide, MdJ 2024 p. 187)
       type: 'zone_sauvegarde';
@@ -1117,6 +1143,7 @@ export interface Character {
   classes: CharacterClass[];
   spells: CharacterSpell[];
   spellSlots: CharacterSpellSlot[];
+  resources: CharacterResource[]; // ressources des aptitudes de classe (dépensées / maximum)
   items: CharacterItem[];
   attacks: CharacterAttack[];
   features: CharacterFeature[];

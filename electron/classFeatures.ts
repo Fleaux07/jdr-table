@@ -2,7 +2,7 @@
 // choisir (Manifestations occultes…). Textes reformulés d'après le livre, page citée à chaque entrée.
 // Ajoutées classe par classe (lot 3) ; une classe absente d'ici n'a encore que ses traits de base.
 
-import type { TraitEffect } from '../src/shared/types.js';
+import type { Ability, TraitEffect } from '../src/shared/types.js';
 
 export interface FeatureSeed {
   level: number;
@@ -4421,7 +4421,99 @@ const ROUBLARD: ClassFeatureSet = {
 };
 
 /** Aptitudes par classe (clé de CLASSES). */
-export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
+// ------------------------------------------------------------------ Ressources à décompter (lot 5)
+// Maximum et recharge recopiés des aptitudes ci-dessus (pages citées dans chaque aptitude) ; colonnes = tables de classe.
+
+type Res = Extract<TraitEffect, { type: 'ressource' }>;
+const res = (key: string, label: string, max: Res['max'], recharge: Res['recharge'], extra: Partial<Res> = {}): Res => ({
+  type: 'ressource', key, label, max, recharge, ...extra,
+});
+const once = (key: string, label: string, recharge: Res['recharge'] = 'repos_long') => res(key, label, { fixed: 1 }, recharge);
+const modUses = (key: string, label: string, ability: Ability, recharge: Res['recharge'] = 'repos_long', extra: Partial<Res> = {}) =>
+  res(key, label, { ability, minOne: true }, recharge, extra);
+
+// classe → aptitude (nom exact, de la classe ou d'une sous-classe) → ressources
+const RESOURCES: Record<string, Record<string, Res[]>> = {
+  'class:barbare': {
+    Rage: [res('rage', 'Rages', { scale: 'Rages' }, 'repos_long', { shortRegain: 1 })],
+    'Soldat des dieux': [res('soldat_dieux', 'Soldat des dieux', { scale: 'Soldat des dieux (d12)' }, 'repos_long', { unit: 'd12' })],
+  },
+  'class:barde': {
+   
+    'Inspiration bardique': [modUses('inspiration', 'Inspiration bardique', 'cha', 'repos_long', { shortFromLevel: 5 })],
+  },
+  'class:clerc': {
+    'Conduit divin': [res('conduit', 'Conduit divin', { scale: 'Conduit divin' }, 'repos_long', { shortRegain: 1 })],
+    'Intervention divine': [once('intervention', 'Intervention divine')],
+    'Prêtre de guerre': [modUses('pretre_guerre', 'Prêtre de guerre', 'wis', 'repos_court')],
+    'Éclat protecteur': [modUses('eclat', 'Éclat protecteur', 'wis', 'repos_long', { shortFromLevel: 6 })],
+    Auréole: [modUses('aureole', 'Auréole', 'wis')],
+  },
+  'class:druide': {
+    'Forme sauvage': [res('forme_sauvage', 'Forme sauvage', { scale: 'Forme sauvage' }, 'repos_long', { shortRegain: 1 })],
+    'Carte stellaire': [modUses('rayon_tracant', 'Rayon traçant sans emplacement', 'wis')],
+    'Présage cosmique': [modUses('presage_cosmique', 'Présage cosmique', 'wis')],
+    'Foulée sélène': [modUses('foulee_selene', 'Foulée sélène', 'wis')],
+  },
+  'class:ensorceleur': {
+   
+    'Réserve arcanique': [res('sorcellerie', 'Points de Sorcellerie', { scale: 'Points de Sorcellerie' }, 'repos_long')],
+    'Sorcellerie innée': [res('sorcellerie_innee', 'Sorcellerie innée', { fixed: 2 }, 'repos_long')],
+    'Restauration ensorcelée': [once('restauration_ensorcelee', 'Restauration ensorcelée')],
+    'Équilibre restauré': [modUses('equilibre', 'Équilibre restauré', 'cha')],
+  },
+  'class:guerrier': {
+    'Second souffle': [res('second_souffle', 'Second souffle', { scale: 'Second souffle' }, 'repos_long', { shortRegain: 1 })],
+    Fougue: [res('fougue', 'Fougue', { scale: 'Fougue' }, 'repos_court')],
+    Inflexible: [res('inflexible', 'Inflexible', { scale: 'Inflexible' }, 'repos_long')],
+    'Supériorité martiale': [res('superiorite', 'Dés de Supériorité', { scale: 'Dés de Supériorité' }, 'repos_court')],
+    'Pouvoir psionique': [res('energie_psi', "Dés d'Énergie psionique", { scale: "Dés d'Énergie psionique" }, 'repos_long', { shortRegain: 1 })],
+  },
+  'class:magicien': {
+    'Restauration magique': [once('restauration_magique', 'Restauration magique')],
+    'Égide arcanique': [res('egide', "Points de vie de l'égide", { perLevel: 2, ability: 'int' }, 'repos_long', { unit: 'pv' })],
+  },
+  'class:moine': {
+    'Credo du moine': [res('credo', 'Points de Credo', { scale: 'Points de Credo' }, 'repos_court')],
+    'Déluge de soins et de meurtrissures': [modUses('deluge_soins', 'Déluge de soins et de meurtrissures', 'wis')],
+    'Plénitude physique': [modUses('plenitude', 'Plénitude physique', 'wis')],
+  },
+  'class:occultiste': {
+    'Rouerie magique': [once('rouerie', 'Rouerie magique')],
+    'Foulée des fées': [modUses('foulee_fees', 'Foulée des fées', 'cha')],
+    'Lumière guérisseuse': [res('lumiere_guerisseuse', 'Lumière guérisseuse', { fixed: 1, perLevel: 1 }, 'repos_long', { unit: 'd6' })],
+    'Chance du ténébreux': [modUses('chance_tenebreux', 'Chance du ténébreux', 'cha')],
+  },
+  'class:paladin': {
+    'Imposition des mains': [res('imposition', 'Imposition des mains', { scale: "Réserve d'Imposition des mains" }, 'repos_long', { unit: 'pv' })],
+    'Conduit divin': [res('conduit', 'Conduit divin', { scale: 'Conduit divin' }, 'repos_long', { shortRegain: 1 })],
+    'Défense glorieuse': [modUses('defense_glorieuse', 'Défense glorieuse', 'cha')],
+  },
+  'class:rodeur': {
+    'Ennemi juré': [res('ennemi_jure', 'Marque du chasseur sans emplacement', { scale: 'Ennemi juré' }, 'repos_long')],
+    'Embuscade effrayante': [modUses('frappe_effroyable', 'Frappe effroyable', 'wis')],
+    'Vagabond des brumes': [modUses('vagabond_brumes', 'Foulée brumeuse sans emplacement', 'wis')],
+  },
+  'class:roublard': {
+    'Coup de chance': [once('coup_chance', 'Coup de chance', 'repos_court')],
+    'Pouvoir psionique': [res('energie_psi', "Dés d'Énergie psionique", { scale: "Dés d'Énergie psionique" }, 'repos_long', { shortRegain: 1 })],
+  },
+};
+const RESOURCES_VERSION = 1;
+
+/** Ajoute les ressources aux aptitudes (classe et sous-classes) ; une aptitude introuvable est une erreur de saisie. */
+function withResources(classKey: string, set: ClassFeatureSet): ClassFeatureSet {
+  const table = RESOURCES[classKey] ?? {};
+  const all = [...set.features, ...Object.values(set.subclasses ?? {}).flatMap((s) => s.features)];
+  for (const [name, effects] of Object.entries(table)) {
+    const hits = all.filter((f) => f.name === name);
+    if (!hits.length) throw new Error(`Ressource : aptitude inconnue « ${name} » (${classKey})`);
+    for (const f of hits) f.effects = [...(f.effects ?? []), ...effects.map((e) => ({ ...e, minLevel: f.level }))];
+  }
+  return { ...set, version: set.version + 1000 * RESOURCES_VERSION };
+}
+
+const BASE_FEATURES: Record<string, ClassFeatureSet> = {
   'class:barbare': BARBARE,
   'class:barde': BARDE,
   'class:clerc': CLERC,
@@ -4435,3 +4527,7 @@ export const CLASS_FEATURES: Record<string, ClassFeatureSet> = {
   'class:roublard': ROUBLARD,
   'class:occultiste': OCCULTISTE,
 };
+
+export const CLASS_FEATURES: Record<string, ClassFeatureSet> = Object.fromEntries(
+  Object.entries(BASE_FEATURES).map(([k, set]) => [k, withResources(k, set)]),
+);
