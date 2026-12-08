@@ -2890,8 +2890,215 @@ const MAGICIEN: ClassFeatureSet = {
 
 // ------------------------------------------------------------------ Moine (MdJ 2024 p. 127-129)
 
+// Sort d'une aptitude de Moine : Sagesse (Manipulation des éléments, Artiste des ombres, MdJ 2024 p. 130 et 132)
+const monkSpell = (spell: string): TraitEffect => ({
+  type: 'sort', spell, alwaysPrepared: true, freeCast: null, abilityChoice: null, ability: 'wis', minLevel: 3,
+});
+
 const MOINE: ClassFeatureSet = {
-  version: 1,
+  version: 2,
+  subclasses: {
+    // MdJ 2024 p. 130-131
+    'Credo des Éléments': {
+      description:
+        "Assénez des frappes et des décharges d'énergie élémentaire. Les Moines du Credo des Éléments puisent dans le pouvoir des Plans Élémentaires. Ils exploitent leur intensité surnaturelle pour dompter un instant les énergies du Chaos élémentaire au service de leur efficacité, au combat comme en dehors.",
+      features: [
+        {
+          level: 3,
+          name: 'Harmonisation élémentaire',
+          page: 130,
+          description: [
+            "Au début de votre tour, vous pouvez dépenser 1 point de Credo pour vous imprégner d'énergie élémentaire. Cette énergie dure 10 minutes, mais prend fin plus tôt si vous avez l'état Neutralisé. Tant que cette aptitude est active, vous recevez les bénéfices suivants.",
+            "Allonge. Quand vous faites une attaque à mains nues, votre allonge augmente de 3 m : l'énergie élémentaire se déploie autour de vous.",
+            "Frappes élémentaires. Chaque fois que vous touchez avec une attaque à mains nues, vous pouvez lui faire infliger des dégâts d'acide, de feu, de foudre, de froid ou de tonnerre au lieu de ses dégâts normaux. Quand vous infligez ainsi l'un de ces types de dégâts, vous pouvez aussi forcer la cible à faire un jet de sauvegarde de Force. En cas d'échec, vous pouvez la déplacer d'au plus 3 m vers vous ou loin de vous : l'énergie élémentaire tourbillonne autour d'elle.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: 'Manipulation des éléments',
+          page: 130,
+          description: "Vous connaissez le sort élémentalisme. Votre caractéristique d'incantation pour ce sort est la Sagesse.",
+          effects: [monkSpell('Élémentalisme')],
+        },
+        {
+          level: 6,
+          name: 'Décharge élémentaire',
+          page: 130,
+          description: [
+            "Par l'action Magie, vous pouvez dépenser 2 points de Credo pour faire surgir une décharge élémentaire : une Sphère de 6 m de rayon centrée sur un point à 36 m ou moins. Choisissez un type de dégâts : acide, feu, foudre, froid ou tonnerre.",
+            "Chaque créature dans la Sphère fait un jet de sauvegarde de Dextérité. En cas d'échec, elle subit des dégâts du type choisi égaux au total de trois jets de votre dé d'Arts martiaux ; en cas de réussite, la moitié de ces dégâts.",
+          ].join('\n'),
+        },
+        {
+          level: 11,
+          name: 'Excursion élémentaire',
+          page: 130,
+          description: 'Tant que votre Harmonisation élémentaire est active, vous avez aussi une Vitesse de vol et une Vitesse de nage égales à votre Vitesse.',
+        },
+        {
+          level: 17,
+          name: 'Incarnation élémentaire',
+          page: 130,
+          description: [
+            "Tant que votre Harmonisation élémentaire est active, vous recevez aussi les bénéfices suivants.",
+            "Foulée destructrice. Quand vous utilisez Porté par le vent, votre Vitesse augmente de 6 m jusqu'à la fin du tour. Pendant cette durée, les créatures de votre choix subissent des dégâts égaux à un jet de votre dé d'Arts martiaux quand vous entrez dans un espace à 1,50 m ou moins d'elles. Le type de dégâts est au choix : acide, feu, foudre, froid ou tonnerre. Une même créature ne peut subir ces dégâts qu'une fois par tour.",
+            "Frappes renforcées. Une fois à chacun de vos tours, quand vous touchez une cible avec une attaque à mains nues, vous pouvez lui infliger des dégâts supplémentaires égaux à un jet de votre dé d'Arts martiaux. Ils sont du même type que ceux de l'attaque à mains nues.",
+            "Résistance aux dégâts. Vous avez la Résistance à l'un des types de dégâts suivants, au choix : acide, feu, foudre, froid ou tonnerre. Au début de chacun de vos tours, vous pouvez en choisir un autre.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 131-132
+    'Credo de la Miséricorde': {
+      description:
+        "Manipulez les forces de la vie et de la mort. Les Moines du Credo de la Miséricorde manipulent la force vitale d'autrui. Ce sont des sortes de médecins errants, qui donnent aussi une mort rapide à leurs ennemis. Ils portent souvent des masques pour paraître tels les messagers sans visage de la vie et de la mort.",
+      features: [
+        {
+          level: 3,
+          name: 'Instruments de charité',
+          page: 131,
+          description: "Vous recevez la maîtrise des compétences Intuition et Médecine, ainsi que celle du matériel d'herboriste.",
+          effects: [
+            { type: 'maitrise', kind: 'competence', key: 'insight' },
+            { type: 'maitrise', kind: 'competence', key: 'medicine' },
+            { type: 'maitrise', kind: 'outil', key: "Matériel d'herboriste" },
+          ],
+        },
+        {
+          level: 3,
+          name: 'Main guérisseuse',
+          page: 131,
+          description: [
+            "Par l'action Magie, vous pouvez dépenser 1 point de Credo pour toucher une créature et lui rendre autant de points de vie que le résultat d'un dé d'Arts martiaux + votre modificateur de Sagesse.",
+            "Quand vous utilisez votre Déluge de coups, vous pouvez remplacer l'une des attaques à mains nues par une utilisation de cette aptitude, sans dépenser de point de Credo pour les soins.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: 'Main meurtrissante',
+          page: 131,
+          description:
+            "Une fois par tour, quand vous touchez une créature avec une attaque à mains nues et lui infligez des dégâts, vous pouvez dépenser 1 point de Credo pour lui infliger des dégâts nécrotiques supplémentaires égaux au résultat d'un dé d'Arts martiaux + votre modificateur de Sagesse.",
+        },
+        {
+          level: 6,
+          name: 'Caresse médicale',
+          page: 131,
+          description: [
+            "Main guérisseuse et Main meurtrissante s'améliorent.",
+            "Main guérisseuse. Quand vous utilisez Main guérisseuse, vous pouvez aussi mettre fin à l'un des états suivants sur la créature soignée : Assourdi, Aveuglé, Empoisonné, Étourdi ou Paralysé.",
+            "Main meurtrissante. Quand vous utilisez Main meurtrissante sur une créature, vous pouvez aussi lui donner l'état Empoisonné jusqu'à la fin de votre tour suivant.",
+          ].join('\n'),
+        },
+        {
+          level: 11,
+          name: 'Déluge de soins et de meurtrissures',
+          page: 132,
+          description: [
+            "Quand vous utilisez Déluge de coups, vous pouvez désormais remplacer chacune des attaques à mains nues par une utilisation de Main guérisseuse, sans dépenser de points de Credo pour les soins.",
+            "De plus, quand vous faites une attaque à mains nues dans le cadre d'un Déluge de coups et infligez des dégâts, vous pouvez utiliser Main meurtrissante pour cette attaque sans dépenser le point de Credo. Vous ne pouvez toujours utiliser Main meurtrissante qu'une fois par tour.",
+            "Vous pouvez profiter de ces bénéfices autant de fois que votre modificateur de Sagesse (une fois au minimum), et vous récupérez ces utilisations en terminant un Repos long.",
+          ].join('\n'),
+        },
+        {
+          level: 17,
+          name: "Main de l'ultime miséricorde",
+          page: 132,
+          description: [
+            "Votre maîtrise de l'énergie vitale ouvre la porte de l'ultime miséricorde. Par l'action Magie, vous pouvez toucher le cadavre d'une créature morte depuis 24 heures au plus et dépenser 5 points de Credo. La créature revient à la vie avec autant de points de vie que 4d10 + votre modificateur de Sagesse. Si elle est morte en ayant l'un des états suivants, elle revit débarrassée de ces états : Assourdi, Aveuglé, Empoisonné, Étourdi et Paralysé.",
+            "Il faut ensuite terminer un Repos long pour réutiliser cette aptitude.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 132-133
+    "Credo de l'Ombre": {
+      description:
+        "Agrémentez votre furtivité et vos subterfuges du pouvoir de l'ombre. Les Moines du Credo de l'Ombre pratiquent le subterfuge et la ruse en exploitant le pouvoir de la Gisombre. Ils sont chez eux dans les ténèbres : ils peuvent se draper de pénombre, bondir d'ombre en ombre et prendre un aspect spectral.",
+      features: [
+        {
+          level: 3,
+          name: 'Artiste des ombres',
+          page: 132,
+          description: [
+            "Vous avez appris à puiser dans le pouvoir de la Gisombre, ce qui vous donne les bénéfices suivants.",
+            "Fantaisies des ombres. Vous connaissez le sort illusion mineure. Votre caractéristique d'incantation pour ce sort est la Sagesse.",
+            "Ténèbres. Vous pouvez dépenser 1 point de Credo pour lancer le sort ténèbres sans aucune composante. Vous voyez dans la zone du sort quand vous le lancez ainsi. Tant que le sort dure, vous pouvez déplacer sa zone de Ténèbres dans un espace à 18 m ou moins de vous, au début de chacun de vos tours.",
+            "Vision dans le noir. Vous avez la Vision dans le noir sur 18 m. Si vous l'avez déjà, sa portée augmente de 18 m.",
+          ].join('\n'),
+          // Interprétation (pas dans le livre) : ténèbres est mis sur la fiche ; le point de Credo se compte à la main
+          effects: [monkSpell('Illusion mineure'), monkSpell('Ténèbres')],
+        },
+        {
+          level: 6,
+          name: "Foulée d'ombre",
+          page: 132,
+          description:
+            "Tant que vous êtes dans une zone de Lumière faible ou de Ténèbres, vous pouvez, par une action Bonus, vous téléporter dans un espace inoccupé que vous voyez à 18 m ou moins, lui aussi dans une Lumière faible ou des Ténèbres. Vous avez alors l'Avantage à la prochaine attaque de corps à corps que vous faites avant la fin du tour.",
+        },
+        {
+          level: 11,
+          name: "Foulée d'ombre améliorée",
+          page: 132,
+          description:
+            "Vous pouvez puiser dans votre lien avec la Gisombre pour renforcer votre téléportation. Quand vous utilisez Foulée d'ombre, vous pouvez dépenser 1 point de Credo pour ignorer ses conditions de luminosité. Dans le cadre de cette action Bonus, vous pouvez faire une attaque à mains nues juste après vous être téléporté.",
+        },
+        {
+          level: 17,
+          name: "Linceul d'ombre",
+          page: 133,
+          description: [
+            "Quand vous êtes entièrement dans une zone de Lumière faible ou de Ténèbres, vous pouvez, par l'action Magie, dépenser 3 points de Credo pour vous draper d'ombres pendant 1 minute, jusqu'à ce que vous ayez l'état Neutralisé, ou jusqu'à ce que vous finissiez votre tour dans une Lumière vive. Drapé d'ombres, vous recevez les bénéfices suivants.",
+            "Déluge ombreux. Vous pouvez utiliser Déluge de coups sans dépenser de point de Credo.",
+            "Intangibilité partielle. Vous pouvez traverser les espaces occupés comme s'ils étaient un Terrain difficile. Si vous finissez votre tour dans un tel espace, vous êtes renvoyé dans le dernier espace inoccupé que vous avez traversé.",
+            "Invisibilité. Vous avez l'état Invisible.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 133
+    'Credo de la Paume': {
+      description:
+        "Maîtrisez les techniques du combat à mains nues. Les Moines du Credo de la Paume excellent au combat à mains nues. Ils apprennent à bousculer et faire tomber leurs adversaires, et à manipuler leur propre énergie pour consolider leur corps.",
+      features: [
+        {
+          level: 3,
+          name: 'Technique de la paume',
+          page: 133,
+          description: [
+            "Chaque fois que vous touchez une créature avec l'une des attaques de votre Déluge de coups, vous pouvez lui imposer l'un des effets suivants.",
+            "Bourrade. La cible doit réussir un jet de sauvegarde de Force, sinon elle est repoussée d'au plus 4,50 m loin de vous.",
+            "Hésitation. La cible ne peut pas faire d'attaque d'opportunité jusqu'au début de son tour suivant.",
+            "Renversement. La cible doit réussir un jet de sauvegarde de Dextérité, sinon elle a l'état À terre.",
+          ].join('\n'),
+        },
+        {
+          level: 6,
+          name: 'Plénitude physique',
+          page: 133,
+          description: [
+            "Vous pouvez vous soigner. Par une action Bonus, vous pouvez lancer votre dé d'Arts martiaux : vous récupérez autant de points de vie que le résultat + votre modificateur de Sagesse (1 point de vie au minimum).",
+            "Vous pouvez utiliser cette aptitude autant de fois que votre modificateur de Sagesse (une fois au minimum), et vous récupérez ces utilisations en terminant un Repos long.",
+          ].join('\n'),
+        },
+        {
+          level: 11,
+          name: 'Foulée preste',
+          page: 133,
+          description: "Quand vous faites une action Bonus autre que Porté par le vent, vous pouvez aussi utiliser Porté par le vent juste après cette action Bonus.",
+        },
+        {
+          level: 17,
+          name: 'Paume vibratoire',
+          page: 133,
+          description: [
+            "Vous apprenez à créer des vibrations potentiellement mortelles dans le corps d'autrui. Quand vous touchez une créature avec une attaque à mains nues, vous pouvez dépenser 4 points de Credo pour déclencher ces vibrations imperceptibles, qui durent autant de jours que votre niveau de Moine. Elles sont inoffensives jusqu'à ce que vous utilisiez une action pour y mettre fin. Vous pouvez aussi, quand vous faites l'action Attaque à votre tour, renoncer à l'une des attaques pour y mettre fin. Pour cela, vous et la cible devez être sur le même plan d'existence. Quand vous mettez fin aux vibrations, la cible fait un jet de sauvegarde de Constitution : elle subit 10d12 dégâts de force en cas d'échec, la moitié en cas de réussite.",
+            "Une seule créature à la fois peut subir l'effet de cette aptitude. Vous pouvez aussi mettre fin aux vibrations sans leur faire de mal (sans action).",
+          ].join('\n'),
+        },
+      ],
+    },
+  },
   features: [
     {
       level: 1,
