@@ -31,9 +31,9 @@ export interface ClassFeatureSet {
 }
 
 /** Table « Sorts du … » d'une sous-classe : sorts toujours préparés à partir du niveau de classe indiqué. */
-const subclassSpells = (table: [number, string[]][]): TraitEffect[] =>
+const subclassSpells = (table: [number, string[]][], onlyIf?: { key: string; value: string }): TraitEffect[] =>
   table.flatMap(([minLevel, spells]) =>
-    spells.map((spell): TraitEffect => ({ type: 'sort', spell, alwaysPrepared: true, freeCast: null, abilityChoice: null, ability: null, minLevel })),
+    spells.map((spell): TraitEffect => ({ type: 'sort', spell, alwaysPrepared: true, freeCast: null, abilityChoice: null, ability: null, minLevel, ...(onlyIf ? { onlyIf } : {}) })),
   );
 
 // Repris tels quels par toutes les classes (le texte est le même partout)
@@ -1483,8 +1483,263 @@ const CLERC: ClassFeatureSet = {
 
 // ------------------------------------------------------------------ Druide (MdJ 2024 p. 79-82)
 
+// Cercle de la Terre : sorts de cercle selon l'environnement choisi (MdJ 2024 p. 88-89)
+const LAND_SPELLS: [string, [number, string[]][]][] = [
+  ['Aride', [[3, ['Flou', 'Mains brûlantes', 'Trait de feu']], [5, ['Boule de feu']], [7, ['Flétrissement']], [9, ['Mur de pierre']]]],
+  ['Polaire', [[3, ['Immobilisation de personne', 'Nappe de brouillard', 'Rayon de givre']], [5, ['Tempête de neige']], [7, ['Tempête de grêle']], [9, ['Cône de froid']]]],
+  ['Tempéré', [[3, ['Foulée brumeuse', 'Poigne électrique', 'Sommeil']], [5, ['Éclair']], [7, ['Liberté de mouvement']], [9, ['Passage par les arbres']]]],
+  ['Tropical', [[3, ['Aspersion acide', 'Rayon empoisonné', "Toile d'araignée"]], [5, ['Nuage nauséabond']], [7, ['Métamorphose']], [9, ["Fléau d'insectes"]]]],
+];
+
 const DRUIDE: ClassFeatureSet = {
-  version: 1,
+  version: 2,
+  subclasses: {
+    // MdJ 2024 p. 84-85
+    'Cercle des Astres': {
+      description:
+        "Exploitez les secrets cachés parmi les constellations. Le Cercle des Astres observe les cieux depuis des temps immémoriaux pour percer les secrets des constellations. Grâce à cette compréhension, les Druides de ce cercle cherchent à maîtriser les pouvoirs du cosmos.",
+      features: [
+        {
+          level: 3,
+          name: 'Carte stellaire',
+          page: 84,
+          description: [
+            "Vous avez créé une carte des étoiles en observant le ciel. C'est un objet de taille TP que vous pouvez utiliser comme focaliseur d'incantation pour vos sorts de Druide. Vous en déterminez la forme, ou lancez 1d6 sur la table Carte stellaire : 1 parchemin de représentations de constellations ; 2 tablette de pierre percée de trous minuscules ; 3 peau de hibou ornée de symboles stellaires ; 4 liasse de petites cartes reliées d'ébène ; 5 cristal ciselé de motifs astraux ; 6 disques de verre gravés de constellations.",
+            "Tant que vous tenez la carte, assistance et rayon traçant sont préparés pour vous, et vous pouvez lancer rayon traçant sans dépenser d'emplacement de sort. Vous pouvez le faire autant de fois que votre modificateur de Sagesse (une fois au minimum), et vous récupérez ces utilisations en terminant un Repos long.",
+            "Si vous perdez la carte, vous pouvez en recréer une par un rite d'une heure, qui peut se faire pendant un Repos court ou long et qui détruit l'ancienne carte.",
+          ].join('\n'),
+          // Interprétation (pas dans le livre) : la condition « tant que vous tenez la carte » n'est pas suivie par l'appli
+          effects: subclassSpells([[3, ['Assistance', 'Rayon traçant']]]),
+        },
+        {
+          level: 3,
+          name: 'Forme stellaire',
+          page: 84,
+          description: [
+            "Par une action Bonus, vous pouvez dépenser une utilisation de Forme sauvage pour prendre une forme stellaire au lieu de vous transformer en Bête.",
+            "Sous forme stellaire, vous gardez votre profil de jeu, mais votre corps devient lumineux : vos articulations scintillent comme des étoiles et des lignes lumineuses les relient comme sur une carte du ciel. Cette forme émet une Lumière vive sur 3 m et une Lumière faible sur 3 m de plus. Elle dure 10 minutes, mais prend fin plus tôt si vous la révoquez (sans action), si vous avez l'état Neutralisé, si vous mourez ou si vous réutilisez cette aptitude.",
+            "Chaque fois que vous prenez votre forme stellaire, choisissez l'une des constellations suivantes : elle scintille sur vous et vous donne certains bénéfices.",
+            "Archer. Une constellation d'archer apparaît sur vous. Quand vous activez cette forme, puis par une action Bonus à vos tours suivants tant qu'elle dure, vous pouvez faire une attaque de sort à distance en tirant une flèche lumineuse sur une créature à 18 m ou moins. Si l'attaque touche, elle inflige 1d8 + votre modificateur de Sagesse dégâts radiants.",
+            "Calice. Une constellation de coupe de vie apparaît sur vous. Chaque fois que vous lancez avec un emplacement de sort un sort qui rend des points de vie à une créature, vous-même ou une autre créature à 9 m ou moins de vous récupérez 1d8 + votre modificateur de Sagesse points de vie.",
+            "Dragon. Une constellation de dragon sage apparaît sur vous. Quand vous faites un test d'Intelligence ou de Sagesse, ou un jet de sauvegarde de Constitution pour maintenir votre Concentration, vous pouvez considérer un résultat de 9 ou moins au d20 comme un 10.",
+          ].join('\n'),
+        },
+        {
+          level: 6,
+          name: 'Présage cosmique',
+          page: 85,
+          description: [
+            "Quand vous terminez un Repos long, vous pouvez consulter votre Carte stellaire pour y lire des présages et lancer un dé. Jusqu'à la fin de votre Repos long suivant, vous avez accès à une Réaction spéciale selon que le résultat est pair ou impair.",
+            "Fortune (pair). Quand une créature que vous voyez à 9 m ou moins est sur le point de faire un Test d20, vous pouvez utiliser votre Réaction pour lancer 1d6 et ajouter le résultat au total.",
+            "Péril (impair). Quand une créature que vous voyez à 9 m ou moins est sur le point de faire un Test d20, vous pouvez utiliser votre Réaction pour lancer 1d6 et soustraire le résultat du total.",
+            "Vous pouvez utiliser cette Réaction autant de fois que votre modificateur de Sagesse (une fois au minimum), et vous récupérez ces utilisations en terminant un Repos long.",
+          ].join('\n'),
+        },
+        {
+          level: 10,
+          name: 'Constellations scintillantes',
+          page: 85,
+          description: [
+            "Les constellations de votre Forme stellaire gagnent en puissance. Le 1d8 de l'Archer et du Calice devient 2d8 ; tant que le Dragon est actif, vous avez une Vitesse de vol de 6 m et pouvez faire du vol stationnaire.",
+            "De plus, au début de chacun de vos tours sous forme stellaire, vous pouvez changer la constellation qui scintille sur vous.",
+          ].join('\n'),
+        },
+        {
+          level: 14,
+          name: 'Plénitude stellaire',
+          page: 85,
+          description: 'Sous forme stellaire, vous devenez en partie incorporel : vous avez la Résistance aux dégâts contondants, perforants et tranchants.',
+        },
+      ],
+    },
+    // MdJ 2024 p. 86-87
+    'Cercle de la Lune': {
+      description:
+        "Prenez des formes animales pour veiller sur la nature. Les Druides du Cercle de la Lune puisent dans la magie lunaire pour se transformer. Leur ordre se réunit sous la lune pour échanger des nouvelles et accomplir des rituels. Changeant comme la lune, un Druide de ce cercle peut rôder la nuit sous la forme d'un grand félin, survoler la cime des arbres en aigle le lendemain, puis se frayer un chemin dans les sous-bois en ours pour chasser un monstre importun. La nature sauvage coule dans ses veines.",
+      features: [
+        {
+          level: 3,
+          name: 'Formes du cercle',
+          page: 86,
+          description: [
+            "Vous pouvez canaliser la magie de la lune quand vous prenez une Forme sauvage, ce qui vous donne les bénéfices suivants.",
+            "Facteur de puissance. Le facteur de puissance maximal de la forme est égal à votre niveau de Druide divisé par 3 (arrondi à l'inférieur).",
+            "Classe d'armure. Tant que vous gardez cette forme, votre CA est égale à 13 + votre modificateur de Sagesse, si ce total est supérieur à la CA de la Bête.",
+            "Points de vie temporaires. Vous recevez autant de points de vie temporaires que trois fois votre niveau de Druide.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: 'Sorts du Cercle de la Lune',
+          page: 86,
+          description: [
+            "Quand vous atteignez un niveau de Druide de la table Sorts du Cercle de la Lune, les sorts indiqués sont toujours préparés pour vous.",
+            "De plus, vous pouvez lancer les sorts de cette aptitude sous Forme sauvage.",
+            "Niveau 3. poussière d'étoile, rayon de lune, soins",
+            "Niveau 5. invocation d'animaux",
+            'Niveau 7. fontaine de lune',
+            'Niveau 9. soins de groupe',
+          ].join('\n'),
+          effects: subclassSpells([
+            [3, ["Poussière d'étoile", 'Rayon de lune', 'Soins']],
+            [5, ["Invocation d'animaux"]],
+            [7, ['Fontaine de lune']],
+            [9, ['Soins de groupe']],
+          ]),
+        },
+        {
+          level: 6,
+          name: 'Formes du cercle améliorées',
+          page: 86,
+          description: [
+            "Sous Forme sauvage, vous recevez les bénéfices suivants.",
+            "Radiance lunaire. Chacune de vos attaques sous Forme sauvage peut infliger son type de dégâts normal ou des dégâts radiants, au choix chaque fois que vous touchez.",
+            "Robustesse accrue. Vous pouvez ajouter votre modificateur de Sagesse à vos jets de sauvegarde de Constitution.",
+          ].join('\n'),
+        },
+        {
+          level: 10,
+          name: 'Foulée sélène',
+          page: 87,
+          description: [
+            "Vous vous téléportez dans un éclat de lumière lunaire. Par une action Bonus, vous vous téléportez dans un espace inoccupé que vous voyez à 9 m ou moins, et vous avez l'Avantage au prochain jet d'attaque que vous faites avant la fin de ce tour.",
+            "Vous pouvez utiliser cette aptitude autant de fois que votre modificateur de Sagesse (une fois au minimum), et vous récupérez ces utilisations en terminant un Repos long. Vous pouvez aussi récupérer des utilisations en dépensant un emplacement de sort du 2e niveau ou plus par utilisation (sans action).",
+          ].join('\n'),
+        },
+        {
+          level: 14,
+          name: 'Forme lunaire',
+          page: 87,
+          description: [
+            "La puissance de la lune vous habite et vous donne les bénéfices suivants.",
+            "Partage sélène. Quand vous utilisez Foulée sélène, vous pouvez aussi téléporter une créature consentante à 3 m ou moins de vous, dans un espace inoccupé que vous voyez à 3 m ou moins de votre espace d'arrivée.",
+            "Radiance lunaire améliorée. Une fois par tour, vous pouvez infliger 2d10 dégâts radiants supplémentaires à une cible que vous touchez avec une attaque sous Forme sauvage.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 87-88
+    'Cercle des Mers': {
+      description:
+        "Fusionnez avec les tempêtes et les marées. Les Druides du Cercle des Mers puisent dans les forces tumultueuses des océans et des tempêtes. Certains se voient comme l'incarnation de la fureur de la nature et se vengent de ceux qui la souillent. D'autres cherchent l'union mystique avec la nature en se mettant au diapason des marées : ils se laissent porter par les courants et les vagues, et écoutent les murmures et les rugissements insondables des vents.",
+      features: [
+        {
+          level: 3,
+          name: 'Courroux des mers',
+          page: 87,
+          description: [
+            "Par une action Bonus, vous pouvez dépenser une utilisation de Forme sauvage pour faire apparaître une Émanation de 1,50 m faite d'embruns, qui vous entoure pendant 10 minutes. Elle prend fin plus tôt si vous la révoquez (sans action), si vous la manifestez de nouveau ou si vous avez l'état Neutralisé.",
+            "Quand vous manifestez l'Émanation, puis par une action Bonus à vos tours suivants, vous pouvez choisir une autre créature que vous voyez dans l'Émanation. La cible doit réussir un jet de sauvegarde de Constitution contre votre DD de sauvegarde des sorts, sinon elle subit des dégâts de froid et, si elle est de taille G ou inférieure, est repoussée d'au plus 4,50 m loin de vous. Pour les dégâts, lancez autant de d6 que votre modificateur de Sagesse (un dé au minimum).",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: 'Sorts du Cercle des Mers',
+          page: 87,
+          description: [
+            "Quand vous atteignez un niveau de Druide de la table Sorts du Cercle des Mers, les sorts indiqués sont toujours préparés pour vous.",
+            'Niveau 3. bourrasque, fracassement, rayon de givre, nappe de brouillard, vague tonnante',
+            'Niveau 5. éclair, respiration aquatique',
+            "Niveau 7. contrôle de l'eau, tempête de grêle",
+            "Niveau 9. immobilisation de monstre, invocation d'élémentaire",
+          ].join('\n'),
+          effects: subclassSpells([
+            [3, ['Bourrasque', 'Fracassement', 'Rayon de givre', 'Nappe de brouillard', 'Vague tonnante']],
+            [5, ['Éclair', 'Respiration aquatique']],
+            [7, ["Contrôle de l'eau", 'Tempête de grêle']],
+            [9, ['Immobilisation de monstre', "Invocation d'élémentaire"]],
+          ]),
+        },
+        {
+          level: 6,
+          name: 'Affinité aquatique',
+          page: 87,
+          description: [
+            "La taille de l'Émanation de votre Courroux des mers passe à 3 m.",
+            "De plus, vous avez une Vitesse de nage égale à votre Vitesse.",
+          ].join('\n'),
+        },
+        {
+          level: 10,
+          name: 'Enfant de la tempête',
+          page: 87,
+          description: [
+            "Tant que votre Courroux des mers est actif, il vous donne aussi les bénéfices suivants.",
+            "Résistance. Vous avez la Résistance aux dégâts de foudre, de froid et de tonnerre.",
+            "Vol. Vous avez une Vitesse de vol égale à votre Vitesse.",
+          ].join('\n'),
+        },
+        {
+          level: 14,
+          name: 'Offrande océanique',
+          page: 88,
+          description: [
+            "Au lieu de manifester l'Émanation du Courroux des mers autour de vous, vous pouvez la manifester autour d'une créature consentante à 18 m ou moins de vous. Elle reçoit tous les bénéfices de l'Émanation et utilise votre DD de sauvegarde des sorts et votre modificateur de Sagesse pour celle-ci.",
+            "De plus, vous pouvez manifester l'Émanation à la fois autour de l'autre créature et autour de vous si vous dépensez deux utilisations de Forme sauvage au lieu d'une.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 88-89
+    'Cercle de la Terre': {
+      description:
+        "Célébrez le lien avec le monde naturel. Le Cercle de la Terre rassemble des mystiques et des sages qui gardent des savoirs et des rites anciens. Ces Druides se réunissent dans des cercles sacrés d'arbres ou de menhirs pour se murmurer des secrets primitifs en druidique. Les plus sages du cercle sont les grands prêtres de leur communauté.",
+      features: [
+        {
+          level: 3,
+          name: 'Aval de la terre',
+          page: 88,
+          description: [
+            "Par l'action Magie, vous pouvez dépenser une utilisation de Forme sauvage et choisir un point à 18 m ou moins de vous. Des fleurs vivifiantes et des ronces assoiffées de sang apparaissent un instant dans une Sphère de 3 m de rayon centrée sur ce point. Chaque créature de votre choix dans la Sphère fait un jet de sauvegarde de Constitution contre votre DD de sauvegarde des sorts : elle subit 2d6 dégâts nécrotiques en cas d'échec, la moitié en cas de réussite. Une créature de votre choix dans la zone récupère 2d6 points de vie.",
+            "Les dégâts et les soins augmentent de 1d6 aux niveaux de Druide 10 (3d6) et 14 (4d6).",
+          ].join('\n'),
+          effects: [scale('Aval de la terre', [[3, '2d6'], [10, '3d6'], [14, '4d6']])],
+        },
+        {
+          level: 3,
+          name: 'Sorts du Cercle de la Terre',
+          page: 88,
+          description: [
+            "Quand vous terminez un Repos long, choisissez un type d'environnement : aride, polaire, tempéré ou tropical. Consultez la table correspondante : vous avez toujours préparés les sorts indiqués pour votre niveau de Druide et les niveaux inférieurs.",
+            'Terres arides. 3 : flou, mains brûlantes, trait de feu ; 5 : boule de feu ; 7 : flétrissement ; 9 : mur de pierre',
+            'Terres polaires. 3 : immobilisation de personne, nappe de brouillard, rayon de givre ; 5 : tempête de neige ; 7 : tempête de grêle ; 9 : cône de froid',
+            'Terres tempérées. 3 : foulée brumeuse, poigne électrique, sommeil ; 5 : éclair ; 7 : liberté de mouvement ; 9 : passage par les arbres',
+            "Terres tropicales. 3 : aspersion acide, rayon empoisonné, toile d'araignée ; 5 : nuage nauséabond ; 7 : métamorphose ; 9 : fléau d'insectes",
+          ].join('\n'),
+          // Le choix change à chaque Repos long : le MJ met à jour la réponse sur la fiche
+          effects: [
+            { type: 'choix', key: 'environnement_terre', label: "Environnement (change après un Repos long)", kind: 'texte', options: LAND_SPELLS.map(([env]) => env), count: 1, minLevel: 3 },
+            ...LAND_SPELLS.flatMap(([env, table]) => subclassSpells(table, { key: 'environnement_terre', value: env })),
+          ],
+        },
+        {
+          level: 6,
+          name: 'Ressourcement',
+          page: 89,
+          description: [
+            "Vous pouvez lancer un des sorts du 1er niveau ou plus que vous avez préparés grâce à vos Sorts du Cercle de la Terre sans dépenser d'emplacement de sort. Il faut ensuite terminer un Repos long pour recommencer.",
+            "De plus, quand vous terminez un Repos court, vous pouvez choisir des emplacements de sort dépensés à récupérer. Le total de leurs niveaux ne peut pas dépasser la moitié de votre niveau de Druide (arrondie au supérieur), et aucun ne peut être du 6e niveau ou plus. Par exemple, un Druide de niveau 6 peut récupérer jusqu'à trois niveaux d'emplacements : un du 3e niveau, ou un du 2e et un du 1er, ou trois du 1er. Il faut ensuite terminer un Repos long pour recommencer.",
+          ].join('\n'),
+        },
+        {
+          level: 10,
+          name: 'Protégé de dame Nature',
+          page: 89,
+          description:
+            "Vous êtes immunisé contre l'état Empoisonné, et vous avez la Résistance au type de dégâts associé à l'environnement choisi pour vos Sorts du Cercle de la Terre : aride, feu ; polaire, froid ; tempéré, foudre ; tropical, poison.",
+        },
+        {
+          level: 14,
+          name: 'Sanctuaire de dame Nature',
+          page: 89,
+          description: [
+            "Par l'action Magie, vous pouvez dépenser une utilisation de Forme sauvage pour faire apparaître sur le sol, à 36 m ou moins de vous, des arbres et des lianes spectraux dans un Cube de 4,50 m. Ils durent 1 minute, mais disparaissent plus tôt si vous avez l'état Neutralisé ou si vous mourez. Vous et vos alliés avez un Abri partiel dans cette zone, et vos alliés y reçoivent la Résistance que vous donne actuellement Protégé de dame Nature.",
+            "Par une action Bonus, vous pouvez déplacer le Cube d'au plus 18 m sur le sol, à condition qu'il reste à 36 m ou moins de vous.",
+          ].join('\n'),
+        },
+      ],
+    },
+  },
   features: [
     {
       level: 1,

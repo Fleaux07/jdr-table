@@ -2426,6 +2426,11 @@ export function openDatabase(dataDir: string) {
           // Sort fixe de l'aptitude (Verbe de la création du Barde, MdJ 2024 p. 61 : toujours préparés)
           if (e.type === 'sort') {
             if ((e.minLevel ?? 1) > Number(r.level)) continue;
+            // Sorts de cercle selon l'environnement choisi (MdJ 2024 p. 88-89)
+            if (e.onlyIf) {
+              const cond = answers.find((x) => x.source_id === k.id && x.choice_key === e.onlyIf!.key);
+              if (!cond || parse<unknown>(cond.value, null) !== e.onlyIf.value) continue;
+            }
             grantSpell(spells, e.spell, { grantedBy: `${k.name} · ${f.name}`, alwaysPrepared: e.alwaysPrepared, freeCast: e.freeCast, ability: e.ability ?? k.spellAbility });
             continue;
           }

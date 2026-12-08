@@ -928,6 +928,7 @@ export type TraitEffect =
       abilityChoice: string | null;
       ability: Ability | null; // caractéristique fixée par le livre (null = celle du choix)
       minLevel?: number; // sort d'une aptitude de classe : niveau de classe à partir duquel il est préparé (Sorts du Fiélon)
+      onlyIf?: { key: string; value: string }; // sort d'une aptitude de classe : seulement si ce choix de la classe a cette réponse (Cercle de la Terre)
     }
   | {
       // Utilisations limitées du trait (Souffle, Mains guérisseuses…)
