@@ -856,7 +856,187 @@ const expertiseChoice = (level: number): TraitEffect => ({
 });
 
 const BARDE: ClassFeatureSet = {
-  version: 1,
+  version: 2,
+  subclasses: {
+    // MdJ 2024 p. 64-65
+    'Collège de la Danse': {
+      description:
+        "Bougez en harmonie avec le cosmos. Les Bardes du Collège de la Danse savent que le Verbe de la création ne se traduit pas seulement par la parole ou les chansons : ses mots, murmurés par les mouvements des corps célestes, glissent aussi au gré des mouvements fluides des créatures plus modestes. Ces Bardes cherchent à vivre en harmonie avec le cosmos tourbillonnant, source d'agilité, de vitesse et de grâce.",
+      features: [
+        {
+          level: 3,
+          name: 'Pirouettes éblouissantes',
+          page: 64,
+          description: [
+            "Tant que vous ne portez ni armure ni bouclier, vous recevez les bénéfices suivants.",
+            "Étoile du ballet. Vous avez l'Avantage aux tests de Charisme (Représentation) qui font intervenir la danse.",
+            "Défense sans armure. Votre classe d'armure de base est égale à 10 + vos modificateurs de Dextérité et de Charisme.",
+            "Frappes agiles. Quand vous dépensez une utilisation d'Inspiration bardique dans le cadre d'une action, d'une action Bonus ou d'une Réaction, vous pouvez faire une attaque à mains nues dans le cadre de cette même action.",
+            "Dégâts bardiques. Vous pouvez utiliser la Dextérité au lieu de la Force pour les jets d'attaque de vos attaques à mains nues. Quand vous infligez des dégâts avec une attaque à mains nues, vous pouvez infliger des dégâts contondants égaux à un jet de votre dé d'Inspiration bardique + votre modificateur de Dextérité, au lieu des dégâts normaux de cette attaque. Ce jet ne dépense pas de dé d'Inspiration bardique.",
+          ].join('\n'),
+        },
+        {
+          level: 6,
+          name: 'Déplacement exaltant',
+          page: 64,
+          description: [
+            "Quand un ennemi que vous voyez termine son tour à 1,50 m ou moins de vous, vous pouvez utiliser votre Réaction pour dépenser une utilisation d'Inspiration bardique et vous déplacer d'au plus la moitié de votre Vitesse. Ensuite, un allié de votre choix à 9 m ou moins de vous peut aussi se déplacer d'au plus la moitié de sa Vitesse en utilisant sa Réaction.",
+            "Les déplacements donnés par cette aptitude ne provoquent pas d'attaques d'opportunité.",
+          ].join('\n'),
+        },
+        {
+          level: 6,
+          name: 'Pirouettes coordonnées',
+          page: 64,
+          description:
+            "Quand vous jouez l'Initiative et que vous n'avez pas l'état Neutralisé, vous pouvez dépenser une utilisation d'Inspiration bardique. Lancez alors votre dé d'Inspiration bardique : vous et chaque allié qui vous voit ou vous entend à 9 m ou moins recevez un bonus à l'Initiative égal au résultat.",
+        },
+        {
+          level: 14,
+          name: 'Esquive cavalière',
+          page: 65,
+          description: [
+            "Quand vous êtes soumis à un effet qui vous permet de faire un jet de sauvegarde de Dextérité pour ne subir que la moitié des dégâts, vous ne subissez aucun dégât si vous réussissez, et seulement la moitié si vous échouez. Vous pouvez partager ce bénéfice avec toute créature à 1,50 m ou moins de vous qui fait le même jet de sauvegarde de Dextérité.",
+            "Vous ne pouvez pas utiliser cette aptitude si vous avez l'état Neutralisé.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 65
+    'Collège du Savoir': {
+      description:
+        "Sondez les profondeurs du savoir magique. Les Bardes du Collège du Savoir rassemblent leurs sorts et leurs secrets à des sources aussi diverses que les tomes savants, les rites mystiques et les contes paysans. Les membres du collège se réunissent dans des bibliothèques et des universités pour échanger leurs trésors de connaissance. Ils se retrouvent aussi lors de festivals ou de réunions de gens de pouvoir, où ils peuvent dénoncer la corruption, démêler les mensonges et railler les figures d'autorité imbues d'elles-mêmes.",
+      features: [
+        {
+          level: 3,
+          name: 'Maîtrises supplémentaires',
+          page: 65,
+          description: 'Vous recevez la maîtrise de trois compétences de votre choix.',
+          effects: [{ type: 'choix', key: 'savoir_competences', label: 'Maîtrises supplémentaires : 3 compétences', kind: 'competence', options: [], count: 3, grants: 'maitrise', minLevel: 3 }],
+        },
+        {
+          level: 3,
+          name: 'Mots cinglants',
+          page: 65,
+          description:
+            "Vous apprenez à distraire, troubler et décourager autrui par votre sens surnaturel de la repartie. Quand une créature que vous voyez à 18 m ou moins fait un jet de dégâts, ou réussit un test de caractéristique ou un jet d'attaque, vous pouvez utiliser votre Réaction pour dépenser une utilisation d'Inspiration bardique : lancez votre dé d'Inspiration bardique et soustrayez le résultat du jet de la créature. Cela réduit les dégâts, ou peut transformer la réussite en échec.",
+        },
+        {
+          level: 6,
+          name: 'Découvertes magiques',
+          page: 65,
+          description: [
+            "Vous apprenez deux sorts de votre choix. Chacun peut venir de la liste du Clerc, du Druide ou du Magicien (listes dans la section de chaque classe). Chaque sort choisi doit être un sort mineur ou un sort d'un niveau pour lequel vous avez au moins un emplacement, d'après la table Aptitudes du Barde.",
+            "Ces sorts sont toujours préparés pour vous. Chaque fois que vous gagnez un niveau de Barde, vous pouvez remplacer l'un d'eux par un autre sort qui remplit ces conditions.",
+          ].join('\n'),
+          // Interprétation (pas dans le livre) : le niveau maximal du sort (emplacement disponible) n'est pas vérifié par l'appli
+          effects: [{
+            type: 'choix', key: 'decouvertes_magiques', label: 'Découvertes magiques : 2 sorts (Clerc, Druide ou Magicien)', kind: 'sort', options: [], count: 2,
+            grants: 'sort', spellList: 'Clerc, Druide, Magicien', spellFreeCast: 'aucun', minLevel: 6,
+          }],
+        },
+        {
+          level: 14,
+          name: 'Compétence hors pair',
+          page: 65,
+          description:
+            "Quand vous faites un test de caractéristique ou un jet d'attaque et que vous le ratez, vous pouvez dépenser une utilisation d'Inspiration bardique : lancez le dé d'Inspiration bardique et ajoutez le résultat au Test d20, ce qui peut transformer l'échec en réussite. Si c'est quand même un échec, l'Inspiration bardique n'est pas dépensée.",
+        },
+      ],
+    },
+    // MdJ 2024 p. 66-67
+    'Collège de la Séduction': {
+      description:
+        "Tissez l'envoûtante magie des Fées. Le Collège de la Séduction trouve son origine dans la magie envoûtante de Féerie. Les Bardes qui étudient cet art ajoutent à leurs mélodies et à leurs contes des touches de splendeur et d'effroi ; les plus grands d'entre eux peuvent se parer d'une majesté d'outre-monde. Leurs représentations éveillent la nostalgie de l'innocence perdue, évoquent des souvenirs inconscients de terreurs refoulées et suscitent des émotions même chez les auditeurs les plus endurcis.",
+      features: [
+        {
+          level: 3,
+          name: 'Magie envoûtante',
+          page: 66,
+          description: [
+            "Les sorts charme-personne et image miroir sont toujours préparés pour vous.",
+            "De plus, juste après avoir lancé un sort d'Enchantement ou d'Illusion avec un emplacement de sort, vous pouvez forcer une créature que vous voyez à 18 m ou moins à faire un jet de sauvegarde de Sagesse contre votre DD de sauvegarde des sorts. En cas d'échec, elle a l'état Charmé ou Effrayé (au choix) pendant 1 minute. Elle refait le jet de sauvegarde à la fin de chacun de ses tours et met fin à l'effet sur elle-même en cas de réussite.",
+            "Il faut ensuite terminer un Repos long pour réutiliser ce bénéfice. Vous pouvez aussi récupérer cette utilisation en dépensant une utilisation d'Inspiration bardique (sans action).",
+          ].join('\n'),
+          effects: subclassSpells([[3, ['Charme-personne', 'Image miroir']]]),
+        },
+        {
+          level: 3,
+          name: "Manteau d'inspiration",
+          page: 66,
+          description:
+            "Vous pouvez imprégner vos chants ou vos danses de magie féerique pour revigorer autrui. Par une action Bonus, vous pouvez dépenser une utilisation d'Inspiration bardique et lancer le dé d'Inspiration bardique. Choisissez alors des créatures autres que vous à 18 m ou moins, au plus autant que votre modificateur de Charisme (une au minimum). Chacune reçoit autant de points de vie temporaires que le double du résultat du dé, puis peut utiliser sa Réaction pour se déplacer d'au plus sa Vitesse sans provoquer d'attaques d'opportunité.",
+        },
+        {
+          level: 6,
+          name: 'Manteau de majesté',
+          page: 66,
+          description: [
+            "Le sort injonction est toujours préparé pour vous.",
+            "Par une action Bonus, vous pouvez lancer injonction sans dépenser d'emplacement, et vous prenez un aspect d'outre-monde pendant 1 minute, ou jusqu'à ce que votre Concentration prenne fin. Pendant ce temps, vous pouvez lancer injonction par une action Bonus sans dépenser d'emplacement.",
+            "Une créature Charmée par vous rate automatiquement son jet de sauvegarde contre une injonction lancée grâce à cette aptitude.",
+            "Il faut ensuite terminer un Repos long pour réutiliser cette aptitude. Vous pouvez aussi en récupérer l'usage en dépensant un emplacement de sort du 3e niveau ou plus (sans action).",
+          ].join('\n'),
+          effects: subclassSpells([[6, ['Injonction']]]),
+        },
+        {
+          level: 14,
+          name: 'Majesté souveraine',
+          page: 67,
+          description: [
+            "Par une action Bonus, vous pouvez prendre une présence magiquement majestueuse pendant 1 minute, ou jusqu'à ce que vous ayez l'état Neutralisé. Pendant cette durée, chaque fois qu'une créature vous touche avec un jet d'attaque pour la première fois lors d'un tour, l'assaillant doit réussir un jet de sauvegarde de Charisme contre votre DD de sauvegarde des sorts, sinon l'attaque rate : la créature recule devant votre majesté.",
+            "Il faut ensuite terminer un Repos court ou long pour réutiliser cette aptitude.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 67
+    'Collège de la Vaillance': {
+      description:
+        "Chantez les louanges des héros d'antan. Les Bardes du Collège de la Vaillance sont d'audacieux conteurs qui se donnent pour mission de perpétuer la mémoire des grands héros d'autrefois. Ils chantent les hauts faits des grands de ce monde dans des salles grandioses ou devant de petits groupes blottis autour du feu. Leurs voyages font d'eux des témoins directs des grands événements, pour que ceux-ci ne tombent pas dans l'oubli. Leurs chansons inspirent les générations suivantes à atteindre l'excellence des héros du passé.",
+      features: [
+        {
+          level: 3,
+          name: 'Formation martiale',
+          page: 67,
+          description: [
+            "Vous recevez la maîtrise des armes de guerre, ainsi que la formation aux armures intermédiaires et le port des boucliers.",
+            "De plus, vous pouvez utiliser une arme courante ou de guerre comme focaliseur d'incantation pour vos sorts de Barde (ou ceux qui comptent comme tels).",
+          ].join('\n'),
+          effects: [
+            { type: 'maitrise', kind: 'arme', key: 'Armes de guerre' },
+            { type: 'maitrise', kind: 'armure', key: 'Armures intermédiaires' },
+            { type: 'maitrise', kind: 'armure', key: 'Boucliers' },
+          ],
+        },
+        {
+          level: 3,
+          name: 'Inspiration martiale',
+          page: 67,
+          description: [
+            "Votre sagacité peut changer le cours des batailles. Une créature qui a un de vos dés d'Inspiration bardique peut l'utiliser pour l'un des effets suivants.",
+            "Attaque. Juste après avoir touché une cible avec un jet d'attaque, la créature peut lancer le dé d'Inspiration bardique et ajouter le résultat aux dégâts de l'attaque contre cette cible.",
+            "Défense. Quand la créature est touchée par un jet d'attaque, elle peut utiliser sa Réaction pour lancer le dé d'Inspiration bardique et ajouter le résultat à sa CA, ce qui peut faire rater l'attaque.",
+          ].join('\n'),
+        },
+        {
+          level: 6,
+          name: 'Attaque supplémentaire',
+          page: 67,
+          description: [
+            "Vous pouvez attaquer deux fois au lieu d'une quand vous faites l'action Attaque à votre tour.",
+            "De plus, à la place de l'une de ces attaques, vous pouvez lancer l'un de vos sorts mineurs dont le temps d'incantation est d'une action.",
+          ].join('\n'),
+        },
+        {
+          level: 14,
+          name: 'Magie de guerre',
+          page: 67,
+          description: "Après avoir lancé un sort dont le temps d'incantation est d'une action, vous pouvez faire une attaque avec une arme par une action Bonus.",
+        },
+      ],
+    },
+  },
   features: [
     {
       level: 1,

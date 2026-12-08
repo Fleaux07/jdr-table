@@ -1838,7 +1838,9 @@ export function openDatabase(dataDir: string) {
           if (!s || (decl.spellLevel != null && Number(s.level) !== decl.spellLevel)) return false;
           const list = decl.spellList ?? (decl.spellListFrom ? siblings.get(decl.spellListFrom) : null);
           if (decl.spellListFrom && typeof list !== 'string') return false;
-          return !list || String(s.classes).toLowerCase().split(/\s*,\s*/).includes(String(list).toLowerCase());
+          // plusieurs listes séparées par des virgules : le sort doit figurer dans l'une (Découvertes magiques, MdJ 2024 p. 65)
+          const own = String(s.classes).toLowerCase().split(/\s*,\s*/);
+          return !list || String(list).toLowerCase().split(/\s*,\s*/).some((l) => own.includes(l));
         }
         default:
           return true; // outil, langue, texte : nom libre (pas encore de catalogue)

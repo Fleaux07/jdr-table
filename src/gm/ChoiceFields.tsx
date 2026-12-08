@@ -20,6 +20,13 @@ type Source = Pick<CharacterChoice, 'sourceKind' | 'sourceId'>;
 
 const abilityName = (k: string) => ABILITY_LIST.find((a) => a.key === k)?.name ?? k;
 
+/** Le sort figure-t-il dans l'une des listes (« Clerc, Druide, Magicien ») ? Pas de liste : tous les sorts. */
+const inLists = (classes: string, list: unknown) => {
+  if (!list) return true;
+  const own = classes.toLowerCase().split(/\s*,\s*/);
+  return String(list).toLowerCase().split(/\s*,\s*/).some((l) => own.includes(l));
+};
+
 /** Réponse enregistrée d'une source à un choix. */
 export function answerOf(c: Character, src: Source, key: string): unknown {
   return c.choices.find((x) => x.sourceKind === src.sourceKind && x.sourceId === src.sourceId && x.key === key)?.value;
@@ -69,8 +76,9 @@ export function ChoiceFields({ c, src, effects, update, featCatalog, spells, loc
         const list = e.spellList ?? (e.spellListFrom ? answer(e.spellListFrom) : null);
         if (e.spellListFrom && typeof list !== 'string') return [];
         return spells
-          .filter((s) => (e.spellLevel == null || s.level === e.spellLevel) && (!list || s.classes.toLowerCase().split(/\s*,\s*/).includes(String(list).toLowerCase())))
-          .map((s) => [s.name, s.name]);
+          // plusieurs listes séparées par des virgules : le sort doit figurer dans l'une (Découvertes magiques, MdJ 2024 p. 65)
+          .filter((s) => (e.spellLevel == null || s.level === e.spellLevel) && inLists(s.classes, list))
+          .map((s) => [s.name, e.spellLevel == null ? `${s.name} (${s.level ? `niv. ${s.level}` : 'mineur'})` : s.name]);
       }
       default:
         return e.options.length ? e.options.map((o, i) => [o, e.optionLabels?.[i] ?? o]) : null;
