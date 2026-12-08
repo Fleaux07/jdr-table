@@ -74,6 +74,24 @@ const PACT_LEVEL = n('1 1 2 2 3 3 4 4 5 5 5 5 5 5 5 5 5 5 5 5');
 // MdJ 2024 p. 45 : le tiers des niveaux (arrondi à l'inférieur) de ces sous-classes compte en multiclassage
 const THIRD_CASTERS: Record<string, string> = { Guerrier: 'Chevalier occulte', Roublard: 'Arnaqueur arcanique' };
 
+/** Table de sorts propre à une sous-classe (lignes 1 à 20 ; 0 et aucun emplacement avant le niveau de la sous-classe). */
+interface SubclassCasting {
+  page: number;
+  cantrips: number[];
+  prepared: number[];
+  slots: SlotTable;
+}
+
+const SUBCLASS_CASTING: Record<string, SubclassCasting> = {
+  // MdJ 2024 p. 108 (Sorts mineurs : 2 au niveau 3, 3 au niveau 10) et p. 109 (table Sorts du Chevalier occulte)
+  'Chevalier occulte': {
+    page: 109,
+    cantrips: n('0 0 2 2 2 2 2 2 2 3 3 3 3 3 3 3 3 3 3 3'),
+    prepared: n('0 0 3 4 4 4 5 6 6 7 8 8 9 10 10 11 11 11 12 13'),
+    slots: [[], [], ...s('2', '3', '3', '3', '4 2', '4 2', '4 2', '4 3', '4 3', '4 3', '4 3 2', '4 3 2', '4 3 2', '4 3 3', '4 3 3', '4 3 3', '4 3 3 1', '4 3 3 1')],
+  },
+};
+
 const norm = (x: string) => x.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 export interface ClassCasting {
@@ -103,7 +121,7 @@ export function expectedSpellcasting(classes: { name: string; subclass?: string;
   let half = 0;
   let third = 0;
   let sortsClasses = 0; // classes dotées de l'aptitude Sorts (la Magie de pacte est à part)
-  let single: { kind: 'complet' | 'demi'; level: number; name: string; page: number } | null = null;
+  let single: { slots: SlotTable; level: number; name: string; page: number } | null = null;
   let pact: ExpectedSpellcasting['pact'] = null;
 
   for (const k of classes) {
@@ -119,7 +137,7 @@ export function expectedSpellcasting(classes: { name: string; subclass?: string;
         continue;
       }
       sortsClasses++;
-      single = { kind: t.kind, level: lvl, name: key, page: t.page };
+      single = { slots: t.kind === 'complet' ? FULL_SLOTS : HALF_SLOTS, level: lvl, name: `des ${key}s`, page: t.page };
       if (t.kind === 'complet') full += lvl;
       else half += Math.ceil(lvl / 2); // MdJ 2024 p. 45 : moitié, arrondie au supérieur
       continue;
@@ -128,16 +146,26 @@ export function expectedSpellcasting(classes: { name: string; subclass?: string;
     if (sub && k.subclass && norm(k.subclass) === norm(sub)) {
       sortsClasses++;
       third += Math.floor(lvl / 3); // MdJ 2024 p. 45 : tiers, arrondi à l'inférieur
-      unknown.push(`${k.name} (${sub}) : sorts mineurs, sorts préparés et table propre dans la sous-classe (pas encore dans l'appli)`);
+      const own = SUBCLASS_CASTING[sub];
+      if (!own) {
+        unknown.push(`${k.name} (${sub}) : sorts mineurs, sorts préparés et table propre dans la sous-classe (pas encore dans l'appli)`);
+        continue;
+      }
+      if (!own.prepared[lvl - 1]) {
+        sortsClasses--; // pas encore de sorts à ce niveau (la sous-classe arrive au niveau 3)
+        continue;
+      }
+      perClass.push({ name: `${k.name} (${sub})`, level: lvl, page: own.page, cantrips: own.cantrips[lvl - 1], prepared: own.prepared[lvl - 1] });
+      single = { slots: own.slots, level: lvl, name: `Sorts du ${sub}`, page: own.page };
     }
   }
 
   let slots: ExpectedSpellcasting['slots'] = [];
   let how = '';
-  if (sortsClasses === 1 && single && third === 0) {
+  if (sortsClasses === 1 && single) {
     // MdJ 2024 p. 44 : une seule classe dotée de l'aptitude Sorts → les règles de cette classe
-    slots = toSlots((single.kind === 'complet' ? FULL_SLOTS : HALF_SLOTS)[single.level - 1]);
-    how = `Table des ${single.name}s, niveau ${single.level} (MdJ 2024 p. ${single.page})`;
+    slots = toSlots(single.slots[single.level - 1]);
+    how = `Table ${single.name}, niveau ${single.level} (MdJ 2024 p. ${single.page})`;
   } else if (sortsClasses > 1) {
     // MdJ 2024 p. 45 : niveaux complets + moitié (Paladin, Rôdeur) + tiers (Chevalier occulte, Arnaqueur arcanique)
     const total = full + half + third;

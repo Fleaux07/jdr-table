@@ -2251,7 +2251,240 @@ const ENSORCELEUR: ClassFeatureSet = {
 // ------------------------------------------------------------------ Guerrier (MdJ 2024 p. 105-106)
 
 const GUERRIER: ClassFeatureSet = {
-  version: 1,
+  version: 2,
+  subclasses: {
+    // MdJ 2024 p. 107-108
+    Champion: {
+      description:
+        "Visez l'excellence physique au combat. Un Champion cherche à tirer le meilleur parti de ses qualités martiales au service obstiné de la victoire. Les Champions conjuguent entraînement draconien et condition physique d'exception pour asséner des coups dévastateurs et endurer les périls, et enfin en récolter les lauriers. Qu'ils s'engagent dans une épreuve purement physique ou une bataille sanguinaire, ils n'ont qu'un objectif : le triomphe.",
+      features: [
+        {
+          level: 3,
+          name: 'Athlète accompli',
+          page: 107,
+          description: [
+            "Grâce à vos qualités athlétiques, vous avez l'Avantage aux jets d'Initiative et aux tests de Force (Athlétisme).",
+            "De plus, juste après avoir obtenu un Coup critique, vous pouvez vous déplacer d'au plus la moitié de votre Vitesse sans provoquer d'attaques d'opportunité.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: 'Critique amélioré',
+          page: 107,
+          description: "Vos jets d'attaque avec des armes et à mains nues obtiennent un Coup critique sur un résultat de 19 ou 20 au d20.",
+        },
+        {
+          level: 7,
+          name: 'Style de combat supplémentaire',
+          page: 107,
+          description: 'Vous recevez un autre don de Style de combat de votre choix.',
+          effects: [{ type: 'choix', key: 'style_combat_champion', label: 'Autre don de Style de combat', kind: 'don', options: [], count: 1, grants: 'don', featCategory: 'style_combat', minLevel: 7 }],
+        },
+        {
+          level: 10,
+          name: "Héros du champ d'honneur",
+          page: 107,
+          description: "Le frisson des batailles vous porte vers la victoire. En combat, vous recevez l'Inspiration héroïque chaque fois que vous commencez votre tour sans l'avoir.",
+        },
+        {
+          level: 15,
+          name: 'Critique supérieur',
+          page: 107,
+          description: "Vos jets d'attaque avec des armes et à mains nues obtiennent un Coup critique sur un résultat de 18, 19 ou 20 au d20.",
+        },
+        {
+          level: 18,
+          name: 'Survivant',
+          page: 107,
+          description: [
+            "Vous atteignez le summum de l'endurance martiale, ce qui vous donne les bénéfices suivants.",
+            "Résilience héroïque. Au début de chacun de vos tours, si vous êtes En péril et avez au moins 1 point de vie, vous récupérez 5 + votre modificateur de Constitution points de vie.",
+            "Trompe-la-mort. Vous avez l'Avantage aux jets de sauvegarde contre la mort. De plus, quand vous obtenez 18 ou 19 à un jet de sauvegarde contre la mort, vous en tirez les mêmes bénéfices que sur un 20.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 108-110
+    'Chevalier occulte': {
+      description:
+        "Étayez vos aptitudes martiales de magie arcanique. Le Chevalier occulte conjugue l'étude de la magie aux talents martiaux propres à tous les Guerriers. Ses sorts complètent et élargissent sa palette martiale, en renforçant son armure et en lui permettant d'affronter explosivement et de front de nombreux ennemis.",
+      features: [
+        {
+          level: 3,
+          name: 'Arme occulte',
+          page: 108,
+          description: [
+            "Vous apprenez un rituel qui forge un lien magique entre une arme et vous. Ce rituel dure 1 heure et peut se faire pendant un Repos court. L'arme doit rester à portée de main pendant tout le rituel, à la fin duquel vous touchez l'arme pour forger le lien. Le rituel échoue si un autre Guerrier est déjà lié à l'arme, ou si l'arme est un objet magique avec lequel quelqu'un est harmonisé.",
+            "Une fois lié à une arme, vous ne pouvez plus être désarmé de celle-ci, sauf si vous avez l'état Neutralisé. Si elle est sur le même plan d'existence que vous, vous pouvez la convoquer par une action Bonus : elle se téléporte aussitôt dans votre main.",
+            "Vous pouvez être lié ainsi à deux armes à la fois, mais vous ne pouvez en convoquer qu'une par action Bonus. Si vous tentez de vous lier à une troisième arme, vous devez rompre le lien avec l'une des deux autres.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: 'Sorts',
+          page: 108,
+          description: [
+            "Vous avez appris à lancer des sorts (règles d'incantation au chapitre 7), pris dans la liste des sorts du Magicien.",
+            "Sorts mineurs. Vous connaissez deux sorts mineurs de Magicien de votre choix (poigne électrique et rayon de givre sont recommandés). À chaque niveau de Guerrier, vous pouvez remplacer l'un d'eux par un autre sort mineur de Magicien. Au niveau 10 de Guerrier, vous apprenez un autre sort mineur de Magicien de votre choix.",
+            "Emplacements de sort. La table Sorts du Chevalier occulte indique combien d'emplacements vous avez pour vos sorts du 1er niveau et plus. Vous récupérez tous les emplacements dépensés en terminant un Repos long.",
+            "Sorts préparés du 1er niveau et plus. Au départ, trois sorts du 1er niveau de la liste du Magicien (bouclier, mains brûlantes et saut sont recommandés). Le nombre suit la colonne Sorts préparés de la table ; chaque sort doit être d'un niveau pour lequel vous avez des emplacements (au niveau 7, par exemple, cinq sorts de Magicien du 1er ou du 2e niveau).",
+            "Modification des sorts préparés. À chaque niveau de Guerrier, vous pouvez remplacer un sort de votre liste par un autre sort de Magicien pour lequel vous avez au moins un emplacement.",
+            "Caractéristique d'incantation. L'Intelligence.",
+            "Focaliseur d'incantation. Un focaliseur arcanique.",
+            "Table Sorts du Chevalier occulte (MdJ 2024 p. 109), voir « Selon le livre » dans les sorts de la fiche.",
+          ].join('\n'),
+        },
+        {
+          level: 7,
+          name: 'Magie de guerre',
+          page: 110,
+          description: "Quand vous faites l'action Attaque à votre tour, vous pouvez remplacer l'une des attaques par l'incantation d'un de vos sorts mineurs de Magicien dont le temps d'incantation est d'une action.",
+        },
+        {
+          level: 10,
+          name: 'Fragilisation occulte',
+          page: 110,
+          description: "Vous apprenez à frapper l'ennemi de façon à l'exposer à vos sorts. Quand vous touchez une créature avec une attaque d'arme, elle a le Désavantage au prochain jet de sauvegarde qu'elle fait contre un sort que vous lancez avant la fin de votre tour suivant.",
+        },
+        {
+          level: 15,
+          name: 'Charge arcanique',
+          page: 110,
+          description: "Quand vous utilisez Fougue, vous pouvez vous téléporter dans un espace inoccupé que vous voyez à 9 m ou moins. Vous pouvez vous téléporter avant ou après l'action supplémentaire.",
+        },
+        {
+          level: 18,
+          name: 'Magie de guerre améliorée',
+          page: 110,
+          description: "Quand vous faites l'action Attaque à votre tour, vous pouvez remplacer deux des attaques par l'incantation d'un de vos sorts de Magicien du 1er ou du 2e niveau dont le temps d'incantation est d'une action.",
+        },
+      ],
+    },
+    // MdJ 2024 p. 110-112
+    'Maître de guerre': {
+      description:
+        "Maîtrisez des manœuvres de combat élaborées. Les Maîtres de guerre étudient l'art de la bataille en s'inspirant des techniques martiales transmises au fil des générations. Les plus accomplis d'entre eux conjuguent des compétences martiales de pointe et une connaissance académique de l'histoire, de la théorie et des arts.",
+      features: [
+        {
+          level: 3,
+          name: 'Disciple martial',
+          page: 110,
+          description: "Vous recevez la maîtrise d'un type d'outils d'artisan de votre choix, et celle d'une compétence de votre choix parmi celles proposées aux Guerriers au niveau 1.",
+          effects: [
+            { type: 'choix', key: 'disciple_outil', label: "Disciple martial : outils d'artisan", kind: 'outil', options: [], count: 1, grants: 'maitrise', minLevel: 3 },
+            {
+              type: 'choix', key: 'disciple_competence', label: 'Disciple martial : compétence', kind: 'competence',
+              // MdJ 2024 p. 105 : compétences proposées aux Guerriers
+              options: ['acrobatics', 'athletics', 'animalHandling', 'history', 'insight', 'intimidation', 'perception', 'persuasion', 'survival'],
+              count: 1, grants: 'maitrise', minLevel: 3,
+            },
+          ],
+        },
+        {
+          level: 3,
+          name: 'Supériorité martiale',
+          page: 110,
+          description: [
+            "Votre expérience du champ de bataille a affiné vos techniques de combat. Vous apprenez des manœuvres alimentées par des dés spéciaux, les dés de Supériorité.",
+            "Manœuvres. Vous apprenez trois manœuvres de votre choix parmi les Options de manœuvre ci-dessous. Beaucoup d'entre elles améliorent vos attaques. Vous ne pouvez pas utiliser plus d'une manœuvre par attaque. Vous apprenez deux autres manœuvres de votre choix aux niveaux 7, 10 et 15 de Guerrier. À chacun de ces niveaux, vous pouvez aussi remplacer une manœuvre connue par une autre.",
+            "Dés de Supériorité. Vous avez quatre dés de Supériorité, des d8. Un dé de Supériorité est dépensé quand vous l'utilisez. Vous récupérez tous vos dés de Supériorité dépensés en terminant un Repos court ou long. Vous en recevez un de plus au niveau 7 de Guerrier (cinq au total), puis un autre au niveau 15 (six).",
+            "Jets de sauvegarde. Si une manœuvre demande un jet de sauvegarde, le DD est égal à 8 + votre modificateur de Force ou de Dextérité (au choix) + votre bonus de maîtrise.",
+          ].join('\n'),
+          effects: [
+            scale('Dés de Supériorité', [[3, '4d8'], [7, '5d8'], [10, '5d10'], [15, '6d10'], [18, '6d12']]),
+            ...[[3, 3], [7, 2], [10, 2], [15, 2]].map(([level, count]): TraitEffect => ({
+              type: 'choix', key: `manoeuvres_${level}`, label: level === 3 ? 'Manœuvres (3)' : `Manœuvres du niveau ${level} (2)`,
+              kind: 'option', optionGroup: 'manoeuvre', options: [], count, minLevel: level,
+            })),
+          ],
+        },
+        {
+          level: 7,
+          name: "Observation de l'ennemi",
+          page: 111,
+          description: [
+            "Par une action Bonus, vous pouvez discerner les forces et faiblesses d'une créature que vous voyez à 9 m ou moins : vous savez si elle a des Immunités, des Résistances ou des Vulnérabilités, et à quoi elles s'appliquent.",
+            "Il faut ensuite terminer un Repos long pour réutiliser cette aptitude. Vous pouvez aussi en récupérer l'usage en dépensant un dé de Supériorité (sans action).",
+          ].join('\n'),
+        },
+        {
+          level: 10,
+          name: 'Supériorité martiale améliorée',
+          page: 111,
+          description: 'Vos dés de Supériorité deviennent des d10.',
+        },
+        {
+          level: 15,
+          name: 'Implacable',
+          page: 111,
+          description: "Une fois par tour, quand vous utilisez une manœuvre, vous pouvez lancer 1d8 et utiliser le résultat au lieu de dépenser un dé de Supériorité.",
+        },
+        {
+          level: 18,
+          name: 'Supériorité martiale ultime',
+          page: 111,
+          description: 'Vos dés de Supériorité deviennent des d12.',
+        },
+      ],
+    },
+    // MdJ 2024 p. 112-113
+    'Soldat psi': {
+      description:
+        "Renforcez votre puissance physique de pouvoirs psioniques. Le Soldat psi éveille les pouvoirs insoupçonnés de son esprit pour renforcer ses aptitudes physiques. Il insuffle ce pouvoir psionique à ses coups, et en tire de redoutables énergies télékinétiques et des barrières de force mentale.",
+      features: [
+        {
+          level: 3,
+          name: 'Pouvoir psionique',
+          page: 112,
+          description: [
+            "Vous avez en vous une source d'énergie psionique, représentée par vos dés d'Énergie psionique, qui alimentent les pouvoirs de cette sous-classe. La table Dés d'Énergie psionique du Soldat psi indique la taille et le nombre de ces dés selon votre niveau de Guerrier : d6 ×4 au niveau 3, d8 ×6 au 5, d8 ×8 au 9, d10 ×8 au 11, d10 ×10 au 13, d12 ×12 au 17.",
+            "Les aptitudes de cette sous-classe qui utilisent des dés d'Énergie psionique n'utilisent que ceux de cette sous-classe. Certains pouvoirs dépensent un dé d'Énergie psionique, comme indiqué dans leur description : vous ne pouvez pas les utiliser si tous vos dés sont dépensés.",
+            "Vous récupérez un dé d'Énergie psionique dépensé quand vous terminez un Repos court, et tous quand vous terminez un Repos long.",
+            "Champ protecteur. Quand vous-même ou une créature que vous voyez à 9 m ou moins subissez des dégâts, vous pouvez utiliser votre Réaction pour dépenser un dé d'Énergie psionique, le lancer et réduire les dégâts du résultat + votre modificateur d'Intelligence (réduction minimale de 1) : un écran fugace de force télékinétique apparaît.",
+            "Frappe psionique. Vous pouvez charger vos armes de force psionique. Une fois à chacun de vos tours, juste après avoir touché une cible à 9 m ou moins avec une attaque et lui avoir infligé des dégâts avec une arme, vous pouvez dépenser un dé d'Énergie psionique, le lancer et infliger à la cible autant de dégâts de force que le résultat + votre modificateur d'Intelligence.",
+            "Déplacement télékinétique. Vous pouvez déplacer un objet ou une créature par l'esprit. Par l'action Magie, choisissez une cible que vous voyez à 9 m ou moins : un objet non porté de taille G ou inférieure, ou une créature consentante autre que vous. Vous téléportez la cible dans un espace inoccupé que vous voyez à 9 m ou moins de sa position. Si c'est un objet de taille TP, vous pouvez aussi le téléporter dans votre main ou depuis celle-ci. Il faut ensuite terminer un Repos court ou long, ou dépenser un dé d'Énergie psionique (sans action), pour réutiliser ce pouvoir.",
+          ].join('\n'),
+          effects: [scale("Dés d'Énergie psionique", [[3, '4d6'], [5, '6d8'], [9, '8d8'], [11, '8d10'], [13, '10d10'], [17, '12d12']])],
+        },
+        {
+          level: 7,
+          name: 'Adepte télékinétique',
+          page: 113,
+          description: [
+            "Vous maîtrisez de nouvelles façons d'utiliser vos facultés télékinétiques.",
+            "Bond psi. Par une action Bonus, vous avez une Vitesse de vol égale au double de votre Vitesse jusqu'à la fin du tour en cours. Il faut ensuite terminer un Repos court ou long, ou dépenser un dé d'Énergie psionique (sans action), pour réutiliser ce pouvoir.",
+            "Poussée télékinétique. Quand vous infligez des dégâts à une cible avec votre Frappe psionique, vous pouvez la forcer à faire un jet de sauvegarde de Force (DD 8 + votre bonus de maîtrise + votre modificateur d'Intelligence). En cas d'échec, vous pouvez lui donner l'état À terre ou la déplacer horizontalement d'au plus 3 m.",
+          ].join('\n'),
+        },
+        {
+          level: 10,
+          name: 'Esprit blindé',
+          page: 113,
+          description: "Vous avez la Résistance aux dégâts psychiques. De plus, si vous commencez votre tour avec l'état Charmé ou Effrayé, vous pouvez dépenser un dé d'Énergie psionique (sans action) pour mettre fin sur vous-même à tout effet qui vous impose ces états.",
+          effects: [{ type: 'resistance', damage: 'psychiques' }],
+        },
+        {
+          level: 15,
+          name: 'Rempart de force',
+          page: 113,
+          description: [
+            "Vous pouvez vous protéger, ainsi que d'autres, derrière un écran télékinétique. Par une action Bonus, choisissez des créatures à 9 m ou moins (vous pouvez en faire partie), au plus autant que votre modificateur d'Intelligence (une au minimum). Chacune a un Abri partiel pendant 1 minute, ou jusqu'à ce que vous ayez l'état Neutralisé.",
+            "Il faut ensuite terminer un Repos long, ou dépenser un dé d'Énergie psionique (sans action), pour réutiliser cette aptitude.",
+          ].join('\n'),
+        },
+        {
+          level: 18,
+          name: 'Maître télékinétique',
+          page: 113,
+          description: [
+            "Télékinésie est toujours préparé pour vous. Grâce à cette aptitude, vous pouvez le lancer sans emplacement de sort ni composantes, avec l'Intelligence comme caractéristique d'incantation. À chacun de vos tours tant que vous maintenez la Concentration sur ce sort, y compris au tour où vous le lancez, vous pouvez faire une attaque avec une arme par une action Bonus.",
+            "Il faut ensuite terminer un Repos long, ou dépenser un dé d'Énergie psionique (sans action), pour relancer le sort ainsi.",
+          ].join('\n'),
+          effects: [{ type: 'sort', spell: 'Télékinésie', alwaysPrepared: true, freeCast: 'repos_long', abilityChoice: null, ability: 'int', minLevel: 18 }],
+        },
+      ],
+    },
+  },
   features: [
     {
       level: 1,
@@ -2354,8 +2587,33 @@ const GUERRIER: ClassFeatureSet = {
       description: "Vous attaquez quatre fois au lieu d'une quand vous prenez l'action Attaque à votre tour.",
     },
   ],
-  options: [],
+  // Options de manœuvre du Maître de guerre (MdJ 2024 p. 111-112), dans l'ordre alphabétique du livre
+  options: (
+    [
+      ['Attaque menaçante', 111, "Quand vous touchez une créature avec un jet d'attaque, vous pouvez dépenser un dé de Supériorité pour tenter de l'effrayer. Ajoutez le dé de Supériorité au jet de dégâts de l'attaque. La cible doit réussir un jet de sauvegarde de Sagesse, sinon elle a l'état Effrayé jusqu'à la fin de votre tour suivant."],
+      ['Attaque précise', 111, "Quand vous ratez un jet d'attaque, vous pouvez dépenser un dé de Supériorité, le lancer et ajouter le résultat au jet d'attaque, ce qui peut le faire toucher."],
+      ['Autorité naturelle', 111, "Quand vous faites un test de Charisme (Intimidation, Représentation ou Persuasion), vous pouvez dépenser un dé de Supériorité pour l'ajouter au test."],
+      ['Balayage', 111, "Quand vous touchez une créature avec un jet d'attaque de corps à corps avec une arme ou à mains nues, vous pouvez dépenser un dé de Supériorité pour tenter d'infliger des dégâts à une autre créature. Choisissez une autre créature à 1,50 m ou moins de la première et à votre allonge. Si le jet de l'attaque initiale aurait touché cette seconde créature, elle subit autant de dégâts que le résultat du dé de Supériorité, du même type que ceux de l'attaque initiale."],
+      ['Bélier', 111, "Quand vous touchez une créature avec un jet d'attaque avec une arme ou à mains nues, vous pouvez dépenser un dé de Supériorité pour tenter de la repousser. Ajoutez le dé au jet de dégâts de l'attaque. Si la cible est de taille G ou inférieure, elle doit réussir un jet de sauvegarde de Force, sinon vous l'éloignez de vous en ligne droite d'au plus 4,50 m."],
+      ['Chassé-croisé', 111, "Quand vous êtes à 1,50 m ou moins d'une créature à votre tour, vous pouvez dépenser un dé de Supériorité pour échanger vos places, à condition de dépenser au moins 1,50 m de déplacement et que la créature soit consentante et n'ait pas l'état Neutralisé. Ce déplacement ne provoque pas d'attaques d'opportunité.\nLancez le dé de Supériorité : jusqu'au début de votre tour suivant, vous-même ou l'autre créature (au choix) recevez un bonus à la CA égal au résultat."],
+      ['Croc-en-jambe', 111, "Quand vous touchez une créature avec un jet d'attaque avec une arme ou à mains nues, vous pouvez dépenser un dé de Supériorité et l'ajouter au jet de dégâts de l'attaque. Si la cible est de taille G ou inférieure, elle doit réussir un jet de sauvegarde de Force, sinon elle a l'état À terre."],
+      ['Désarmement', 111, "Quand vous touchez une créature avec un jet d'attaque, vous pouvez dépenser un dé de Supériorité pour tenter de la désarmer. Ajoutez le dé au jet de dégâts de l'attaque. La cible doit réussir un jet de sauvegarde de Force, sinon elle lâche un objet qu'elle tient, de votre choix, qui tombe dans son espace."],
+      ['Diversion', 111, "Quand vous touchez une créature avec un jet d'attaque, vous pouvez dépenser un dé de Supériorité pour la distraire. Ajoutez le dé au jet de dégâts de l'attaque. Le prochain jet d'attaque contre la cible fait par une créature autre que vous a l'Avantage s'il a lieu avant le début de votre tour suivant."],
+      ['Embuscade', 111, "Quand vous faites un test de Dextérité (Discrétion) ou un jet d'Initiative, vous pouvez dépenser un dé de Supériorité et ajouter le résultat au jet, à condition de ne pas avoir l'état Neutralisé."],
+      ['Évaluation tactique', 111, "Quand vous faites un test d'Intelligence (Histoire ou Investigation) ou de Sagesse (Intuition), vous pouvez dépenser un dé de Supériorité et l'ajouter au test."],
+      ['Feinte', 111, "Par une action Bonus, vous pouvez dépenser un dé de Supériorité pour feinter, en ciblant une créature à 1,50 m ou moins. Vous avez l'Avantage à votre prochain jet d'attaque contre cette cible à ce tour. Si l'attaque touche, ajoutez le dé de Supériorité au jet de dégâts."],
+      ['Fente', 112, "Par une action Bonus, vous pouvez dépenser un dé de Supériorité pour faire l'action Pointe. Si vous vous déplacez d'au moins 1,50 m en ligne droite juste avant de toucher avec une attaque de corps à corps dans le cadre de l'action Attaque de ce tour, vous pouvez ajouter le dé de Supériorité au jet de dégâts."],
+      ['Instruction', 112, "Quand vous faites l'action Attaque à votre tour, vous pouvez renoncer à l'une de vos attaques pour ordonner à un compagnon de frapper. Choisissez une créature consentante qui vous voit ou vous entend, et dépensez un dé de Supériorité. Elle peut aussitôt utiliser sa Réaction pour faire une attaque avec une arme ou à mains nues, en ajoutant le dé de Supériorité au jet de dégâts si l'attaque touche."],
+      ['Jeu de jambes défensif', 112, "Par une action Bonus, vous pouvez dépenser un dé de Supériorité pour faire l'action Désengagement. Lancez aussi le dé et ajoutez le résultat à votre CA jusqu'au début de votre tour suivant."],
+      ['Manœuvre tactique', 112, "Quand vous touchez une créature avec un jet d'attaque, vous pouvez dépenser un dé de Supériorité pour donner une position avantageuse à un compagnon d'armes. Ajoutez le dé au jet de dégâts, puis choisissez une créature consentante qui vous voit ou vous entend. Elle peut utiliser sa Réaction pour se déplacer d'au plus la moitié de sa Vitesse sans provoquer d'attaque d'opportunité de la cible de votre attaque."],
+      ['Parade', 112, "Quand une autre créature vous inflige des dégâts avec un jet d'attaque de corps à corps, vous pouvez utiliser votre Réaction et dépenser un dé de Supériorité pour réduire ces dégâts du résultat du dé + votre modificateur de Force ou de Dextérité (au choix)."],
+      ['Provocation', 112, "Quand vous touchez une créature avec un jet d'attaque, vous pouvez dépenser un dé de Supériorité pour tenter de la pousser à vous attaquer. Ajoutez le dé au jet de dégâts. La cible doit réussir un jet de sauvegarde de Sagesse, sinon elle a le Désavantage à ses jets d'attaque contre les cibles autres que vous jusqu'à la fin de votre tour suivant."],
+      ['Regain', 112, "Par une action Bonus, vous pouvez dépenser un dé de Supériorité pour raffermir la détermination de vos compagnons. Choisissez un allié qui vous voit ou vous entend à 9 m ou moins : il reçoit autant de points de vie temporaires que le résultat du dé de Supériorité + la moitié de votre niveau de Guerrier (arrondie à l'inférieur)."],
+      ['Riposte', 112, "Quand une créature vous rate avec un jet d'attaque de corps à corps, vous pouvez utiliser votre Réaction et dépenser un dé de Supériorité pour faire contre elle une attaque de corps à corps avec une arme ou à mains nues. Si l'attaque touche, ajoutez le dé de Supériorité au jet de dégâts."],
+    ] as [string, number, string][]
+  ).map(([name, page, description]) => ({ group: 'manoeuvre', name, page, minLevel: 3, prerequisite: '', description })),
 };
+
 
 // ------------------------------------------------------------------ Magicien (MdJ 2024 p. 115-117)
 
