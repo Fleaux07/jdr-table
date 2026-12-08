@@ -697,7 +697,7 @@ function parse<T>(v: unknown, fallback: T): T {
 export type Db = ReturnType<typeof openDatabase>;
 
 // Caractéristique d'incantation des sous-classes qui lancent des sorts (MdJ 2024 p. 110 : Chevalier occulte)
-const SUBCLASS_SPELL_ABILITY: Record<string, Ability> = { 'Chevalier occulte': 'int' };
+const SUBCLASS_SPELL_ABILITY: Record<string, Ability> = { 'Chevalier occulte': 'int', 'Arnaqueur arcanique': 'int' }; // p. 110, p. 173
 
 export function openDatabase(dataDir: string) {
   const uploadsDir = path.join(dataDir, 'uploads');

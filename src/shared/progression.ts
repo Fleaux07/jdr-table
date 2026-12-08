@@ -90,6 +90,14 @@ const SUBCLASS_CASTING: Record<string, SubclassCasting> = {
     prepared: n('0 0 3 4 4 4 5 6 6 7 8 8 9 10 10 11 11 11 12 13'),
     slots: [[], [], ...s('2', '3', '3', '3', '4 2', '4 2', '4 2', '4 3', '4 3', '4 3', '4 3 2', '4 3 2', '4 3 2', '4 3 3', '4 3 3', '4 3 3', '4 3 3 1', '4 3 3 1')],
   },
+  // MdJ 2024 p. 172 (sorts mineurs : main du mage, donné par l'aptitude et compté à part, + 2 au choix, + 1 au niveau 10)
+  // et p. 173 (table Sorts de l'Arnaqueur arcanique)
+  'Arnaqueur arcanique': {
+    page: 173,
+    cantrips: n('0 0 2 2 2 2 2 2 2 3 3 3 3 3 3 3 3 3 3 3'),
+    prepared: n('0 0 3 4 4 4 5 6 6 7 8 8 9 10 10 11 11 11 12 13'),
+    slots: [[], [], ...s('2', '3', '3', '3', '4 2', '4 2', '4 2', '4 3', '4 3', '4 3', '4 3 2', '4 3 2', '4 3 2', '4 3 3', '4 3 3', '4 3 3', '4 3 3 1', '4 3 3 1')],
+  },
 };
 
 const norm = (x: string) => x.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();

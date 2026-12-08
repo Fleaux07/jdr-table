@@ -4060,7 +4060,228 @@ const rogueExpertise = (level: number): TraitEffect => ({
 });
 
 const ROUBLARD: ClassFeatureSet = {
-  version: 1,
+  version: 2,
+  subclasses: {
+    // MdJ 2024 p. 170-171
+    'Âme acérée': {
+      description:
+        "Châtiez l'ennemi avec des lames psioniques. L'Âme acérée frappe avec l'esprit, en perçant les barrières physiques comme psychiques. Ces Roublards découvrent le pouvoir psionique qui est en eux et l'exploitent pour accomplir leur sale besogne. Vos pouvoirs psioniques vous hantent peut-être depuis l'enfance, pour ne révéler leur véritable potentiel qu'une fois que vous avez connu la tension extrême de l'aventure. À moins que vous soyez parti en quête d'un ordre d'adeptes psychiques ou que vous ayez passé des années à apprendre comment manifester vos facultés.",
+      features: [
+        {
+          level: 3,
+          name: 'Lames psychiques',
+          page: 170,
+          description: [
+            "Vous pouvez faire apparaître des lames faites d'énergie psychique. Chaque fois que vous faites l'action Attaque ou une attaque d'opportunité, vous pouvez manifester une lame psychique dans votre main libre pour faire l'attaque avec cette arme. La lame magique a les traits suivants.",
+            "Catégorie d'arme : courante, de corps à corps. Dégâts si l'attaque touche : 1d6 psychiques + le modificateur de caractéristique utilisé pour le jet d'attaque. Propriétés : finesse, lancer (portée 12/36 m). Botte : Ouverture (vous pouvez utiliser cette botte, qui n'est pas décomptée de vos Bottes d'arme).",
+            "La lame disparaît juste après avoir touché ou raté sa cible, et ne laisse aucune marque quand elle inflige des dégâts.",
+            "Après avoir attaqué avec la lame à votre tour, vous pouvez faire une attaque avec arme de corps à corps ou à distance avec une seconde lame psychique, par une action Bonus au même tour, à condition que votre autre main soit libre pour la créer. Le dé de dégâts de cette attaque bonus est 1d4 au lieu de 1d6.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: 'Pouvoir psionique',
+          page: 170,
+          description: [
+            "Vous avez en vous une source d'énergie psionique, représentée par vos dés d'Énergie psionique, qui alimentent certains pouvoirs de cette sous-classe. La table Dés d'énergie d'Âme acérée indique le nombre et la taille de ces dés selon votre niveau de Roublard : d6 ×4 au niveau 3, d8 ×6 au 5, d8 ×8 au 9, d10 ×8 au 11, d10 ×10 au 13, d12 ×12 au 17.",
+            "Les aptitudes de cette sous-classe qui utilisent des dés d'Énergie psionique n'utilisent que ceux de cette sous-classe. Certains pouvoirs dépensent un dé d'Énergie psionique, comme indiqué dans leur description : vous ne pouvez pas les utiliser si tous vos dés sont dépensés.",
+            "Vous récupérez un dé d'Énergie psionique dépensé quand vous terminez un Repos court, et tous quand vous terminez un Repos long.",
+            "Savoir-faire psionique. Quand vous ratez un test de caractéristique avec une compétence ou des outils que vous maîtrisez, vous pouvez lancer un dé d'Énergie psionique et ajouter le résultat au test, ce qui peut transformer l'échec en réussite. Le dé n'est dépensé que si le test réussit.",
+            "Murmures psychiques. Vous pouvez établir une communication télépathique entre vous et autrui. Par l'action Magie, choisissez une ou plusieurs créatures que vous voyez, au plus autant que votre bonus de maîtrise, puis lancez un dé d'Énergie psionique. Pendant un nombre d'heures égal au résultat, les créatures choisies peuvent communiquer par télépathie avec vous, et réciproquement. Pour envoyer ou recevoir un message (sans action), vous et l'autre créature devez être à 1,5 km ou moins l'un de l'autre. Une créature peut mettre fin au lien télépathique à tout moment (sans action).",
+            "La première fois que vous utilisez ce pouvoir après un Repos long, vous ne dépensez pas le dé d'Énergie psionique. Chaque fois que vous l'utilisez ensuite, vous dépensez le dé.",
+          ].join('\n'),
+          effects: [scale("Dés d'Énergie psionique", [[3, '4d6'], [5, '6d8'], [9, '8d8'], [11, '8d10'], [13, '10d10'], [17, '12d12']])],
+        },
+        {
+          level: 9,
+          name: 'Lames spirituelles',
+          page: 171,
+          description: [
+            "Vous pouvez désormais utiliser les pouvoirs suivants avec vos Lames psychiques.",
+            "Lames chercheuses. Si vous faites un jet d'attaque avec votre Lame psychique et ratez la cible, vous pouvez lancer un dé d'Énergie psionique et ajouter le résultat au jet d'attaque. Si l'attaque touche, le dé est dépensé.",
+            "Téléportation psychique. Par une action Bonus, vous manifestez votre Lame psychique, dépensez un dé d'Énergie psionique et le lancez, puis projetez la lame vers un espace inoccupé que vous voyez à une distance maximale de 3 m multipliée par le résultat du dé. Vous vous téléportez alors dans cet espace et la lame disparaît.",
+          ].join('\n'),
+        },
+        {
+          level: 13,
+          name: 'Voile psychique',
+          page: 171,
+          description: [
+            "Vous pouvez tisser un voile d'énergie psychique statique pour vous dissimuler. Par l'action Magie, vous avez l'état Invisible pendant 1 heure, ou jusqu'à ce que vous révoquiez cet effet (sans action). Si vous infligez des dégâts à une créature ou lui imposez un jet de sauvegarde, cette invisibilité prend fin juste après.",
+            "Il faut ensuite terminer un Repos long, ou dépenser un dé d'Énergie psionique (sans action), pour réutiliser cette aptitude.",
+          ].join('\n'),
+        },
+        {
+          level: 17,
+          name: 'Rupture spirituelle',
+          page: 171,
+          description: [
+            "Vous pouvez trancher l'esprit d'une créature avec vos Lames psychiques. Quand vous utilisez vos Lames psychiques pour infliger des dégâts d'Attaque sournoise à une créature, vous pouvez la forcer à faire un jet de sauvegarde de Sagesse (DD 8 + votre modificateur de Dextérité + votre bonus de maîtrise). En cas d'échec, elle a l'état Étourdi pendant 1 minute. Elle refait le jet de sauvegarde à la fin de chacun de ses tours et met fin à l'état Étourdi sur elle-même en cas de réussite.",
+            "Il faut ensuite terminer un Repos long, ou dépenser trois dés d'Énergie psionique (sans action), pour réutiliser cette aptitude.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 172-173
+    'Arnaqueur arcanique': {
+      description:
+        "Misez sur la discrétion maximale grâce à vos sorts profanes. Certains Roublards agrémentent leurs talents de discrétion et d'agilité d'un soupçon de magie qui les aide dans leur besogne. Parmi ces arnaqueurs arcaniques, on trouve des pickpockets et des cambrioleurs, mais aussi des farceurs.",
+      features: [
+        {
+          level: 3,
+          name: 'Passe-passe à distance',
+          page: 172,
+          description:
+            "Quand vous lancez main du mage, vous pouvez le lancer par une action Bonus et donner l'état Invisible à la main spectrale. Vous contrôlez la main par une action Bonus, et vous pouvez faire des tests de Dextérité (Escamotage) par son intermédiaire.",
+        },
+        {
+          level: 3,
+          name: 'Sorts',
+          page: 172,
+          description: [
+            "Vous avez appris à lancer des sorts (règles d'incantation au chapitre 7), pris dans la liste des sorts du Magicien.",
+            "Sorts mineurs. Vous connaissez trois sorts mineurs : main du mage et deux autres sorts mineurs de Magicien de votre choix (piqûre mentale et illusion mineure sont recommandés). À chaque niveau de Roublard, vous pouvez remplacer l'un de vos sorts mineurs (sauf main du mage) par un autre sort mineur de Magicien. Au niveau 10 de Roublard, vous apprenez un autre sort mineur de Magicien de votre choix.",
+            "Emplacements de sort. La table Sorts de l'Arnaqueur arcanique indique combien d'emplacements vous avez pour vos sorts du 1er niveau et plus. Vous récupérez tous les emplacements dépensés en terminant un Repos long.",
+            "Sorts préparés du 1er niveau et plus. Au départ, trois sorts du 1er niveau du Magicien (charme-personne, déguisement et nappe de brouillard sont recommandés). Le nombre suit la colonne Sorts préparés de la table ; chaque sort doit être d'un niveau pour lequel vous avez des emplacements (au niveau 7, par exemple, cinq sorts de Magicien du 1er ou du 2e niveau).",
+            "Modification des sorts préparés. À chaque niveau de Roublard, vous pouvez remplacer un sort de votre liste par un autre sort de Magicien pour lequel vous avez au moins un emplacement.",
+            "Caractéristique d'incantation. L'Intelligence.",
+            "Focaliseur d'incantation. Un focaliseur arcanique.",
+            "Table Sorts de l'Arnaqueur arcanique (MdJ 2024 p. 173), voir « Selon le livre » dans les sorts de la fiche.",
+          ].join('\n'),
+          // main du mage est donné par l'aptitude : il ne compte pas dans les 2 autres sorts mineurs (3 au niveau 10)
+          effects: [{ type: 'sort', spell: 'Main du mage', alwaysPrepared: true, freeCast: null, abilityChoice: null, ability: 'int', minLevel: 3 }],
+        },
+        {
+          level: 9,
+          name: 'Embuscade magique',
+          page: 173,
+          description: "Si vous avez l'état Invisible quand vous lancez un sort sur une créature, elle a le Désavantage aux jets de sauvegarde qu'elle fait contre ce sort lors du même tour.",
+        },
+        {
+          level: 13,
+          name: 'Omniprésence',
+          page: 173,
+          description:
+            "Vous savez détourner l'attention de votre cible grâce à votre main du mage. Quand vous utilisez l'option Croc-en-jambe de Frappe malicieuse sur une créature, vous pouvez aussi utiliser cette option sur une autre créature à 1,50 m ou moins de la main spectrale.",
+        },
+        {
+          level: 17,
+          name: 'Voleur de sorts',
+          page: 173,
+          description: [
+            "Vous savez dérober magiquement à un autre lanceur de sorts le savoir d'une incantation.",
+            "Juste après qu'une créature a lancé un sort qui vous cible ou vous inclut dans sa zone d'effet, vous pouvez utiliser votre Réaction pour la forcer à faire un jet de sauvegarde d'Intelligence contre votre DD de sauvegarde des sorts. En cas d'échec, vous annulez l'effet du sort contre vous, et vous volez le savoir de cette incantation si le sort est du 1er niveau ou plus et d'un niveau que vous pouvez lancer (ce n'est pas forcément un sort de Magicien). Pendant les 8 heures suivantes, ce sort compte comme préparé pour vous. La créature ne peut pas le lancer avant que ces 8 heures soient écoulées.",
+            "Une fois que vous avez volé un sort avec cette aptitude, il faut terminer un Repos long pour la réutiliser.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 174
+    Assassin: {
+      description:
+        "Pratiquez l'art sinistre de la mort. L'entraînement d'un assassin se concentre sur la discrétion, le poison et le déguisement pour éliminer les ennemis avec une redoutable efficacité. Si certains des Roublards qui suivent cette voie sont tueurs à gages, espions ou chasseurs de primes, les aptitudes de cette sous-classe sont tout aussi utiles aux aventuriers face aux adversaires monstrueux.",
+      features: [
+        {
+          level: 3,
+          name: 'Assassinat',
+          page: 174,
+          description: [
+            "Formé à tendre des embuscades, vous recevez les bénéfices suivants.",
+            "Frappe éclair. Pendant le premier round de chaque combat, vous avez l'Avantage aux jets d'attaque contre toute créature qui n'a pas encore joué de tour. Si votre Attaque sournoise touche une cible pendant ce round, la cible subit des dégâts supplémentaires du type de l'arme, égaux à votre niveau de Roublard.",
+            "Initiative. Vous avez l'Avantage aux jets d'Initiative.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: "Outils d'assassin",
+          page: 174,
+          description: "Vous recevez des accessoires de déguisement et un matériel d'empoisonneur, et vous en avez la maîtrise.",
+          effects: [
+            { type: 'maitrise', kind: 'outil', key: 'Accessoires de déguisement' },
+            { type: 'maitrise', kind: 'outil', key: "Matériel d'empoisonneur" },
+          ],
+        },
+        {
+          level: 9,
+          name: 'Expert en infiltration',
+          page: 174,
+          description: [
+            "Vous êtes expert dans les techniques suivantes, qui facilitent vos infiltrations.",
+            "Mimétisme magistral. Vous imitez infailliblement l'élocution, l'écriture ou les deux d'une autre personne, si vous avez passé au moins 1 heure à l'observer.",
+            "Visée mobile. Votre Vitesse n'est pas réduite à 0 par l'utilisation de Visée appliquée.",
+          ].join('\n'),
+        },
+        {
+          level: 13,
+          name: 'Armes envenimées',
+          page: 174,
+          description:
+            "Quand vous utilisez l'option Poison de votre Frappe malicieuse, la cible subit aussi 2d6 dégâts de poison chaque fois qu'elle rate son jet de sauvegarde. Ces dégâts ignorent la Résistance aux dégâts de poison.",
+        },
+        {
+          level: 17,
+          name: 'Coup meurtrier',
+          page: 174,
+          description:
+            "Quand vous touchez avec votre Attaque sournoise lors du premier round d'un combat, la cible doit réussir un jet de sauvegarde de Constitution (DD 8 + votre modificateur de Dextérité + votre bonus de maîtrise), sinon les dégâts de l'attaque sont doublés contre elle.",
+        },
+      ],
+    },
+    // MdJ 2024 p. 175
+    Voleur: {
+      description:
+        "Chassez les trésors dans la peau de l'aventurier classique. Mélange de cambrioleur, de chasseur de trésors et d'explorateur, vous êtes l'incarnation même de l'aventurier. En plus d'améliorer votre agilité et votre discrétion, vous recevez des aptitudes utiles pour explorer les ruines et tirer le meilleur parti des objets magiques que vous trouvez.",
+      features: [
+        {
+          level: 3,
+          name: 'Mains lestes',
+          page: 175,
+          description: [
+            "Par une action Bonus, vous pouvez faire l'une des choses suivantes.",
+            "Escamotage. Faire un test de Dextérité (Escamotage) pour crocheter une serrure, désamorcer un piège avec les outils de voleur ou faire les poches.",
+            "Utilisation d'objet. Faire l'action Utilisation, ou l'action Magie pour utiliser un objet magique qui demande cette action.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: "Monte-en-l'air",
+          page: 175,
+          description: [
+            "Rompu à l'accès aux endroits difficiles, vous recevez les bénéfices suivants.",
+            "Escaladeur. Vous avez une Vitesse d'escalade égale à votre Vitesse.",
+            "Sauteur. Vous pouvez déterminer votre distance de saut avec votre Dextérité au lieu de votre Force.",
+          ].join('\n'),
+        },
+        {
+          level: 9,
+          name: 'Furtivité suprême',
+          page: 175,
+          description: [
+            "Vous recevez l'option de Frappe malicieuse suivante.",
+            "Attaque furtive (coût : 1d6). Si vous avez l'état Invisible grâce à l'action Furtivité, cette attaque ne met pas fin à cet état, à condition que vous terminiez le tour derrière un Abri supérieur ou un Abri total.",
+          ].join('\n'),
+        },
+        {
+          level: 13,
+          name: "Utilisation d'objets magiques",
+          page: 175,
+          description: [
+            "Vous avez appris à tirer le meilleur parti des objets magiques, ce qui vous donne les bénéfices suivants.",
+            "Charges. Chaque fois que vous utilisez une propriété d'un objet magique qui dépense des charges, lancez 1d6. Sur un 6, vous utilisez la propriété sans dépenser de charge.",
+            "Harmonisation. Vous pouvez être harmonisé avec quatre objets au maximum à la fois.",
+            "Parchemins. Vous pouvez utiliser n'importe quel parchemin de sort, avec l'Intelligence comme caractéristique d'incantation pour le sort qui y est inscrit. Si ce sort est un sort mineur ou un sort du 1er niveau, vous le lancez à coup sûr. Si le parchemin contient un sort de niveau supérieur, vous devez d'abord réussir un test d'Intelligence (Arcanes) DD 10 + le niveau du sort. En cas de réussite, vous lancez le sort du parchemin ; en cas d'échec, le parchemin se désintègre.",
+          ].join('\n'),
+        },
+        {
+          level: 17,
+          name: 'Réflexes de voleur',
+          page: 175,
+          description:
+            "Vous avez l'art de tendre des embuscades et d'échapper promptement au danger. Vous pouvez jouer deux tours lors du premier round de chaque combat : votre premier tour à votre rang d'Initiative normal, et votre second à ce même rang moins 10.",
+        },
+      ],
+    },
+  },
   features: [
     {
       level: 1,
