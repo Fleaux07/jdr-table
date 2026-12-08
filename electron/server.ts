@@ -562,6 +562,37 @@ export async function startServer(opts: ServerOptions) {
     }
   };
 
+  /**
+   * Second souffle du Guerrier, depuis le téléphone (MdJ 2024 p. 105) : une utilisation dépensée, le personnage
+   * récupère 1d10 + son niveau de Guerrier points de vie. Le joueur lance son d10 physique ; le serveur ajoute le niveau.
+   * Les soins ne dépassent pas les PV max (MdJ 2024 p. 28) ; les PV temporaires ne changent pas.
+   */
+  function secondWind(characterId: string, d10: number) {
+    const c = db.getCharacter(characterId);
+    const fighter = c?.classes.find((k) => k.name === 'Guerrier');
+    const r = fighter && c?.resources.find((x) => x.key === `${fighter.classId}/second_souffle`);
+    if (!c || !fighter || !r || !Number.isInteger(d10) || d10 < 1 || d10 > 10) return;
+    if (!db.useCharacterResource(characterId, r.key, 1)) return; // plus d'utilisation
+    const heal = d10 + fighter.level;
+    const before = c.hpCurrent ?? c.hpMax;
+    const after = Math.min(c.hpMax, before + heal);
+    const tokens = store.scene.tokens.filter((t) => t.characterId === characterId);
+    if (tokens.length) {
+      // Le pion écrit les PV dans la fiche et ses autres pions suivent (state.ts, syncCharacterHp).
+      store.apply({ type: 'token/update', id: tokens[0].id, patch: { hpCurrent: after } });
+      broadcastState();
+      for (const t of tokens) casts.onFx?.({ id: crypto.randomUUID(), kind: 'degats', color: '#5be37d', tokenId: t.id, label: `+${after - before}` }, 'damage');
+    } else {
+      db.setCharacterHp(characterId, { hpCurrent: after, hpMax: c.hpMax, hpTemp: c.hpTemp });
+    }
+    characterChanged(characterId);
+    const lost = before + heal - after; // excédent perdu (MdJ 2024 p. 28)
+    casts.onNotice?.(
+      characterId,
+      `Second souffle : ${d10} + ${fighter.level} = ${heal} PV${lost ? ` (${lost} perdus : PV max atteints)` : ''}. PV : ${before} → ${after} / ${c.hpMax}.`,
+    );
+  }
+
   // --- Combat : alertes au MJ (rappels de début / fin de tour, Concentration) ---
   let alerts: CombatAlert[] = [];
   const sendAlerts = (ws: WebSocket, c: Client) => {
@@ -736,6 +767,8 @@ export async function startServer(opts: ServerOptions) {
         if (typeof msg.key === 'string' && db.useCharacterResource(client.characterId, msg.key, Number(msg.amount))) {
           characterChanged(client.characterId);
         }
+      } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/second-wind') {
+        secondWind(client.characterId, Number(msg.d10));
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'race/start') {
         // Téléphone : trait d'espèce à zone de SON personnage (Souffle) ; la forme doit être une de celles du trait.
         const character = db.getCharacter(client.characterId);

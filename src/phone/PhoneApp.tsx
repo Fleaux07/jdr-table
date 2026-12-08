@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ABILITY_LIST, COIN_LABELS, FEATURE_SOURCE_LABELS, abilityShort, meters, signed, spellLevelLabel } from '../character/common';
 import { useCharacterSheet } from '../net/useSync';
 import { SKILLS, type Character, type CharacterResource, type ClientMessage, type SkillKey } from '../shared/types';
-import { CastFlow } from './CastFlow';
+import { CastFlow, NumberGrid } from './CastFlow';
 import { PhoneSpellCard } from './PhoneSpellCard';
 import { PhoneTurnBanner } from './PhoneTurn';
 
@@ -170,7 +170,7 @@ function CombatTab({ c, send }: { c: Character; send: (m: ClientMessage) => void
           <H>Ressources</H>
           <ul className="ph-list">
             {c.resources.map((r) => (
-              <PhoneResource key={r.key} r={r} send={send} />
+              <PhoneResource key={r.key} r={r} c={c} send={send} />
             ))}
           </ul>
           <p className="ph-note">Les repos (qui rendent les ressources) se font sur la fiche du MJ.</p>
@@ -223,12 +223,15 @@ function CombatTab({ c, send }: { c: Character; send: (m: ClientMessage) => void
  * et peut rendre une utilisation (erreur de doigt). Le serveur vérifie la clé et borne entre 0 et le maximum.
  * Grandes réserves (Imposition des mains, points de Sorcellerie…) : on choisit combien dépenser.
  */
-function PhoneResource({ r, send }: { r: CharacterResource; send: (m: ClientMessage) => void }) {
+function PhoneResource({ r, c, send }: { r: CharacterResource; c: Character; send: (m: ClientMessage) => void }) {
   const left = r.max - r.used;
   const pool = !!r.unit || r.max > 12;
   const [n, setN] = useState(1);
   const amount = Math.max(1, Math.min(left, n));
   const use = (k: number) => send({ type: 'resource/use', key: r.key, amount: k });
+  // Second souffle (MdJ 2024 p. 105) : 1d10 + niveau de Guerrier PV ; le joueur lance son d10, le serveur soigne.
+  const fighter = c.classes.find((k) => `${k.classId}/second_souffle` === r.key);
+  const [rolling, setRolling] = useState(false);
   return (
     <li className="ph-attack">
       <div className="ph-attack-row">
@@ -256,12 +259,46 @@ function PhoneResource({ r, send }: { r: CharacterResource; send: (m: ClientMess
           <button className="ph-res-undo" disabled={r.used === 0} onClick={() => use(-1)} title="Rendre 1 (erreur)">
             ↩
           </button>
-          <button className="ph-cast-btn ph-res-use" disabled={left === 0} onClick={() => use(pool ? amount : 1)}>
+          <button className="ph-cast-btn ph-res-use" disabled={left === 0} onClick={() => (fighter ? setRolling(true) : use(pool ? amount : 1))}>
             {left === 0 ? 'Épuisé' : pool ? 'Dépenser' : 'Utiliser'}
           </button>
         </span>
       </div>
+      {rolling && fighter && <SecondWind level={fighter.level} c={c} send={send} close={() => setRolling(false)} />}
     </li>
+  );
+}
+
+/** Second souffle : le joueur touche le chiffre de son d10 physique ; le niveau de Guerrier est ajouté par le serveur. */
+function SecondWind({ level, c, send, close }: { level: number; c: Character; send: (m: ClientMessage) => void; close: () => void }) {
+  const [d10, setD10] = useState<number | null>(null);
+  const cur = c.hpCurrent ?? c.hpMax;
+  return (
+    <div className="ph-cast" style={{ ['--spell' as string]: '#5be37d' }}>
+      <header className="ph-cast-head">
+        <h2>💪 Second souffle</h2>
+        <span>Action Bonus · 1d10 + niveau de Guerrier ({level})</span>
+      </header>
+      <p className="ph-cast-big">🎲 Lance ton d10</p>
+      <p className="ph-cast-hint">
+        Touche le chiffre du dé : ton niveau de Guerrier ({level}) est ajouté tout seul. PV actuels : {cur} / {c.hpMax}.
+      </p>
+      <NumberGrid min={1} max={10} value={d10} onPick={setD10} cols={5} />
+      <button
+        className="ph-validate"
+        disabled={d10 == null}
+        onClick={() => {
+          if (d10 == null) return;
+          send({ type: 'ability/second-wind', d10 });
+          close();
+        }}
+      >
+        {d10 == null ? 'Choisis ton résultat' : `Valider : ${d10} + ${level} = ${d10 + level} PV`}
+      </button>
+      <button className="ph-cancel" onClick={close}>
+        Annuler
+      </button>
+    </div>
   );
 }
 
