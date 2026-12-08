@@ -1138,8 +1138,238 @@ const optionChoice = (key: string, label: string, group: string, level: number):
   type: 'choix', key, label, kind: 'option', optionGroup: group, options: [], count: 1, minLevel: level,
 });
 
+const domainSpellsText = (domain: string) =>
+  `Votre lien avec le domaine divin veille à ce que certains de vos sorts soient toujours préparés : quand vous atteignez un niveau de Clerc de la table Sorts du Domaine de ${domain}, les sorts indiqués sont toujours préparés pour vous.`;
+
 const CLERC: ClassFeatureSet = {
-  version: 1,
+  version: 2,
+  subclasses: {
+    // MdJ 2024 p. 73-74
+    'Domaine de la Guerre': {
+      description:
+        "Inspirez la bravoure et châtiez l'ennemi. La guerre prend bien des formes : elle peut faire des héros de gens ordinaires, ou se montrer désespérée et horrible, la cruauté et la lâcheté y éclipsant l'excellence et la bravoure. Les Clercs du Domaine de la Guerre excellent au combat : ils poussent autrui à mener le noble combat ou font de la violence une prière. Les dieux de ce domaine veillent sur les combattants et récompensent leurs prouesses : dieux de l'honneur et de la chevalerie, mais aussi de la destruction et du pillage, ou dieux plus neutres qui soutiennent la guerre sous toutes ses formes.",
+      features: [
+        {
+          level: 3,
+          name: 'Frappe guidée',
+          page: 73,
+          description:
+            "Quand vous-même ou une créature à 9 m ou moins de vous ratez un jet d'attaque, vous pouvez dépenser une utilisation de Conduit divin pour donner un bonus de +10 à ce jet, ce qui peut le faire toucher. Utiliser cette aptitude au profit d'une autre créature demande votre Réaction.",
+        },
+        {
+          level: 3,
+          name: 'Prêtre de guerre',
+          page: 73,
+          description:
+            "Par une action Bonus, vous pouvez faire une attaque avec une arme ou à mains nues. Vous pouvez utiliser cette action Bonus autant de fois que votre modificateur de Sagesse (une fois au minimum), et vous récupérez ces utilisations en terminant un Repos court ou long.",
+        },
+        {
+          level: 3,
+          name: 'Sorts du Domaine de la Guerre',
+          page: 73,
+          description: [
+            domainSpellsText('la Guerre'),
+            'Niveau 3. arme magique, arme spirituelle, bouclier de la foi, rayon traçant',
+            'Niveau 5. aura du croisé, esprits gardiens',
+            'Niveau 7. bouclier de feu, liberté de mouvement',
+            "Niveau 9. immobilisation de monstre, frappe du vent d'acier",
+          ].join('\n'),
+          effects: subclassSpells([
+            [3, ['Arme magique', 'Arme spirituelle', 'Bouclier de la foi', 'Rayon traçant']],
+            [5, ['Aura du croisé', 'Esprits gardiens']],
+            [7, ['Bouclier de feu', 'Liberté de mouvement']],
+            [9, ['Immobilisation de monstre', "Frappe du vent d'acier"]],
+          ]),
+        },
+        {
+          level: 6,
+          name: 'Bénédiction du dieu de la guerre',
+          page: 74,
+          description:
+            "Vous pouvez dépenser une utilisation de Conduit divin pour lancer arme spirituelle ou bouclier de la foi au lieu de dépenser un emplacement de sort. Lancé ainsi, le sort ne demande pas de Concentration : il dure 1 minute, mais prend fin plus tôt si vous le relancez, si vous avez l'état Neutralisé ou si vous mourez.",
+        },
+        {
+          level: 17,
+          name: 'Avatar de la bataille',
+          page: 74,
+          description: 'Vous avez la Résistance aux dégâts contondants, perforants et tranchants.',
+        },
+      ],
+    },
+    // MdJ 2024 p. 74-75
+    'Domaine de la Lumière': {
+      description:
+        "Apportez la lumière pour bannir les ténèbres. Le Domaine de la Lumière met en avant la puissance divine qui porte le flambeau de la révélation. Les Clercs qui en sont investis ont connu l'illumination : animés par la radiance et la clairvoyance de leurs dieux, ils ont pour mission de chasser les ténèbres par les flammes. Ce domaine est associé aux dieux de la vérité, de la vigilance, de la beauté, de la sagesse et du renouveau : dieux du soleil ou de ceux qui le guident dans le ciel, sentinelles qui percent les mensonges, ou divinités de la beauté qui enseignent que les arts guident vers l'élévation spirituelle.",
+      features: [
+        {
+          level: 3,
+          name: 'Éclat protecteur',
+          page: 74,
+          description: [
+            "Quand une créature que vous voyez à 9 m ou moins fait un jet d'attaque, vous pouvez utiliser votre Réaction pour lui imposer le Désavantage à ce jet : une vive lumière fugace apparaît avant qu'elle ne touche ou ne rate.",
+            "Vous pouvez utiliser cette aptitude autant de fois que votre modificateur de Sagesse (une fois au minimum), et vous récupérez ces utilisations en terminant un Repos long.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: "Radiance de l'Aube",
+          page: 74,
+          description:
+            "Par l'action Magie, vous présentez votre symbole sacré et dépensez une utilisation de Conduit divin pour émettre un éclat de lumière : une Émanation de 9 m centrée sur vous. Toutes les Ténèbres magiques de la zone, comme celles du sort ténèbres, sont dissipées. De plus, chaque créature de votre choix dans la zone fait un jet de sauvegarde de Constitution : elle subit 2d10 + votre niveau de Clerc dégâts radiants en cas d'échec, la moitié en cas de réussite.",
+        },
+        {
+          level: 3,
+          name: 'Sorts du Domaine de la Lumière',
+          page: 74,
+          description: [
+            domainSpellsText('la Lumière'),
+            "Niveau 3. détection de l'invisibilité, lueurs féeriques, mains brûlantes, rayon ardent",
+            'Niveau 5. boule de feu, lumière du jour',
+            'Niveau 7. mur de feu, œil du mage',
+            'Niveau 9. colonne de flamme, scrutation',
+          ].join('\n'),
+          // MdJ 2024 p. 75 (table Sorts du Domaine de la Lumière)
+          effects: subclassSpells([
+            [3, ["Détection de l'invisibilité", 'Lueurs féeriques', 'Mains brûlantes', 'Rayon ardent']],
+            [5, ['Boule de feu', 'Lumière du jour']],
+            [7, ['Mur de feu', 'Œil du mage']],
+            [9, ['Colonne de flamme', 'Scrutation']],
+          ]),
+        },
+        {
+          level: 6,
+          name: 'Éclat protecteur amélioré',
+          page: 75,
+          description: [
+            "Vous récupérez vos utilisations d'Éclat protecteur en terminant un Repos court ou long.",
+            "De plus, chaque fois que vous utilisez Éclat protecteur, vous pouvez donner à la cible de l'attaque qui l'a déclenché des points de vie temporaires : 2d6 + votre modificateur de Sagesse.",
+          ].join('\n'),
+        },
+        {
+          level: 17,
+          name: 'Auréole',
+          page: 75,
+          description: [
+            "Par l'action Magie, vous produisez une aura de lumière solaire qui dure 1 minute, ou jusqu'à ce que vous y mettiez fin (sans action). Vous émettez une Lumière vive sur 18 m et une Lumière faible sur 9 m de plus. Vos ennemis dans la Lumière vive ont le Désavantage à leurs jets de sauvegarde contre votre Radiance de l'Aube et contre tout sort qui inflige des dégâts de feu ou radiants.",
+            "Vous pouvez utiliser cette aptitude autant de fois que votre modificateur de Sagesse (une fois au minimum), et vous récupérez ces utilisations en terminant un Repos long.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 75-76
+    'Domaine de la Ruse': {
+      description:
+        "Défiez l'autorité avec espièglerie. Le Domaine de la Ruse offre une magie trompeuse, illusoire et furtive. Les Clercs qui l'emploient sont des trouble-fêtes qui froissent les ego, raillent les tyrans, libèrent les captifs et bafouent les traditions creuses ; ils préfèrent le subterfuge et les farces aux conflits ouverts. Les dieux de la ruse sèment la zizanie, défient dieux et mortels qui perpétuent l'ordre établi, incarnent le changement et le bouleversement social, et veillent sur les voleurs, les canailles, les joueurs, les rebelles et les libérateurs. Les ordres religieux secrets, notamment ceux qui sapent les régimes répressifs et les hiérarchies rigides, profitent aussi de l'influence de ce domaine.",
+      features: [
+        {
+          level: 3,
+          name: 'Faveur du filou',
+          page: 75,
+          description:
+            "Par l'action Magie, choisissez vous-même ou une créature consentante à 9 m ou moins : elle a l'Avantage aux tests de Dextérité (Discrétion). Cette faveur dure jusqu'à ce que vous terminiez un Repos long, ou jusqu'à ce que vous utilisiez de nouveau cette aptitude.",
+        },
+        {
+          level: 3,
+          name: 'Invocation de réplique',
+          page: 76,
+          description: [
+            "Par une action Bonus, vous pouvez dépenser une utilisation de Conduit divin pour créer une illusion parfaite de vous-même dans un espace inoccupé que vous voyez à 9 m ou moins. Cette illusion est intangible et n'occupe pas son espace. Elle dure 1 minute, mais prend fin plus tôt si vous la révoquez (sans action) ou si vous avez l'état Neutralisé. L'illusion est animée et imite vos expressions et vos gestes. Tant qu'elle dure, vous recevez les bénéfices suivants.",
+            "Déplacement. Par une action Bonus, vous pouvez déplacer l'illusion d'au plus 9 m, vers un espace inoccupé que vous voyez et qui est à 36 m ou moins de vous.",
+            "Distraction. Quand vous et votre illusion êtes à 1,50 m ou moins d'une créature qui voit l'illusion, vous avez l'Avantage à vos jets d'attaque contre cette créature, que l'illusion distrait.",
+            "Incantation. Vous pouvez lancer des sorts comme si vous étiez dans l'espace de l'illusion, mais vous devez utiliser vos propres sens.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: 'Sorts du Domaine de la Ruse',
+          page: 76,
+          description: [
+            domainSpellsText('la Ruse'),
+            'Niveau 3. charme-personne, déguisement, invisibilité, passage sans trace',
+            'Niveau 5. antidétection, motif hypnotique',
+            'Niveau 7. confusion, porte dimensionnelle',
+            'Niveau 9. domination de personne, modification de mémoire',
+          ].join('\n'),
+          effects: subclassSpells([
+            [3, ['Charme-personne', 'Déguisement', 'Invisibilité', 'Passage sans trace']],
+            [5, ['Antidétection', 'Motif hypnotique']],
+            [7, ['Confusion', 'Porte dimensionnelle']],
+            [9, ['Domination de personne', 'Modification de mémoire']],
+          ]),
+        },
+        {
+          level: 6,
+          name: 'Troc du filou',
+          page: 76,
+          description:
+            "Chaque fois que vous utilisez l'action Bonus qui crée ou déplace l'illusion de votre Invocation de réplique, vous pouvez vous téléporter pour échanger votre place avec celle de l'illusion.",
+        },
+        {
+          level: 17,
+          name: 'Réplique améliorée',
+          page: 76,
+          description: [
+            "L'illusion de votre Invocation de réplique est renforcée de la façon suivante.",
+            "Distraction partagée. Quand vous et vos alliés faites des jets d'attaque contre une créature à 1,50 m ou moins de l'illusion, ces jets ont l'Avantage.",
+            "Illusion guérisseuse. Quand l'illusion prend fin, vous-même ou une créature de votre choix à 1,50 m ou moins d'elle récupérez autant de points de vie que votre niveau de Clerc.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 77
+    'Domaine de la Vie': {
+      description:
+        "Apaisez les peines de ce monde. Le Domaine de la Vie se concentre sur l'énergie positive qui entretient toute vie dans le multivers. Les Clercs qui y puisent excellent dans la guérison et utilisent cette force vitale pour soigner de nombreuses blessures. L'existence même dépend de cette énergie positive : tout Clerc peut choisir ce domaine, quelle que soit sa religion. Il est surtout associé aux dieux de l'agriculture, de la guérison, de l'endurance, du foyer et de la communauté ; les ordres religieux voués à la guérison prisent aussi sa magie.",
+      features: [
+        {
+          level: 3,
+          name: 'Disciple de la vie',
+          page: 77,
+          description:
+            "Quand un sort que vous lancez avec un emplacement de sort rend des points de vie à une créature, celle-ci récupère des points de vie supplémentaires lors du tour où vous lancez le sort : 2 + le niveau de l'emplacement.",
+        },
+        {
+          level: 3,
+          name: 'Sorts du Domaine de la Vie',
+          page: 77,
+          description: [
+            domainSpellsText('la Vie'),
+            'Niveau 3. aide, bénédiction, restauration partielle, soins',
+            'Niveau 5. mot de guérison de groupe, retour à la vie',
+            'Niveau 7. aura de vie, protection contre la mort',
+            'Niveau 9. restauration suprême, soins de groupe',
+          ].join('\n'),
+          effects: subclassSpells([
+            [3, ['Aide', 'Bénédiction', 'Restauration partielle', 'Soins']],
+            [5, ['Mot de guérison de groupe', 'Retour à la vie']],
+            [7, ['Aura de vie', 'Protection contre la mort']],
+            [9, ['Restauration suprême', 'Soins de groupe']],
+          ]),
+        },
+        {
+          level: 3,
+          name: 'Survivance',
+          page: 77,
+          description:
+            "Par l'action Magie, vous présentez votre symbole sacré et dépensez une utilisation de Conduit divin pour libérer une énergie de guérison qui rend un nombre de points de vie égal à cinq fois votre niveau de Clerc. Choisissez des créatures En péril à 9 m ou moins (vous pouvez en faire partie) et répartissez ces points de vie entre elles. Cette aptitude ne peut pas rendre à une créature plus de la moitié de son maximum de points de vie.",
+        },
+        {
+          level: 6,
+          name: 'Guérisseur béni',
+          page: 77,
+          description:
+            "Les sorts de guérison que vous lancez sur autrui vous soignent aussi : juste après avoir lancé avec un emplacement de sort un sort qui rend des points de vie à une ou plusieurs créatures autres que vous, vous récupérez 2 + le niveau de l'emplacement en points de vie.",
+        },
+        {
+          level: 17,
+          name: 'Guérison suprême',
+          page: 77,
+          description:
+            "Quand vous devriez lancer un ou plusieurs dés pour rendre des points de vie avec un sort ou un Conduit divin, ne les lancez pas : prenez la valeur maximale de chaque dé. Par exemple, au lieu de rendre 2d6 points de vie à une créature, vous lui en rendez 12.",
+        },
+      ],
+    },
+  },
   features: [
     {
       level: 1,
