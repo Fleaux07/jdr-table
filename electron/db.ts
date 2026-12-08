@@ -2745,6 +2745,22 @@ export function openDatabase(dataDir: string) {
   }
 
   /**
+   * Téléphone : dépense (amount > 0) ou rend (amount < 0) des utilisations d'une ressource de SA fiche.
+   * La clé doit être une ressource calculée de la fiche ; le total reste entre 0 et le maximum. Renvoie false sinon.
+   */
+  function useCharacterResource(id: string, key: string, amount: number): boolean {
+    const r = getCharacter(id)?.resources.find((x) => x.key === key);
+    const n = Math.round(Number(amount));
+    if (!r || !Number.isFinite(n) || n === 0) return false;
+    const used = Math.max(0, Math.min(r.max, r.used + n));
+    if (used === r.used) return false;
+    if (used === 0) db.prepare('DELETE FROM character_resources WHERE character_id = ? AND key = ?').run(id, key);
+    else db.prepare('INSERT OR REPLACE INTO character_resources (character_id, key, used) VALUES (?, ?, ?)').run(id, key, used);
+    db.prepare(`UPDATE characters SET updated_at = datetime('now') WHERE id = ?`).run(id);
+    return true;
+  }
+
+  /**
    * Enregistre la fiche modifiée par le MJ. Les listes (classes, sorts, objets…) sont réécrites ;
    * les catalogues (classes, races, objets, capacités…) sont retrouvés par leur nom, ou créés.
    */
@@ -2987,6 +3003,7 @@ export function openDatabase(dataDir: string) {
     deleteCharacter,
     regenerateAccessCode,
     setCharacterHp,
+    useCharacterResource,
     setCharacterPortrait,
     linkTemplateToCharacter,
     getSpell,

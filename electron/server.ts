@@ -731,6 +731,11 @@ export async function startServer(opts: ServerOptions) {
         if (store.phoneInitiative(client.characterId, Number(msg.d20))) broadcastState();
       } else if (msg.type === 'qr' && client?.role === 'gm') {
         setQr(typeof msg.characterId === 'string' ? msg.characterId : null);
+      } else if (client?.role === 'sheet' && client.characterId && msg.type === 'resource/use') {
+        // Téléphone : seulement une ressource de SON personnage ; le serveur borne entre 0 et le maximum.
+        if (typeof msg.key === 'string' && db.useCharacterResource(client.characterId, msg.key, Number(msg.amount))) {
+          characterChanged(client.characterId);
+        }
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'race/start') {
         // Téléphone : trait d'espèce à zone de SON personnage (Souffle) ; la forme doit être une de celles du trait.
         const character = db.getCharacter(client.characterId);

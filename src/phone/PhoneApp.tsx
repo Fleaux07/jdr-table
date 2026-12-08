@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ABILITY_LIST, COIN_LABELS, FEATURE_SOURCE_LABELS, abilityShort, meters, signed, spellLevelLabel } from '../character/common';
 import { useCharacterSheet } from '../net/useSync';
-import { SKILLS, type Character, type ClientMessage, type SkillKey } from '../shared/types';
+import { SKILLS, type Character, type CharacterResource, type ClientMessage, type SkillKey } from '../shared/types';
 import { CastFlow } from './CastFlow';
 import { PhoneSpellCard } from './PhoneSpellCard';
 import { PhoneTurnBanner } from './PhoneTurn';
@@ -170,14 +170,10 @@ function CombatTab({ c, send }: { c: Character; send: (m: ClientMessage) => void
           <H>Ressources</H>
           <ul className="ph-list">
             {c.resources.map((r) => (
-              <li key={r.key}>
-                <b>{r.label}</b> : {r.max - r.used}/{r.max}
-                {r.unit ? ` ${r.unit}` : ''}{' '}
-                <small>· {r.recharge === 'repos_court' ? 'Repos court ou long' : r.shortRegain ? `${r.shortRegain} par Repos court, tout par Repos long` : 'Repos long'}</small>
-              </li>
+              <PhoneResource key={r.key} r={r} send={send} />
             ))}
           </ul>
-          <p className="ph-note">Le MJ décompte les ressources sur la fiche.</p>
+          <p className="ph-note">Les repos (qui rendent les ressources) se font sur la fiche du MJ.</p>
         </>
       )}
       {c.raceActions.length > 0 && (
@@ -219,6 +215,53 @@ function CombatTab({ c, send }: { c: Character; send: (m: ClientMessage) => void
         </p>
       )}
     </>
+  );
+}
+
+/**
+ * Ressource d'aptitude (Rage, Inspiration bardique, points de Credo…) : le joueur la dépense depuis son téléphone,
+ * et peut rendre une utilisation (erreur de doigt). Le serveur vérifie la clé et borne entre 0 et le maximum.
+ * Grandes réserves (Imposition des mains, points de Sorcellerie…) : on choisit combien dépenser.
+ */
+function PhoneResource({ r, send }: { r: CharacterResource; send: (m: ClientMessage) => void }) {
+  const left = r.max - r.used;
+  const pool = !!r.unit || r.max > 12;
+  const [n, setN] = useState(1);
+  const amount = Math.max(1, Math.min(left, n));
+  const use = (k: number) => send({ type: 'resource/use', key: r.key, amount: k });
+  return (
+    <li className="ph-attack">
+      <div className="ph-attack-row">
+        <div>
+          <b>{r.label}</b> : {left}/{r.max}
+          {r.unit ? ` ${r.unit}` : ''}{' '}
+          <small>· {r.recharge === 'repos_court' ? 'Repos court ou long' : r.shortRegain ? `${r.shortRegain} par Repos court, tout par Repos long` : 'Repos long'}</small>
+        </div>
+      </div>
+      <div className="ph-attack-row">
+        {pool ? (
+          <span className="ph-res-amount">
+            <button className="ph-res-step" disabled={amount <= 1} onClick={() => setN(amount - 1)}>
+              −
+            </button>
+            <b>{left ? amount : 0}</b>
+            <button className="ph-res-step" disabled={amount >= left} onClick={() => setN(amount + 1)}>
+              +
+            </button>
+          </span>
+        ) : (
+          <span />
+        )}
+        <span className="ph-res-btns">
+          <button className="ph-res-undo" disabled={r.used === 0} onClick={() => use(-1)} title="Rendre 1 (erreur)">
+            ↩
+          </button>
+          <button className="ph-cast-btn ph-res-use" disabled={left === 0} onClick={() => use(pool ? amount : 1)}>
+            {left === 0 ? 'Épuisé' : pool ? 'Dépenser' : 'Utiliser'}
+          </button>
+        </span>
+      </div>
+    </li>
   );
 }
 

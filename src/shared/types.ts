@@ -293,6 +293,7 @@ export type ClientMessage =
   | { type: 'cast/start'; spellId: string }
   | { type: 'attack/start'; attackId: string } // attaque au corps à corps (ligne « Attaques » de la fiche)
   | { type: 'race/start'; traitId: string; shape: AreaShape } // trait d'espèce à zone (Souffle du drakéide)
+  | { type: 'resource/use'; key: string; amount: number } // téléphone : dépenser (> 0) ou rendre (< 0) une ressource d'aptitude
   | { type: 'cast/target'; letter: string }
   | { type: 'cast/slot'; level: number } // niveau de l'emplacement dépensé (sort du 1er niveau ou plus)
   | { type: 'cast/attack'; d20: number; bonus: number }
