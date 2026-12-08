@@ -34,6 +34,23 @@ export function SpellProgression({ c, update }: { c: Character; update: (patch: 
     ...exp.slots.map((x) => ({ level: x.level, kind: 'normal' as const, max: x.max, used: 0 })),
     ...(exp.pact ? [{ level: exp.pact.level, kind: 'pacte' as const, max: exp.pact.max, used: 0 }] : []),
   ];
+  // Grimoire du Magicien (MdJ 2024 p. 115) : six sorts du 1er niveau au départ, puis deux par niveau de Magicien après le
+  // premier. Les Magiciens érudits (sous-classes, p. 122-125) en ajoutent deux au niveau 3, puis un à chaque nouveau
+  // niveau d'emplacements (« vous pouvez »). Recopier d'autres sorts est toujours possible (p. 117).
+  // Interprétation (pas dans le livre) : les sorts du 1er niveau et plus de la fiche sont ceux du grimoire, les cases
+  // cochées sont les sorts préparés.
+  const wizard = exp.perClass.find((k) => k.name === 'Magicien');
+  const book = wizard
+    ? (() => {
+        const L = wizard.level;
+        const base = 6 + 2 * (L - 1);
+        const scholar = L >= 3 ? 2 + [5, 7, 9, 11, 13, 15, 17].filter((n) => n <= L).length : 0; // nouveaux niveaux d'emplacements (table p. 116)
+        // Maîtrise des sorts et Sorts de prédilection (p. 117) sont toujours préparés mais tirés du grimoire
+        const inBook = own.filter((x) => x.level > 0 && (exp.perClass.length === 1 || !x.alwaysPrepared));
+        return { base, scholar, count: inBook.length, unprepared: inBook.filter((x) => !x.prepared).length };
+      })()
+    : null;
+
   const key = (x: CharacterSpellSlot) => `${x.kind}:${x.level}:${x.max}`;
   const sheet = [...c.spellSlots].filter((x) => x.max > 0).map(key).sort().join(',');
   const slotsOk = sheet === expected.map(key).sort().join(',');
@@ -79,6 +96,22 @@ export function SpellProgression({ c, update }: { c: Character; update: (patch: 
           </span>
           <span className="muted"> (hors sorts d'espèce, de don et toujours préparés)</span>
         </li>
+        {book && (
+          <li>
+            Grimoire :{' '}
+            <span className={book.count >= book.base ? '' : 'warn'}>
+              {book.count} sorts du 1<sup>er</sup> niveau et plus sur la fiche
+            </span>
+            {book.unprepared > 0 && <> (dont {book.unprepared} non préparés)</>}
+            <span className="muted">
+              {' '}
+              · le livre en donne {book.base} (6, puis 2 par niveau de Magicien)
+              {book.scholar > 0 && <>, + jusqu'à {book.scholar} gratuits de l'aptitude « érudit » de la sous-classe</>}, plus ceux recopiés
+              en chemin <BookRef source="p. 115" /> <BookRef source="p. 117" />
+              {exp.perClass.length > 1 && <> · multiclassé : seuls les sorts de Magicien vont dans le grimoire</>}
+            </span>
+          </li>
+        )}
         <li>
           Emplacements : {expected.map(label).join(', ') || 'aucun'}
           {exp.how && <span className="muted"> · {exp.how}</span>}
