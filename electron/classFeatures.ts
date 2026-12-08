@@ -2621,8 +2621,187 @@ const wizardSpell = (key: string, label: string, spellLevel: number, minLevel: n
   type: 'choix', key, label, kind: 'sort', options: [], count, spellLevel, spellList: 'Magicien', grants: 'sort', spellFreeCast, minLevel,
 });
 
+// Érudit de chaque sous-classe de Magicien (MdJ 2024 p. 122-125 : même texte, école différente)
+const scholar = (name: string, school: string, page: number): FeatureSeed => ({
+  level: 3,
+  name,
+  page,
+  description: [
+    `Choisissez deux sorts de Magicien de l'école ${school}, chacun du 2e niveau au maximum, et ajoutez-les gratuitement à votre grimoire.`,
+    `De plus, chaque fois que vous accédez à un nouveau niveau d'emplacements de sort dans cette classe, vous pouvez ajouter gratuitement à votre grimoire un sort de Magicien de l'école ${school}. Ce sort doit être d'un niveau pour lequel vous avez des emplacements de sort.`,
+  ].join('\n'),
+});
+
 const MAGICIEN: ClassFeatureSet = {
-  version: 1,
+  version: 2,
+  subclasses: {
+    // MdJ 2024 p. 122-123
+    Abjurateur: {
+      description:
+        "Protégez vos compagnons et bannissez les ennemis. Votre étude de la magie se concentre sur les sorts qui bloquent, bannissent ou protègent : qui mettent fin aux effets néfastes, bannissent les influences maléfiques et veillent sur les faibles. On fait appel aux abjurateurs pour exorciser un esprit malin, protéger un lieu contre l'espionnage magique ou refermer un portail vers d'autres plans d'existence. Les groupes d'aventuriers apprécient leur protection contre les attaques hostiles, magiques ou non.",
+      features: [
+        scholar('Abjurateur érudit', "de l'Abjuration", 122),
+        {
+          level: 3,
+          name: 'Égide arcanique',
+          page: 122,
+          description: [
+            "Vous tissez autour de vous un voile de magie protectrice. Quand vous lancez un sort d'Abjuration avec un emplacement de sort, vous pouvez en même temps utiliser un fil de la magie du sort pour créer sur vous une égide magique, qui dure jusqu'à ce que vous terminiez un Repos long. L'égide a un maximum de points de vie égal à deux fois votre niveau de Magicien + votre modificateur d'Intelligence. Chaque fois que vous subissez des dégâts, l'égide les subit à votre place ; si vous avez des Résistances ou des Vulnérabilités, appliquez-les avant de réduire les points de vie de l'égide. Si ces dégâts réduisent l'égide à 0 point de vie, vous subissez les dégâts restants. À 0 point de vie, l'égide ne peut plus absorber de dégâts, mais sa magie demeure.",
+            "Chaque fois que vous lancez un sort d'Abjuration avec un emplacement de sort, l'égide récupère autant de points de vie que deux fois le niveau de l'emplacement dépensé. Par une action Bonus, vous pouvez aussi dépenser un emplacement de sort : l'égide récupère autant de points de vie que deux fois le niveau de cet emplacement.",
+            "Une fois l'égide créée, vous ne pouvez pas en recréer une avant d'avoir terminé un Repos long.",
+          ].join('\n'),
+        },
+        {
+          level: 6,
+          name: 'Égide projetée',
+          page: 122,
+          description:
+            "Quand une créature que vous voyez à 9 m ou moins subit des dégâts, vous pouvez utiliser votre Réaction pour que votre Égide arcanique absorbe ces dégâts. Si ces dégâts réduisent l'égide à 0 point de vie, la créature protégée subit les dégâts restants. Si cette créature a des Résistances ou des Vulnérabilités, appliquez-les avant de réduire les points de vie de l'égide.",
+        },
+        {
+          level: 10,
+          name: 'Briseur de sorts',
+          page: 123,
+          description: [
+            "Les sorts contresort et dissipation de la magie sont toujours préparés pour vous. Vous pouvez aussi lancer dissipation de la magie par une action Bonus, et ajouter votre bonus de maîtrise à son test de caractéristique.",
+            "Quand vous lancez l'un ou l'autre de ces sorts avec un emplacement de sort, cet emplacement n'est pas dépensé si le sort ne parvient pas à contrer un sort.",
+          ].join('\n'),
+          effects: subclassSpells([[10, ['Contresort', 'Dissipation de la magie']]]),
+        },
+        {
+          level: 14,
+          name: 'Résistance aux sorts',
+          page: 123,
+          description: "Vous avez l'Avantage aux jets de sauvegarde contre les sorts, et la Résistance aux dégâts des sorts.",
+        },
+      ],
+    },
+    // MdJ 2024 p. 123
+    Devin: {
+      description:
+        "Apprenez les secrets du multivers. Les conseils d'un devin sont recherchés par ceux qui veulent mieux comprendre le passé, le présent et l'avenir. En tant que devin, vous êtes expert dans l'art de déchirer le voile de l'espace, du temps et de la conscience. Vous travaillez à maîtriser les sorts de discernement, de vision à distance, de savoir surnaturel et de prémonition.",
+      features: [
+        scholar('Devin érudit', 'de la Divination', 123),
+        {
+          level: 3,
+          name: 'Présage',
+          page: 123,
+          description: [
+            "Des bribes d'avenir s'imposent à votre conscience. Chaque fois que vous terminez un Repos long, lancez deux d20 et notez les résultats. Vous pouvez remplacer le résultat de tout Test d20 fait par vous-même ou par une créature que vous voyez par l'un de ces jets prophétiques. Vous devez choisir de le faire avant le jet, et vous ne pouvez remplacer ainsi un jet qu'une fois par tour.",
+            "Chaque jet prophétique ne peut servir qu'une fois. Quand vous terminez un Repos long, vous perdez les jets prophétiques non utilisés.",
+          ].join('\n'),
+        },
+        {
+          level: 6,
+          name: 'Divination experte',
+          page: 123,
+          description:
+            "Lancer des sorts de Divination vous demande si peu d'effort qu'il vous en coûte à peine. Quand vous lancez un sort de Divination avec un emplacement de sort du 2e niveau ou plus, vous récupérez un emplacement de sort dépensé. Il doit être d'un niveau inférieur à celui de l'emplacement que vous venez de dépenser, et ne peut pas dépasser le 5e niveau.",
+        },
+        {
+          level: 10,
+          name: 'Troisième œil',
+          page: 123,
+          description: [
+            "Vous pouvez accroître vos facultés de perception. Par une action Bonus, choisissez l'un des bénéfices suivants, qui dure jusqu'au début d'un Repos court ou long. Vous ne pouvez plus utiliser cette aptitude avant d'avoir terminé un Repos court ou long.",
+            "Compréhension supérieure. Vous savez lire toutes les langues.",
+            "Détection de l'invisibilité. Vous pouvez lancer détection de l'invisibilité sans dépenser d'emplacement de sort.",
+            "Vision dans le noir. Vous avez la Vision dans le noir sur 36 m.",
+          ].join('\n'),
+        },
+        {
+          level: 14,
+          name: 'Présage renforcé',
+          page: 123,
+          description: "Vos visions oniriques s'intensifient et dessinent dans votre esprit une image plus précise de l'avenir. Lancez trois d20 au lieu de deux pour votre aptitude Présage.",
+        },
+      ],
+    },
+    // MdJ 2024 p. 124
+    Évocateur: {
+      description:
+        "Créez des effets élémentaires détonants. Vos études magiques ont surtout porté sur les effets élémentaires les plus puissants : gel intense, flammes ardentes, roulements de tonnerre, crépitements de la foudre et corrosion de l'acide. Certains évocateurs servent dans les armées comme artilleurs spécialisés ; d'autres utilisent leur pouvoir pour protéger autrui, et d'autres encore cherchent avant tout à briller.",
+      features: [
+        scholar('Évocateur érudit', "de l'Évocation", 124),
+        {
+          level: 3,
+          name: 'Sort mineur appuyé',
+          page: 124,
+          description:
+            "Vos sorts mineurs restent redoutables même pour les créatures qui croient les éviter. Quand vous lancez un sort mineur sur une créature et que vous ratez votre jet d'attaque, ou que la cible réussit son jet de sauvegarde, elle subit la moitié des dégâts éventuels du sort mineur, mais aucun de ses autres effets.",
+        },
+        {
+          level: 6,
+          name: 'Façonneur de sorts',
+          page: 124,
+          description:
+            "Vous pouvez créer des zones protégées au sein des effets de vos sorts d'Évocation. Quand vous lancez un sort d'Évocation qui affecte d'autres créatures que vous voyez, vous pouvez en choisir au plus 1 + le niveau du sort. Les créatures choisies réussissent automatiquement leur jet de sauvegarde contre le sort, et ne subissent aucun dégât si elles devaient en subir la moitié en cas de réussite.",
+        },
+        {
+          level: 10,
+          name: 'Évocation améliorée',
+          page: 124,
+          description: "Chaque fois que vous lancez un sort de Magicien de l'école de l'Évocation, vous pouvez ajouter votre modificateur d'Intelligence à un jet de dégâts de ce sort.",
+        },
+        {
+          level: 14,
+          name: 'Surcharge magique',
+          page: 124,
+          description: [
+            "Vous pouvez augmenter la puissance de vos sorts. Quand vous lancez un sort de Magicien qui inflige des dégâts avec un emplacement de sort du 1er au 5e niveau, vous pouvez infliger les dégâts maximaux avec ce sort au tour où vous le lancez.",
+            "La première fois que vous le faites, vous ne subissez aucun effet néfaste. Si vous réutilisez cette aptitude avant d'avoir terminé un Repos long, vous subissez 2d12 dégâts nécrotiques par niveau de l'emplacement de sort, juste après l'avoir lancé. Ces dégâts ignorent la Résistance et l'Immunité.",
+            "Chaque fois que vous réutilisez cette aptitude avant de terminer un Repos long, les dégâts nécrotiques par niveau de sort augmentent de 1d12.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 125
+    Illusionniste: {
+      description:
+        "Tissez des sorts subtils de tromperie. Spécialiste de la magie qui éblouit les sens et trompe l'esprit, vous créez des illusions qui font paraître réel l'impossible.",
+      features: [
+        scholar('Illusionniste érudit', "de l'Illusion", 125),
+        {
+          level: 3,
+          name: 'Illusions améliorées',
+          page: 125,
+          description: [
+            "Vous pouvez lancer des sorts d'Illusion sans composante verbale, et la portée d'un sort d'Illusion que vous lancez augmente de 18 m si elle est de 3 m ou plus.",
+            "Vous connaissez aussi le sort mineur illusion mineure. Si vous le connaissez déjà, vous apprenez un autre sort mineur de Magicien de votre choix. Ce sort mineur ne compte pas dans votre nombre de sorts mineurs connus. Vous pouvez créer à la fois un son et une image avec une seule incantation d'illusion mineure, et vous pouvez le lancer par une action Bonus.",
+          ].join('\n'),
+          // Interprétation (pas dans le livre) : si illusion mineure est déjà connu, l'autre sort mineur s'ajoute à la main
+          effects: [{ type: 'sort', spell: 'Illusion mineure', alwaysPrepared: true, freeCast: null, abilityChoice: null, ability: null, minLevel: 3 }],
+        },
+        {
+          level: 6,
+          name: 'Créatures fantasmagoriques',
+          page: 125,
+          description: [
+            "Les sorts convocation de bête et convocation de fée sont toujours préparés pour vous. Chaque fois que vous lancez l'un d'eux, vous pouvez changer son école en Illusion : la créature convoquée a alors une apparence spectrale.",
+            "Vous pouvez lancer la version Illusion de chacun de ces sorts sans dépenser d'emplacement, mais la créature n'a alors que la moitié de ses points de vie. Une fois que vous avez lancé l'un ou l'autre sort sans emplacement, il faut terminer un Repos long pour le relancer ainsi.",
+          ].join('\n'),
+          // Interprétation (pas dans le livre) : le lancer sans emplacement n'est pas compté par l'appli (texte ci-dessus)
+          effects: subclassSpells([[6, ['Convocation de bête', 'Convocation de fée']]]),
+        },
+        {
+          level: 10,
+          name: 'Calque illusoire',
+          page: 125,
+          description: [
+            "Quand une créature vous touche avec un jet d'attaque, vous pouvez utiliser votre Réaction pour interposer une réplique illusoire de vous-même entre l'assaillant et vous. L'attaque vous rate automatiquement, puis l'illusion se dissipe.",
+            "Il faut ensuite terminer un Repos court ou long pour réutiliser cette aptitude. Vous pouvez aussi en récupérer l'usage en dépensant un emplacement de sort du 2e niveau ou plus (sans action).",
+          ].join('\n'),
+        },
+        {
+          level: 14,
+          name: 'Réalité chimérique',
+          page: 125,
+          description:
+            "Vous avez appris à mêler la magie de l'ombre à vos illusions pour leur donner un semblant de réalité. Quand vous lancez un sort d'Illusion avec un emplacement de sort, vous pouvez choisir un objet inanimé et non magique qui fait partie de l'illusion et le rendre réel. Vous pouvez le faire à votre tour par une action Bonus tant que le sort dure. L'objet reste réel pendant 1 minute, pendant laquelle il ne peut ni infliger de dégâts ni imposer d'état. Vous pourriez par exemple créer l'illusion d'un pont au-dessus d'un gouffre, puis le rendre réel et le traverser.",
+        },
+      ],
+    },
+  },
   features: [
     {
       level: 1,
