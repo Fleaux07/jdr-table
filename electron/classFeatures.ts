@@ -488,8 +488,203 @@ const scale = (label: string, steps: [number, string][]): TraitEffect => ({
   values: Array.from({ length: 20 }, (_, i) => [...steps].reverse().find(([lvl]) => lvl <= i + 1)?.[1] ?? ''),
 });
 
+// Sort d'une sous-classe sans emplacement : lancé uniquement comme rituel, Sagesse (Orateur animal, MdJ 2024 p. 56)
+const ritualSpell = (spell: string, minLevel: number): TraitEffect => ({
+  type: 'sort', spell, alwaysPrepared: true, freeCast: 'rituel', abilityChoice: null, ability: 'wis', minLevel,
+});
+
 const BARBARE: ClassFeatureSet = {
-  version: 1,
+  version: 2,
+  subclasses: {
+    // MdJ 2024 p. 54
+    "Voie de l'Arbre-Monde": {
+      description:
+        "Retracez les racines et les branches du multivers. Les Barbares de la Voie de l'Arbre-Monde entrent en relation avec l'arbre cosmique Yggdrasil par leur Rage. Cet arbre pousse parmi les Plans Extérieurs, qu'il relie les uns aux autres ainsi qu'au Plan Matériel. Ces Barbares puisent leur vitalité dans la magie de l'arbre et en tirent leur faculté de voyage dimensionnel.",
+      features: [
+        {
+          level: 3,
+          name: "Vitalité de l'arbre",
+          page: 54,
+          description: [
+            "Votre Rage puise dans la force vitale de l'Arbre-Monde. Vous recevez les bénéfices suivants.",
+            "Sève cosmique. Quand vous activez votre Rage, vous recevez autant de points de vie temporaires que votre niveau de Barbare.",
+            "Force vivifiante. Au début de chacun de vos tours, tant que votre Rage est active, vous pouvez choisir une autre créature à 3 m ou moins pour lui donner des points de vie temporaires : lancez autant de d6 que votre bonus de Rage aux dégâts et additionnez-les. S'il lui reste de ces points de vie temporaires à la fin de votre Rage, ils disparaissent.",
+          ].join('\n'),
+        },
+        {
+          level: 6,
+          name: "Branches de l'arbre",
+          page: 54,
+          description:
+            "Chaque fois qu'une créature que vous voyez commence son tour à 9 m ou moins de vous alors que votre Rage est active, vous pouvez utiliser votre Réaction pour convoquer autour d'elle des branches spectrales de l'Arbre-Monde. Elle doit réussir un jet de sauvegarde de Force (DD 8 + votre modificateur de Force + votre bonus de maîtrise), sinon elle est téléportée dans un espace inoccupé que vous voyez à 1,50 m ou moins de vous, ou dans l'espace inoccupé le plus proche que vous voyez. Une fois la cible téléportée, vous pouvez réduire sa Vitesse à 0 jusqu'à la fin du tour en cours.",
+        },
+        {
+          level: 10,
+          name: 'Rossée de racines',
+          page: 54,
+          description:
+            "À votre tour, votre allonge augmente de 3 m quand vous utilisez une arme de corps à corps ayant la propriété lourde ou polyvalente : des vrilles de l'Arbre-Monde émanent de vous. Quand vous touchez avec une telle arme à votre tour, vous pouvez activer la botte Poussée ou Renversement, en plus d'une éventuelle autre botte déjà utilisée avec cette arme.",
+        },
+        {
+          level: 14,
+          name: "Voyage au gré de l'arbre",
+          page: 54,
+          description: [
+            "Quand vous activez votre Rage, puis par une action Bonus tant que votre Rage est active, vous pouvez vous téléporter dans un espace inoccupé que vous voyez à 18 m ou moins.",
+            "De plus, une fois par Rage, vous pouvez porter la portée de cette téléportation à 45 m. Vous pouvez alors emmener jusqu'à six créatures consentantes à 3 m ou moins de vous. Chacune se téléporte dans un espace inoccupé de votre choix à 3 m ou moins de votre espace de destination.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 55
+    'Voie du Berserker': {
+      description:
+        "Convertissez la Rage en déchaînement de violence. Les Barbares de la Voie du Berserker transforment l'essentiel de leur Rage en violence. C'est la voie de la fureur débridée : on se laisse dominer et porter par la Rage pour s'abandonner au chaos des batailles.",
+      features: [
+        {
+          level: 3,
+          name: 'Frénésie',
+          page: 55,
+          description:
+            "Si vous utilisez Témérité alors que votre Rage est active, vous infligez des dégâts supplémentaires à la première cible que vous touchez à votre tour avec une attaque basée sur la Force : lancez autant de d6 que votre bonus de Rage aux dégâts et additionnez-les. Ces dégâts sont du même type que ceux de l'arme ou de l'attaque à mains nues utilisée.",
+        },
+        {
+          level: 6,
+          name: 'Rage aveugle',
+          page: 55,
+          description:
+            "Vous êtes immunisé contre les états Charmé et Effrayé tant que votre Rage est active. Si vous avez déjà l'état Charmé ou Effrayé quand vous entrez en Rage, cet état prend fin pour vous.",
+        },
+        {
+          level: 10,
+          name: 'Représailles',
+          page: 55,
+          description:
+            "Quand une créature à 1,50 m ou moins vous inflige des dégâts, vous pouvez utiliser votre Réaction pour faire contre elle une attaque de corps à corps avec une arme ou à mains nues.",
+        },
+        {
+          level: 14,
+          name: 'Présence intimidante',
+          page: 55,
+          description: [
+            "Par une action Bonus, vous pouvez semer la terreur grâce à votre présence et à votre puissance primale. Chaque créature de votre choix dans une Émanation de 9 m centrée sur vous fait un jet de sauvegarde de Sagesse (DD 8 + votre modificateur de Force + votre bonus de maîtrise). En cas d'échec, elle a l'état Effrayé pendant 1 minute. À la fin de chacun de ses tours, une créature Effrayée refait le jet de sauvegarde et met fin à l'effet sur elle-même en cas de réussite.",
+            "Il faut ensuite terminer un Repos long, ou dépenser une utilisation de Rage (sans action), pour réutiliser cette aptitude.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 56
+    'Voie du Cœur sauvage': {
+      description:
+        "Foulez le monde en communion avec le règne animal. Les Barbares de la Voie du Cœur sauvage voient les animaux comme leur famille. Ils apprennent des moyens magiques de communiquer avec la faune, et leur Rage aiguise leur affinité avec les bêtes en leur insufflant une puissance surnaturelle.",
+      features: [
+        {
+          level: 3,
+          name: 'Orateur animal',
+          page: 56,
+          description:
+            "Vous pouvez lancer les sorts communication avec les animaux et perception bestiale, mais uniquement comme rituels. Votre caractéristique d'incantation pour ces sorts est la Sagesse.",
+          // Interprétation (pas dans le livre) : marqués « toujours préparés » pour apparaître sur la fiche
+          effects: [ritualSpell('Communication avec les animaux', 3), ritualSpell('Perception bestiale', 3)],
+        },
+        {
+          level: 3,
+          name: 'Rage du prédateur',
+          page: 56,
+          description: [
+            "Votre Rage puise dans les énergies primales des bêtes. Chaque fois que vous activez votre Rage, vous recevez au choix l'une des options suivantes.",
+            "Aigle. Quand vous activez votre Rage, vous pouvez faire les actions Désengagement et Pointe dans le cadre de cette action Bonus. Tant que votre Rage est active, vous pouvez faire chacune de ces actions par une action Bonus.",
+            "Loup. Tant que votre Rage est active, vos alliés ont l'Avantage à leurs jets d'attaque contre vos ennemis à 1,50 m ou moins de vous.",
+            "Ours. Tant que votre Rage est active, vous avez la Résistance à tous les types de dégâts sauf force, nécrotiques, psychiques et radiants.",
+          ].join('\n'),
+        },
+        {
+          level: 6,
+          name: 'Aspect de faune',
+          page: 56,
+          description: [
+            "Vous recevez au choix l'une des options suivantes. Chaque fois que vous terminez un Repos long, vous pouvez changer d'option.",
+            "Chouette. Vous avez la Vision dans le noir sur 18 m. Si vous l'avez déjà, sa portée augmente de 18 m.",
+            "Panthère. Vous avez une Vitesse d'escalade égale à votre Vitesse.",
+            "Saumon. Vous avez une Vitesse de nage égale à votre Vitesse.",
+          ].join('\n'),
+          effects: [{ type: 'choix', key: 'aspect_faune', label: 'Aspect de faune (change après un Repos long)', kind: 'texte', options: ['Chouette', 'Panthère', 'Saumon'], count: 1, minLevel: 6 }],
+        },
+        {
+          level: 10,
+          name: 'Orateur de la nature',
+          page: 56,
+          description:
+            "Vous pouvez lancer le sort communion avec la nature, mais uniquement comme rituel. Votre caractéristique d'incantation pour ce sort est la Sagesse.",
+          effects: [ritualSpell('Communion avec la nature', 10)],
+        },
+        {
+          level: 14,
+          name: 'Puissance de la faune',
+          page: 56,
+          description: [
+            "Chaque fois que vous activez votre Rage, vous recevez au choix l'une des options suivantes.",
+            "Coup de bélier. Tant que votre Rage est active, vous pouvez donner l'état À terre à toute créature de taille G ou inférieure que vous touchez avec une attaque de corps à corps.",
+            "Faucon. Tant que votre Rage est active, vous avez une Vitesse de vol égale à votre Vitesse, à condition de ne pas porter d'armure.",
+            "Lion. Tant que votre Rage est active, tous vos ennemis à 1,50 m ou moins de vous ont le Désavantage à leurs jets d'attaque contre les cibles autres que vous ou qu'un autre Barbare qui utilise actuellement cette option.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 57
+    'Voie du Zélateur': {
+      description:
+        "Entrez en Rage dans l'extase fusionnelle avec une divinité. Les Barbares de la Voie du Zélateur jouissent des faveurs d'un dieu ou d'un panthéon. Ils vivent leur Rage comme une expérience extatique d'union divine qui leur insuffle une grande puissance. Ils sont souvent les alliés des prêtres et autres fidèles de leur culte.",
+      features: [
+        {
+          level: 3,
+          name: 'Fureur divine',
+          page: 57,
+          description:
+            "Vous pouvez charger vos coups de puissance divine. À chacun de vos tours, tant que votre Rage est active, la première créature que vous touchez avec une arme ou à mains nues subit des dégâts supplémentaires : 1d6 + la moitié de votre niveau de Barbare (arrondie à l'inférieur). Ils sont nécrotiques ou radiants, au choix chaque fois que vous les infligez.",
+        },
+        {
+          level: 3,
+          name: 'Soldat des dieux',
+          page: 57,
+          description: [
+            "Une entité divine veille à ce que vous puissiez continuer le combat. Vous avez une réserve de quatre d12 que vous pouvez dépenser pour vous soigner. Par une action Bonus, vous pouvez dépenser des dés de cette réserve et les lancer : vous récupérez autant de points de vie que le total.",
+            "Votre réserve se reconstitue entièrement quand vous terminez un Repos long.",
+            "Le nombre maximal de dés de votre réserve augmente de un aux niveaux de Barbare 6 (5 dés), 12 (6 dés) et 17 (7 dés).",
+          ].join('\n'),
+          effects: [scale('Soldat des dieux (d12)', [[3, '4'], [6, '5'], [12, '6'], [17, '7']])],
+        },
+        {
+          level: 6,
+          name: 'Détermination fanatique',
+          page: 57,
+          description:
+            "Une fois par Rage active, si vous ratez un jet de sauvegarde, vous pouvez le relancer avec un bonus égal à votre bonus de Rage aux dégâts, et vous devez garder le nouveau jet.",
+        },
+        {
+          level: 10,
+          name: 'Présence zélée',
+          page: 57,
+          description: [
+            "Par une action Bonus, vous poussez un cri de guerre chargé d'énergie divine. Jusqu'à dix créatures de votre choix à 18 m ou moins ont l'Avantage à leurs jets d'attaque et de sauvegarde jusqu'au début de votre tour suivant.",
+            "Il faut ensuite terminer un Repos long, ou dépenser une utilisation de Rage (sans action), pour réutiliser cette aptitude.",
+          ].join('\n'),
+        },
+        {
+          level: 14,
+          name: 'Rage des dieux',
+          page: 57,
+          description: [
+            "Quand vous activez votre Rage, vous pouvez prendre la forme d'un combattant divin. Cette forme dure 1 minute, mais prend fin plus tôt si vous tombez à 0 point de vie. Il faut ensuite terminer un Repos long pour réutiliser cette aptitude.",
+            "Tant que vous avez cette forme, vous recevez les bénéfices suivants.",
+            "Résistance. Vous avez la Résistance aux dégâts nécrotiques, psychiques et radiants.",
+            "Revitalisation. Quand une créature à 9 m ou moins tombe à 0 point de vie, vous pouvez utiliser votre Réaction pour dépenser une utilisation de Rage : elle se retrouve à la place avec un nombre de points de vie égal à votre niveau de Barbare.",
+            "Vol. Vous avez une Vitesse de vol égale à votre Vitesse, et vous pouvez faire du vol stationnaire.",
+          ].join('\n'),
+        },
+      ],
+    },
+  },
   features: [
     {
       level: 1,

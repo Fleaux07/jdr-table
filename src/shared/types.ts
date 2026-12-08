@@ -857,7 +857,8 @@ export interface CharacterSpell {
   manual?: boolean; // aussi ajouté à la main (il reste si l'espèce ne le donne plus)
   alwaysPrepared?: boolean; // toujours préparé (case non modifiable)
   // sans emplacement : une fois, récupéré par ce repos ; 'volonte' = à volonté au plus bas niveau (Maîtrise des sorts)
-  freeCast?: 'repos_long' | 'repos_court' | 'volonte' | null;
+  // 'rituel' = ne peut être lancé que comme rituel (Orateur animal du Barbare, MdJ 2024 p. 56)
+  freeCast?: 'repos_long' | 'repos_court' | 'volonte' | 'rituel' | null;
   ability?: Ability | null; // caractéristique d'incantation du trait (null = pas encore choisie)
 }
 
@@ -921,7 +922,8 @@ export type TraitEffect =
       type: 'sort';
       spell: string;
       alwaysPrepared: boolean; // toujours préparé (ne compte pas dans les sorts préparés)
-      freeCast: 'repos_long' | null; // lançable une fois sans emplacement, récupéré par ce repos
+      // lançable une fois sans emplacement, récupéré par ce repos ; 'rituel' = uniquement comme rituel (Orateur animal, MdJ 2024 p. 56)
+      freeCast: 'repos_long' | 'rituel' | null;
       // clé du choix (effet « choix ») qui donne sa caractéristique d'incantation, cherché dans tous les traits de l'espèce
       abilityChoice: string | null;
       ability: Ability | null; // caractéristique fixée par le livre (null = celle du choix)

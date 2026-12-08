@@ -35,7 +35,7 @@ function effectText(e: TraitEffect): string | null {
     case 'maitrise':
       return `Maîtrise : ${e.kind === 'competence' ? SKILLS[e.key as SkillKey]?.label ?? e.key : e.key}`;
     case 'sort':
-      return [`Sort : ${e.spell}`, e.alwaysPrepared && 'toujours préparé', e.freeCast && `1 fois sans emplacement / ${RECHARGE[e.freeCast]}`]
+      return [`Sort : ${e.spell}`, e.alwaysPrepared && 'toujours préparé', e.freeCast === 'rituel' ? 'uniquement comme rituel' : e.freeCast && `1 fois sans emplacement / ${RECHARGE[e.freeCast]}`]
         .filter(Boolean)
         .join(' · ');
     case 'utilisations':
