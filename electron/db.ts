@@ -2529,6 +2529,9 @@ export function openDatabase(dataDir: string) {
             // Résilient (MdJ 2024 p. 208) : maîtrise du jet de sauvegarde de la caractéristique augmentée
             if (e.grants === 'sauvegarde') saves[ab as Ability] ??= from;
           }
+        } else if (e.type === 'choix' && e.kind === 'caracteristique' && e.grants === 'sauvegarde') {
+          // Maîtrise d'un jet de sauvegarde choisi (Mental d'acier du Traqueur des ténèbres, MdJ 2024 p. 163)
+          for (const v of answer(kind, id, e.key)) if (ABILITY_KEYS.includes(v as Ability)) saves[v as Ability] ??= from;
         } else if (e.type === 'choix' && e.grants === 'expertise') {
           for (const v of answer(kind, id, e.key)) {
             const k = skillKey(v);

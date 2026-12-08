@@ -3673,8 +3673,246 @@ const PALADIN: ClassFeatureSet = {
 
 // ------------------------------------------------------------------ Rôdeur (MdJ 2024 p. 157-159)
 
+const rangerSpellsText = (table: string) =>
+  `Quand vous atteignez un niveau de Rôdeur de la table ${table}, les sorts indiqués sont toujours préparés pour vous.`;
+
 const RODEUR: ClassFeatureSet = {
-  version: 1,
+  version: 2,
+  subclasses: {
+    // MdJ 2024 p. 160-162
+    Belluaire: {
+      description:
+        "Forgez un lien avec une bête sauvage. Le Belluaire noue un lien mystique avec un animal spécial, grâce à la magie primitive et à un lien profond avec le monde naturel.",
+      features: [
+        {
+          level: 3,
+          name: 'Compagnon primitif',
+          page: 160,
+          description: [
+            "Vous convoquez magiquement une bête primitive, qui tire sa force de votre lien avec la nature. Choisissez son profil : bête des cieux, bête des mers ou bête des terres. Choisissez aussi le type d'animal, en prenant une Bête adaptée au profil. Quelle que soit la bête choisie, elle porte des marques primitives qui révèlent son origine surnaturelle.",
+            "La bête est Amicale envers vous et vos compagnons, et elle obéit à vos ordres. Elle disparaît si vous mourez.",
+            "La Bête au combat. Au combat, la bête agit à votre tour. Elle peut se déplacer et utiliser sa Réaction d'elle-même, mais la seule action qu'elle fait est Esquiver, sauf si vous utilisez une action Bonus pour lui ordonner de faire une action de son profil ou une autre action. Vous pouvez aussi renoncer à l'une de vos attaques quand vous faites l'action Attaque pour lui ordonner de faire l'action Frappe de la Bête. Si vous avez l'état Neutralisé, la bête agit d'elle-même et n'est pas limitée à l'action Esquiver.",
+            "Restaurer ou remplacer la Bête. Si la bête est morte depuis moins d'une heure, vous pouvez utiliser l'action Magie pour la toucher et dépenser un emplacement de sort. La bête revient à la vie au bout d'1 minute avec tous ses points de vie.",
+            "Chaque fois que vous terminez un Repos long, vous pouvez convoquer une autre bête primitive, qui apparaît dans un espace inoccupé à 1,50 m ou moins. Vous choisissez son profil et son apparence. Si vous avez déjà une bête de cette aptitude, l'ancienne disparaît quand la nouvelle apparaît.",
+            "Bête des cieux (p. 161). Bête de taille P, Neutre. CA 13 + votre modificateur de Sagesse. PV 4 + quatre fois votre niveau de Rôdeur (la bête a autant de dés de vie, des d6, que votre niveau de Rôdeur). Vitesse 3 m, vol 18 m. For 6 (-2), Dex 16 (+3), Con 13 (+1), Int 8 (-1), Sag 14 (+2), Cha 11 (+0). Vision dans le noir 18 m, Perception passive 12. Comprend les langues que vous parlez. FP aucun (PX 0 ; bonus de maîtrise égal au vôtre). Lien primordial : ajoute votre bonus de maîtrise à tout test de caractéristique et jet de sauvegarde. Repli aérien : ne provoque pas d'attaque d'opportunité en quittant en vol l'allonge d'un ennemi. Frappe de la Bête : attaque au corps à corps, bonus égal à votre modificateur d'attaque des sorts, allonge 1,50 m ; touché : 1d4 + 3 + votre modificateur de Sagesse dégâts tranchants.",
+            "Bête des mers (p. 162). Bête de taille M, Neutre. CA 13 + votre modificateur de Sagesse. PV 5 + cinq fois votre niveau de Rôdeur (autant de dés de vie, des d8, que votre niveau de Rôdeur). Vitesse 1,50 m, nage 18 m. For 14 (+2), Dex 14 (+2), Con 15 (+2), Int 8 (-1), Sag 14 (+2), Cha 11 (+0). Vision dans le noir 27 m, Perception passive 12. Comprend les langues que vous parlez. FP aucun (PX 0 ; bonus de maîtrise égal au vôtre). Amphibie : respire sous l'eau comme à l'air libre. Lien primordial (comme ci-dessus). Frappe de la Bête : attaque au corps à corps, bonus égal à votre modificateur d'attaque des sorts, allonge 1,50 m ; touché : 1d6 + 2 + votre modificateur de Sagesse dégâts contondants ou perforants (choisis à la convocation), et la cible a l'état Agrippé (DD d'évasion égal à votre DD de sauvegarde des sorts).",
+            "Bête des terres (p. 162). Bête de taille M, Neutre. CA 13 + votre modificateur de Sagesse. PV 5 + cinq fois votre niveau de Rôdeur (autant de dés de vie, des d8, que votre niveau de Rôdeur). Vitesse 12 m, escalade 12 m. For 14 (+2), Dex 14 (+2), Con 15 (+2), Int 8 (-1), Sag 14 (+2), Cha 11 (+0). Vision dans le noir 18 m, Perception passive 12. Comprend les langues que vous parlez. FP aucun (PX 0 ; bonus de maîtrise égal au vôtre). Lien primordial (comme ci-dessus). Frappe de la Bête : attaque au corps à corps, bonus égal à votre modificateur d'attaque des sorts, allonge 1,50 m ; touché : 1d8 + 2 + votre modificateur de Sagesse dégâts contondants, perforants ou tranchants (choisis à la convocation). Si la bête s'est déplacée d'au moins 6 m en ligne droite vers la cible juste avant de la toucher, la cible subit 1d6 dégâts supplémentaires du même type, et l'état À terre si elle est de taille G ou inférieure.",
+          ].join('\n'),
+          effects: [{ type: 'choix', key: 'compagnon_primitif', label: 'Compagnon primitif : profil (change après un Repos long)', kind: 'texte', options: ['Bête des cieux', 'Bête des mers', 'Bête des terres'], count: 1, minLevel: 3 }],
+        },
+        {
+          level: 7,
+          name: 'Coordination facilitée',
+          page: 161,
+          description: [
+            "Quand vous utilisez une action Bonus pour ordonner à votre compagnon primitif de faire une action, vous pouvez aussi lui ordonner de faire l'action Désengagement, Esquiver, Pointe ou Soutien par une action Bonus.",
+            "De plus, chaque fois qu'il touche avec un jet d'attaque et inflige des dégâts, vous choisissez s'il inflige des dégâts de force ou son type de dégâts normal.",
+          ].join('\n'),
+        },
+        {
+          level: 11,
+          name: 'Fureur bestiale',
+          page: 161,
+          description: [
+            "Quand vous ordonnez à votre compagnon primitif de faire l'action Frappe de la Bête, il peut l'utiliser deux fois.",
+            "La première fois lors d'un tour qu'il touche une créature soumise à votre marque du chasseur, la bête inflige aussi des dégâts de force supplémentaires égaux aux dégâts supplémentaires de ce sort.",
+          ].join('\n'),
+        },
+        {
+          level: 15,
+          name: 'Partage des sorts',
+          page: 161,
+          description: "Quand vous lancez un sort qui vous prend pour cible, vous pouvez aussi faire affecter par ce sort votre compagnon primitif, s'il est à 9 m ou moins de vous.",
+        },
+      ],
+    },
+    // MdJ 2024 p. 162
+    Chasseur: {
+      description:
+        "Protégez la nature et les braves gens de la destruction. Vous traquez des proies dans la nature et ailleurs, grâce à vos talents de chasseur, pour protéger la faune, la flore et les braves gens partout où les forces de destruction menacent.",
+      features: [
+        {
+          level: 3,
+          name: 'Proie du chasseur',
+          page: 162,
+          description: [
+            "Vous recevez au choix l'une des options suivantes. Chaque fois que vous terminez un Repos court ou long, vous pouvez changer d'option.",
+            "Briseur de hordes. Une fois à chacun de vos tours, quand vous faites une attaque avec une arme, vous pouvez faire une autre attaque avec la même arme contre une autre créature à 1,50 m ou moins de la première cible et à portée de l'arme, si vous ne l'avez pas encore attaquée à ce tour.",
+            "Goût du sang. Votre ténacité vient à bout des ennemis les plus robustes. Quand vous touchez une créature avec une arme, elle subit 1d8 dégâts supplémentaires s'il lui manque des points de vie. Vous ne pouvez infliger ces dégâts supplémentaires qu'une fois par tour.",
+          ].join('\n'),
+          effects: [{ type: 'choix', key: 'proie_chasseur', label: 'Proie du chasseur (change après un Repos court ou long)', kind: 'texte', options: ['Briseur de hordes', 'Goût du sang'], count: 1, minLevel: 3 }],
+        },
+        {
+          level: 3,
+          name: 'Savoir du Chasseur',
+          page: 162,
+          description:
+            "Vous appelez les forces de la nature à révéler les forces et faiblesses de votre proie. Quand une créature est soumise à votre marque du chasseur, vous savez si elle a des Immunités, des Résistances ou des Vulnérabilités, et lesquelles.",
+        },
+        {
+          level: 7,
+          name: 'Tactiques défensives',
+          page: 162,
+          description: [
+            "Vous recevez au choix l'une des options suivantes. Chaque fois que vous terminez un Repos court ou long, vous pouvez changer d'option.",
+            "Cauchemar de la horde. Les attaques d'opportunité contre vous ont le Désavantage.",
+            "Défense contre les attaques multiples. Quand une créature vous touche avec un jet d'attaque, elle a le Désavantage à tous ses autres jets d'attaque contre vous pendant ce tour.",
+          ].join('\n'),
+          effects: [{ type: 'choix', key: 'tactiques_defensives', label: 'Tactiques défensives (change après un Repos court ou long)', kind: 'texte', options: ['Cauchemar de la horde', 'Défense contre les attaques multiples'], count: 1, minLevel: 7 }],
+        },
+        {
+          level: 11,
+          name: 'Proie du chasseur supérieure',
+          page: 162,
+          description:
+            "Une fois par tour, quand vous infligez des dégâts à une créature soumise à votre marque du chasseur, vous pouvez aussi infliger les dégâts supplémentaires de ce sort à une autre créature que vous voyez à 9 m ou moins de la première.",
+        },
+        {
+          level: 15,
+          name: 'Défense de chasseur supérieure',
+          page: 162,
+          description: "Quand vous subissez des dégâts, vous pouvez utiliser votre Réaction pour avoir la Résistance à ces dégâts et à tous les autres dégâts du même type jusqu'à la fin du tour en cours.",
+        },
+      ],
+    },
+    // MdJ 2024 p. 163-164
+    'Traqueur des ténèbres': {
+      description:
+        "Puisez dans la magie de l'Ombre pour terrasser vos proies. À l'aise dans les recoins les plus sombres, les Traqueurs des ténèbres utilisent une magie tirée de la Gisombre pour combattre les ennemis tapis dans l'obscurité.",
+      features: [
+        {
+          level: 3,
+          name: 'Embuscade effrayante',
+          page: 163,
+          description: [
+            "Vous maîtrisez l'art de l'embuscade redoutable, ce qui vous donne les bénéfices suivants.",
+            "Bonus d'Initiative. Quand vous jouez l'Initiative, vous pouvez ajouter votre modificateur de Sagesse au jet.",
+            "Frappe effroyable. Quand vous attaquez une créature et la touchez avec une arme, vous pouvez lui infliger 2d6 dégâts psychiques supplémentaires. Vous ne pouvez profiter de ce bénéfice qu'une fois par tour, et autant de fois que votre modificateur de Sagesse (une fois au minimum) ; vous récupérez ces utilisations en terminant un Repos long.",
+            "Prestesse de l'embusqué. Au début de votre premier tour de chaque combat, votre Vitesse augmente de 3 m jusqu'à la fin de ce tour.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: 'Sorts de Traqueur des ténèbres',
+          page: 163,
+          description: [
+            rangerSpellsText('Sorts de Traqueur des ténèbres'),
+            'Niveau 3. déguisement',
+            'Niveau 5. corde enchantée',
+            'Niveau 9. terreur',
+            'Niveau 13. invisibilité suprême',
+            'Niveau 17. apparence trompeuse',
+          ].join('\n'),
+          effects: subclassSpells([[3, ['Déguisement']], [5, ['Corde enchantée']], [9, ['Terreur']], [13, ['Invisibilité suprême']], [17, ['Apparence trompeuse']]]),
+        },
+        {
+          level: 3,
+          name: 'Vision ombreuse',
+          page: 163,
+          description: [
+            "Vous avez la Vision dans le noir sur 18 m. Si vous l'aviez déjà quand vous recevez cette aptitude, sa portée augmente de 18 m.",
+            "Vous savez aussi échapper aux créatures qui comptent sur la Vision dans le noir. Quand vous êtes entièrement dans des Ténèbres, vous avez l'état Invisible pour toute créature qui compte sur sa Vision dans le noir pour vous voir dans ces Ténèbres.",
+          ].join('\n'),
+        },
+        {
+          level: 7,
+          name: "Mental d'acier",
+          page: 163,
+          description:
+            "Vous avez appris à résister aux pouvoirs qui altèrent l'esprit. Vous recevez la maîtrise des jets de sauvegarde de Sagesse. Si vous l'avez déjà, vous recevez à la place la maîtrise des jets de sauvegarde d'Intelligence ou de Charisme (au choix).",
+          // Le choix est proposé : Sagesse, ou Intelligence / Charisme si la Sagesse est déjà maîtrisée (multiclasse)
+          effects: [{ type: 'choix', key: 'mental_acier', label: "Mental d'acier : jet de sauvegarde (Sagesse ; Int. ou Cha. si déjà maîtrisée)", kind: 'caracteristique', options: ['wis', 'int', 'cha'], count: 1, grants: 'sauvegarde', minLevel: 7 }],
+        },
+        {
+          level: 11,
+          name: 'Rafale du traqueur',
+          page: 164,
+          description: [
+            "Les dégâts psychiques de votre Frappe effroyable passent à 2d8. De plus, quand vous utilisez la Frappe effroyable de votre Embuscade effrayante, vous pouvez produire l'un des effets supplémentaires suivants.",
+            "Frappe soudaine. Vous pouvez faire une autre attaque avec la même arme contre une autre créature à 1,50 m ou moins de la cible initiale et à portée de cette arme.",
+            "Terreur collective. La cible et chaque créature à 3 m ou moins d'elle font un jet de sauvegarde de Sagesse contre votre DD de sauvegarde des sorts. En cas d'échec, une créature a l'état Effrayé jusqu'au début de votre tour suivant.",
+          ].join('\n'),
+        },
+        {
+          level: 15,
+          name: 'Esquive des ombres',
+          page: 164,
+          description:
+            "Quand une créature fait un jet d'attaque contre vous, vous pouvez utiliser votre Réaction pour lui imposer le Désavantage à ce jet. Que l'attaque touche ou rate, vous pouvez ensuite vous téléporter d'au plus 9 m dans un espace inoccupé que vous voyez.",
+        },
+      ],
+    },
+    // MdJ 2024 p. 164-165
+    'Vagabond féerique': {
+      description:
+        "Maniez la joie et la fureur de la Féerie. Une aura mystique féerique vous entoure, grâce à la faveur d'une archifée ou au lieu de Féerie qui vous a transformé. Quelle que soit la façon dont vous avez reçu cette magie, vous êtes désormais un Vagabond féerique. Votre rire jovial réchauffe le cœur des opprimés, et vos prouesses martiales terrifient vos ennemis, car la gaieté des fées n'a d'égale que leur fureur.",
+      features: [
+        {
+          level: 3,
+          name: 'Charme mystique',
+          page: 164,
+          description: [
+            "Chaque fois que vous faites un test de Charisme, vous recevez un bonus au test égal à votre modificateur de Sagesse (+1 au minimum).",
+            "Vous recevez aussi la maîtrise de l'une des compétences suivantes, au choix : Persuasion, Représentation ou Tromperie.",
+          ].join('\n'),
+          effects: [{ type: 'choix', key: 'charme_mystique', label: 'Charme mystique : compétence', kind: 'competence', options: ['persuasion', 'performance', 'deception'], count: 1, grants: 'maitrise', minLevel: 3 }],
+        },
+        {
+          level: 3,
+          name: 'Frappes effroyables',
+          page: 164,
+          description:
+            "Vous pouvez imprégner vos coups d'arme d'une magie traumatisante tirée des recoins les plus sombres de la Féerie. Quand vous touchez une créature avec une arme, vous pouvez lui infliger 1d4 dégâts psychiques supplémentaires (une seule fois par tour pour une même cible). Ces dégâts supplémentaires passent à 1d6 au niveau 11 de Rôdeur.",
+          effects: [scale('Frappes effroyables', [[3, '1d4'], [11, '1d6']])],
+        },
+        {
+          level: 3,
+          name: 'Sorts de Vagabond féerique',
+          page: 164,
+          description: [
+            rangerSpellsText('Sorts de Vagabond féerique'),
+            'Niveau 3. charme-personne',
+            'Niveau 5. foulée brumeuse',
+            'Niveau 9. convocation de fée',
+            'Niveau 13. porte dimensionnelle',
+            'Niveau 17. double illusoire',
+            "Vous recevez aussi une bénédiction féerique : choisissez-la dans la table Présents de Féerie, ou laissez le hasard décider (1d6) : 1 des papillons illusoires voltigent autour de vous quand vous prenez un Repos court ou long ; 2 des fleurs s'épanouissent dans vos cheveux à chaque lever du jour ; 3 vous dégagez une légère odeur de cannelle, de lavande, de muscade ou d'une autre herbe ou épice douce ; 4 votre ombre danse quand personne ne la regarde directement ; 5 des cornes ou des bois vous poussent sur la tête ; 6 votre peau et vos cheveux changent de couleur chaque matin à l'aube.",
+          ].join('\n'),
+          // MdJ 2024 p. 164-165 (table Sorts de Vagabond féerique)
+          effects: subclassSpells([[3, ['Charme-personne']], [5, ['Foulée brumeuse']], [9, ['Convocation de fée']], [13, ['Porte dimensionnelle']], [17, ['Double illusoire']]]),
+        },
+        {
+          level: 7,
+          name: 'Fascination détournée',
+          page: 165,
+          description: [
+            "La magie de la Féerie protège votre esprit. Vous avez l'Avantage aux jets de sauvegarde pour éviter les états Charmé et Effrayé ou y mettre fin.",
+            "De plus, chaque fois qu'une créature que vous voyez à 36 m ou moins (ou vous-même) réussit un jet de sauvegarde pour éviter l'état Charmé ou Effrayé ou y mettre fin, vous pouvez utiliser votre Réaction pour forcer une autre créature que vous voyez à 36 m ou moins à faire un jet de sauvegarde de Sagesse contre votre DD de sauvegarde des sorts. En cas d'échec, la cible a l'état Charmé ou Effrayé (au choix) pendant 1 minute. Elle refait le jet de sauvegarde à la fin de chacun de ses tours et met fin à l'effet sur elle-même en cas de réussite.",
+          ].join('\n'),
+          effects: [{ type: 'avantage_sauvegarde', against: 'Charmé' }, { type: 'avantage_sauvegarde', against: 'Effrayé' }],
+        },
+        {
+          level: 11,
+          name: 'Renforts féeriques',
+          page: 165,
+          description: [
+            "Vous pouvez lancer convocation de fée sans composante matérielle. Vous pouvez aussi le lancer une fois sans dépenser d'emplacement de sort, et vous récupérez cette possibilité en terminant un Repos long.",
+            "Chaque fois que vous commencez à lancer ce sort, vous pouvez le modifier pour qu'il ne demande pas de Concentration. Sa durée devient alors 1 minute pour cette incantation.",
+          ].join('\n'),
+          effects: [{ type: 'sort', spell: 'Convocation de fée', alwaysPrepared: true, freeCast: 'repos_long', abilityChoice: null, ability: null, minLevel: 11 }],
+        },
+        {
+          level: 15,
+          name: 'Vagabond des brumes',
+          page: 165,
+          description: [
+            "Vous pouvez lancer foulée brumeuse sans dépenser d'emplacement de sort, autant de fois que votre modificateur de Sagesse (une fois au minimum), et vous récupérez ces utilisations en terminant un Repos long.",
+            "De plus, chaque fois que vous lancez foulée brumeuse, vous pouvez emmener une créature consentante que vous voyez à 1,50 m ou moins. Elle se téléporte dans un espace inoccupé de votre choix à 1,50 m ou moins de votre espace d'arrivée.",
+          ].join('\n'),
+        },
+      ],
+    },
+  },
   features: [
     {
       level: 1,
