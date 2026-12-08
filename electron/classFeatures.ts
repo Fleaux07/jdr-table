@@ -1892,8 +1892,262 @@ const metamagicChoices: TraitEffect[] = [[2, 2], [10, 2], [17, 2]].map(([level, 
   minLevel: level,
 }));
 
+const sorcererSpellsText = (table: string) =>
+  `Quand vous atteignez un niveau d'Ensorceleur de la table ${table}, les sorts indiqués sont toujours préparés pour vous.`;
+
 const ENSORCELEUR: ClassFeatureSet = {
-  version: 1,
+  version: 2,
+  subclasses: {
+    // MdJ 2024 p. 97-98
+    'Sorcellerie aberrante': {
+      description:
+        "Maniez des pouvoirs psioniques surnaturels. Une influence étrangère a enserré votre esprit de ses tentacules et vous a donné des pouvoirs psioniques, qui vous permettent de toucher l'esprit d'autrui et de modifier le monde autour de vous. Ferez-vous briller ce pouvoir comme un flambeau d'espoir, ou serez-vous la terreur de ceux qui ressentent vos coups de poignard mentaux ? L'énergie psionique peut vous venir d'un vent psychique du Plan Astral, ou d'une exposition à l'influence corruptrice du Royaume Lointain. Peut-être aussi vous a-t-on implanté un têtard de flagelleur mental dont la transformation en illithid a échoué, et qui vous a laissé ses pouvoirs psioniques. Quelle qu'en soit l'origine, ce pouvoir a embrasé votre esprit.",
+      features: [
+        {
+          level: 3,
+          name: 'Sorts psioniques',
+          page: 97,
+          description: [
+            sorcererSpellsText('Sorts psioniques'),
+            'Niveau 3. apaisement des émotions, détection des pensées, murmures dissonants, piqûre mentale, tentacules de Hadar',
+            'Niveau 5. communication à distance, voracité de Hadar',
+            "Niveau 7. convocation d'aberration, tentacules noirs d'Evard",
+            'Niveau 9. lien télépathique de Rary, télékinésie',
+          ].join('\n'),
+          effects: subclassSpells([
+            [3, ['Apaisement des émotions', 'Détection des pensées', 'Murmures dissonants', 'Piqûre mentale', 'Tentacules de Hadar']],
+            [5, ['Communication à distance', 'Voracité de Hadar']],
+            [7, ["Convocation d'aberration", "Tentacules noirs d'Evard"]],
+            [9, ['Lien télépathique de Rary', 'Télékinésie']],
+          ]),
+        },
+        {
+          level: 3,
+          name: 'Discours télépathique',
+          page: 97,
+          description: [
+            "Vous pouvez créer un lien télépathique entre votre esprit et celui d'autrui. Par une action Bonus, choisissez une créature que vous voyez à 9 m ou moins. Vous et elle pouvez communiquer par télépathie tant que la distance entre vous ne dépasse pas votre modificateur de Charisme multiplié par 1,5, en kilomètres (1,5 km au minimum). Pour se comprendre, chacun doit s'exprimer mentalement dans une langue que l'autre comprend.",
+            "Le lien dure un nombre de minutes égal à votre niveau d'Ensorceleur. Il prend fin plus tôt si vous utilisez cette aptitude pour créer un lien avec une autre créature.",
+          ].join('\n'),
+        },
+        {
+          level: 6,
+          name: 'Défenses psychiques',
+          page: 98,
+          description: "Vous avez la Résistance aux dégâts psychiques, et l'Avantage aux jets de sauvegarde pour éviter les états Charmé et Effrayé ou y mettre fin.",
+          effects: [
+            { type: 'resistance', damage: 'psychiques' },
+            { type: 'avantage_sauvegarde', against: 'Charmé' },
+            { type: 'avantage_sauvegarde', against: 'Effrayé' },
+          ],
+        },
+        {
+          level: 6,
+          name: 'Sorcellerie psionique',
+          page: 98,
+          description:
+            "Quand vous lancez un sort du 1er niveau ou plus de vos Sorts psioniques, vous pouvez le lancer en dépensant un emplacement de sort comme d'habitude, ou en dépensant autant de points de Sorcellerie que le niveau du sort. Lancé avec des points de Sorcellerie, le sort ne demande aucune composante verbale ni somatique, ni aucune composante matérielle, sauf celles que le sort consume ou qui ont un coût indiqué.",
+        },
+        {
+          level: 14,
+          name: 'Révélation incarnée',
+          page: 98,
+          description: [
+            "Vous pouvez libérer la vérité aberrante cachée en vous. Par une action Bonus, vous pouvez dépenser 1 point de Sorcellerie ou plus pour modifier magiquement votre corps pendant 10 minutes. Pour chaque point dépensé, vous recevez l'un des bénéfices suivants (au choix), jusqu'à la fin de la transformation.",
+            "Adaptation aquatique. Vous avez une Vitesse de nage égale au double de votre Vitesse, et vous pouvez respirer sous l'eau. Des branchies vous poussent dans le cou ou derrière les oreilles, vos doigts deviennent palmés, ou il vous pousse une propulsion caudale.",
+            "Déplacement sinueux. Votre corps et tout votre équipement deviennent souples et visqueux. Vous pouvez passer par un espace large d'à peine 2,5 cm, et vous pouvez dépenser 1,50 m de déplacement pour vous libérer de liens non magiques ou de l'état Agrippé.",
+            "Perception de l'invisible. Vous voyez les créatures qui ont l'état Invisible à 18 m ou moins, sauf celles qui ont un Abri total. Vos yeux deviennent entièrement noirs ou se changent en vrilles sensorielles.",
+            "Vol scintillant. Vous avez une Vitesse de vol égale à votre Vitesse, et vous pouvez faire du vol stationnaire. Quand vous volez, votre peau luit de mucus ou d'une lumière d'outre-monde.",
+          ].join('\n'),
+        },
+        {
+          level: 18,
+          name: 'Distorsion implosive',
+          page: 98,
+          description: [
+            "Vous pouvez créer une anomalie spatiale. Par l'action Magie, vous vous téléportez dans un espace inoccupé que vous voyez à 36 m ou moins. Juste après votre disparition, chaque créature à 9 m ou moins de l'espace que vous avez quitté fait un jet de sauvegarde de Force contre votre DD de sauvegarde des sorts. En cas d'échec, elle subit 3d10 dégâts de force et est attirée vers cet espace, jusqu'à l'espace inoccupé le plus proche. En cas de réussite, elle subit seulement la moitié des dégâts.",
+            "Il faut ensuite terminer un Repos long, ou dépenser 5 points de Sorcellerie (sans action), pour réutiliser cette aptitude.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 98-99
+    'Sorcellerie draconique': {
+      description:
+        "Respirez la magie des dragons. Votre magie innée est un don des dragons. Un ancien dragon proche de la mort vous a peut-être légué, à vous ou à un ancêtre, une partie de son pouvoir magique. Ou vous avez absorbé de la magie dans un lieu imprégné de puissance draconique. Peut-être avez-vous manipulé un trésor issu de l'antre d'un dragon et chargé de sa puissance. Ou bien vous avez un dragon pour ancêtre.",
+      features: [
+        {
+          level: 3,
+          name: 'Résistance draconique',
+          page: 98,
+          description: [
+            "La magie qui vous habite se manifeste par des traits physiques venus de votre don draconique. Votre maximum de points de vie augmente de 3, puis de 1 de plus chaque fois que vous gagnez un autre niveau d'Ensorceleur.",
+            "Certaines parties de votre corps sont aussi couvertes d'écailles de dragon. Tant que vous ne portez pas d'armure, votre classe d'armure de base est égale à 10 + vos modificateurs de Dextérité et de Charisme.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: 'Sorts draconiques',
+          page: 98,
+          description: [
+            sorcererSpellsText('Sorts draconiques'),
+            "Niveau 3. injonction, modification d'apparence, orbe chromatique, souffle du dragon",
+            'Niveau 5. terreur, vol',
+            'Niveau 7. charme-monstre, œil du mage',
+            'Niveau 9. convocation de dragon, mythes et légendes',
+          ].join('\n'),
+          effects: subclassSpells([
+            [3, ['Injonction', "Modification d'apparence", 'Orbe chromatique', 'Souffle du dragon']],
+            [5, ['Terreur', 'Vol']],
+            [7, ['Charme-monstre', 'Œil du mage']],
+            [9, ['Convocation de dragon', 'Mythes et légendes']],
+          ]),
+        },
+        {
+          level: 6,
+          name: 'Affinité élémentaire',
+          page: 98,
+          description: [
+            "Votre magie draconique a une affinité avec un type de dégâts associé aux dragons. Choisissez l'un de ces types : acide, feu, foudre, froid ou poison.",
+            "Vous avez la Résistance à ce type de dégâts, et quand vous lancez un sort qui inflige des dégâts de ce type, vous pouvez ajouter votre modificateur de Charisme à un jet de dégâts de ce sort.",
+          ].join('\n'),
+          effects: [{ type: 'choix', key: 'affinite_elementaire', label: 'Affinité élémentaire : type de dégâts', kind: 'texte', options: ['acide', 'feu', 'foudre', 'froid', 'poison'], count: 1, minLevel: 6 }],
+        },
+        {
+          level: 14,
+          name: 'Ailes draconiques',
+          page: 98,
+          description: [
+            "Par une action Bonus, vous pouvez faire pousser des ailes de dragon dans votre dos. Elles durent 1 heure, ou jusqu'à ce que vous les révoquiez (sans action). Pendant cette durée, vous avez une Vitesse de vol de 18 m.",
+            "Il faut ensuite terminer un Repos long, ou dépenser 3 points de Sorcellerie (sans action), pour réutiliser cette aptitude.",
+          ].join('\n'),
+        },
+        {
+          level: 18,
+          name: 'Compagnon draconique',
+          page: 99,
+          description: [
+            "Vous pouvez lancer convocation de dragon sans composante matérielle. Vous pouvez aussi le lancer une fois sans dépenser d'emplacement de sort, et vous récupérez cette possibilité en terminant un Repos long.",
+            "Chaque fois que vous commencez à lancer ce sort, vous pouvez le modifier pour qu'il ne demande pas de Concentration. Sa durée devient alors 1 minute pour cette incantation.",
+          ].join('\n'),
+          effects: [{ type: 'sort', spell: 'Convocation de dragon', alwaysPrepared: true, freeCast: 'repos_long', abilityChoice: null, ability: null, minLevel: 18 }],
+        },
+      ],
+    },
+    // MdJ 2024 p. 99-100
+    'Sorcellerie mécanique': {
+      description:
+        "Canalisez les forces cosmiques de l'ordre. La force cosmique de l'ordre vous a investi de magie. Ce pouvoir vient de Méchanus ou d'un royaume semblable : un plan d'existence entièrement régi par l'efficacité mécanique. Vous ou un de vos ancêtres avez pu être mêlé aux machinations des modrons, les habitants ordonnés de Méchanus. Peut-être votre ancêtre a-t-il même participé à la Grande marche des modrons. Quelle que soit son origine, ce pouvoir de l'ordre peut sembler étrange aux autres, mais pour vous, il fait partie d'un vaste et glorieux système.",
+      features: [
+        {
+          level: 3,
+          name: 'Équilibre restauré',
+          page: 99,
+          description: [
+            "Votre lien avec le plan de l'ordre absolu vous permet de corriger les moments chaotiques. Quand une créature que vous voyez à 18 m ou moins est sur le point de lancer un d20 avec l'Avantage ou le Désavantage, vous pouvez utiliser votre Réaction pour que ce jet n'ait ni l'Avantage ni le Désavantage.",
+            "Vous pouvez utiliser cette aptitude autant de fois que votre modificateur de Charisme (une fois au minimum), et vous récupérez ces utilisations en terminant un Repos long.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: 'Sorts mécaniques',
+          page: 99,
+          description: [
+            sorcererSpellsText('Sorts mécaniques'),
+            'Niveau 3. aide, alarme, protection contre le mal et le bien, restauration partielle',
+            "Niveau 5. dissipation de la magie, protection contre l'énergie",
+            "Niveau 7. convocation d'artificiel, liberté de mouvement",
+            'Niveau 9. mur de force, restauration suprême',
+            "Vous pouvez aussi consulter la table Manifestations de l'ordre pour choisir (ou tirer au hasard) la façon dont votre lien avec l'ordre se manifeste quand vous lancez un sort d'Ensorceleur (1d6) : 1 des rouages spectraux flottent dans votre dos ; 2 les aiguilles d'une horloge tournent dans vos yeux ; 3 votre peau émet un éclat cuivré ; 4 des équations et des formes géométriques parcourent votre corps ; 5 votre focaliseur d'incantation prend un instant la forme d'un mécanisme complexe de taille TP ; 6 vous-même et les créatures affectées par votre magie entendez un cliquetis de rouages ou le tintement d'une horloge.",
+          ].join('\n'),
+          effects: subclassSpells([
+            [3, ['Aide', 'Alarme', 'Protection contre le mal et le bien', 'Restauration partielle']],
+            [5, ['Dissipation de la magie', "Protection contre l'énergie"]],
+            [7, ["Convocation d'artificiel", 'Liberté de mouvement']],
+            [9, ['Mur de force', 'Restauration suprême']],
+          ]),
+        },
+        {
+          level: 6,
+          name: 'Bastion de loi',
+          page: 100,
+          description: [
+            "Vous pouvez puiser dans la grande équation de l'existence pour donner à une créature un bouclier chatoyant d'ordre. Par l'action Magie, vous pouvez dépenser de 1 à 5 points de Sorcellerie pour créer une protection magique autour de vous ou d'une autre créature que vous voyez à 9 m ou moins. Cette protection est représentée par autant de d8 que de points de Sorcellerie dépensés. Quand la créature protégée subit des dégâts, elle peut dépenser un ou plusieurs de ces dés, les lancer et réduire les dégâts du total.",
+            "La protection dure jusqu'à ce que vous terminiez un Repos long, ou jusqu'à ce que vous réutilisiez cette aptitude.",
+          ].join('\n'),
+        },
+        {
+          level: 14,
+          name: 'Transe harmonique',
+          page: 100,
+          description: [
+            "Vous pouvez accorder votre conscience aux calculs infinis de Méchanus. Par une action Bonus, vous entrez dans cet état pendant 1 minute. Pendant cette durée, les jets d'attaque contre vous ne peuvent pas avoir l'Avantage, et quand vous faites un Test d20, vous pouvez considérer un résultat de 9 ou moins au d20 comme un 10.",
+            "Il faut ensuite terminer un Repos long, ou dépenser 5 points de Sorcellerie (sans action), pour réutiliser cette aptitude.",
+          ].join('\n'),
+        },
+        {
+          level: 18,
+          name: 'Chevauchée mécanique',
+          page: 100,
+          description: [
+            "Vous convoquez un instant les esprits de l'ordre pour corriger le désordre autour de vous. Par l'action Magie, vous convoquez ces esprits dans un Cube de 9 m qui émane de vous. Ils ressemblent à des modrons ou à d'autres Artificiels de votre choix. Ils sont intangibles et invulnérables, et produisent les effets suivants dans le Cube avant de disparaître. Il faut ensuite terminer un Repos long, ou dépenser 7 points de Sorcellerie (sans action), pour réutiliser cette aptitude.",
+            "Guérison. Les esprits rendent au plus 100 points de vie, répartis comme vous le voulez entre les créatures de votre choix dans le Cube.",
+            "Réparation. Tous les objets endommagés entièrement dans le Cube sont instantanément réparés.",
+            "Dissipation. Tout sort du 6e niveau ou moins prend fin sur les créatures et les objets de votre choix dans le Cube.",
+          ].join('\n'),
+        },
+      ],
+    },
+    // MdJ 2024 p. 101-103
+    'Sorcellerie sauvage': {
+      description:
+        "Libérez la magie du chaos. Votre magie innée vient des forces du chaos qui sous-tendent l'ordre de la création. Vous ou un de vos ancêtres avez pu être exposé à de la magie brute, peut-être par un portail planaire vers les Limbes ou les Plans Élémentaires. Ou vous avez reçu la bénédiction d'une fée ou d'un démon. Ou bien votre magie est un coup du sort, sans cause apparente. Quelle qu'en soit l'origine, cette magie bouillonne en vous, prête à s'échapper.",
+      features: [
+        {
+          level: 3,
+          name: 'Bouffée de Sorcellerie sauvage',
+          page: 101,
+          description: [
+            "Vos incantations peuvent libérer des vagues de magie indomptée. Une fois par tour, juste après avoir lancé un sort d'Ensorceleur avec un emplacement de sort, vous pouvez lancer 1d20. Sur un 20, lancez un dé sur la table Bouffée de Sorcellerie sauvage pour créer un effet magique.",
+            "Si cet effet magique est un sort, il est trop sauvage pour être modifié par votre Métamagie.",
+            "Table Bouffée de Sorcellerie sauvage (1d100, MdJ 2024 p. 102-103) : 01-04 relancez sur cette table au début de chacun de vos tours pendant 1 minute (en ignorant ce résultat) ; 05-08 une créature Amicale envers vous apparaît dans un espace inoccupé au hasard à 18 m ou moins, sous le contrôle du MJ, et disparaît au bout d'1 minute (1d4 : 1 modron duodrone, 2 flumph, 3 modron monodrone, 4 licorne) ; 09-12 pendant 1 minute, vous récupérez 5 points de vie au début de chacun de vos tours ; 13-16 les créatures ont le Désavantage au jet de sauvegarde contre le prochain sort à jet de sauvegarde que vous lancez dans la minute ; 17-20 un effet dure 1 minute sauf indication contraire (1d8 : 1 une douce musique éthérée que vous et les créatures à 1,50 m ou moins entendez ; 2 votre taille augmente d'une catégorie ; 3 une longue barbe de plumes vous pousse jusqu'à ce que vous éternuiez, puis les plumes explosent ; 4 vous criez quand vous parlez ; 5 des papillons illusoires voltigent dans un rayon de 3 m ; 6 un œil apparaît sur votre front et vous donne l'Avantage aux tests de Sagesse (Perception) ; 7 des bulles roses sortent de votre bouche quand vous parlez ; 8 votre peau devient bleu vif pendant 24 heures ou jusqu'à délivrance des malédictions) ; 21-24 pendant 1 minute, vos sorts au temps d'incantation d'une action se lancent par une action Bonus ; 25-28 vous êtes transporté sur le Plan Astral jusqu'à la fin de votre tour suivant, puis revenez dans votre espace ou l'espace inoccupé le plus proche ; 29-32 la prochaine fois que vous lancez un sort à dégâts dans la minute, chaque dé de dégâts donne son maximum ; 33-36 vous avez la Résistance à tous les dégâts pendant 1 minute ; 37-40 vous devenez une plante en pot jusqu'au début de votre tour suivant (Neutralisé, Vulnérabilité à tous les dégâts ; à 0 point de vie, le pot se brise et vous reprenez votre forme) ; 41-44 pendant 1 minute, vous pouvez vous téléporter d'au plus 6 m par une action Bonus à chacun de vos tours ; 45-48 vous et jusqu'à trois créatures de votre choix à 9 m ou moins avez l'état Invisible pendant 1 minute (fin pour une créature juste après qu'elle attaque, inflige des dégâts ou lance un sort) ; 49-52 un bouclier spectral flotte près de vous pendant 1 minute : +2 à la CA et immunité contre projectile magique ; 53-56 vous pouvez faire une action de plus à ce tour ; 57-60 vous lancez un sort au hasard, sans Concentration, pour toute sa durée (1d10 : 1 confusion ; 2 boule de feu ; 3 nappe de brouillard ; 4 vol sur une créature au hasard à 18 m ou moins ; 5 graisse ; 6 lévitation sur vous ; 7 projectile magique du 5e niveau ; 8 image miroir ; 9 métamorphose sur vous, en chèvre si vous ratez le jet de sauvegarde ; 10 détection de l'invisibilité) ; 61-64 pendant 1 minute, tout objet inflammable non magique que vous touchez et que personne ne porte prend feu, subit 1d4 dégâts de feu et brûle ; 65-68 si vous mourez dans l'heure, vous revenez aussitôt à la vie comme par réincarnation ; 69-72 vous avez l'état Effrayé jusqu'à la fin de votre tour suivant (le MJ choisit la source) ; 73-76 vous vous téléportez d'au plus 18 m dans un espace inoccupé que vous voyez ; 77-80 une créature au hasard à 18 m ou moins a l'état Empoisonné pendant 1d4 heures ; 81-84 vous émettez une Lumière vive sur 9 m pendant 1 minute, et toute créature qui termine son tour à 1,50 m ou moins de vous a l'état Aveuglé jusqu'à la fin de son tour suivant ; 85-88 jusqu'à trois créatures de votre choix que vous voyez à 9 m ou moins subissent 1d10 dégâts nécrotiques, et vous récupérez autant de points de vie que le total ; 89-92 jusqu'à trois créatures de votre choix que vous voyez à 9 m ou moins subissent 4d10 dégâts de foudre ; 93-96 vous et toutes les créatures à 9 m ou moins avez la Vulnérabilité aux dégâts perforants pendant 1 minute ; 97-00 lancez 1d6 : 1 vous récupérez 2d10 points de vie ; 2 un allié de votre choix à 90 m ou moins récupère 2d10 points de vie ; 3 vous récupérez votre emplacement de sort dépensé du plus bas niveau ; 4 un allié de votre choix à 90 m ou moins récupère son emplacement de sort dépensé du plus bas niveau ; 5 vous récupérez tous vos points de Sorcellerie dépensés ; 6 tous les effets du résultat 17-20 vous affectent en même temps.",
+          ].join('\n'),
+        },
+        {
+          level: 3,
+          name: 'Marée du chaos',
+          page: 101,
+          description: [
+            "Vous pouvez manipuler le chaos pour vous donner l'Avantage à un Test d20, avant de lancer le d20. Il faut ensuite lancer un sort d'Ensorceleur avec un emplacement de sort, ou terminer un Repos long, pour réutiliser cette aptitude.",
+            "Si vous lancez un sort d'Ensorceleur avec un emplacement de sort avant d'avoir terminé un Repos long, vous lancez automatiquement un dé sur la table Bouffée de Sorcellerie sauvage.",
+          ].join('\n'),
+        },
+        {
+          level: 6,
+          name: 'Comme par hasard',
+          page: 101,
+          description:
+            "Vous pouvez infléchir le destin grâce à votre magie sauvage. Juste après qu'une autre créature que vous voyez a lancé le d20 d'un Test d20, vous pouvez utiliser votre Réaction et dépenser 1 point de Sorcellerie pour lancer 1d4 et appliquer le résultat comme bonus ou comme malus (au choix) au jet de d20.",
+        },
+        {
+          level: 14,
+          name: 'Chaos contrôlé',
+          page: 101,
+          description:
+            "Vous maîtrisez un peu les bouffées de votre magie sauvage. Chaque fois que vous lancez un dé sur la table Bouffée de Sorcellerie sauvage, vous pouvez en lancer deux et utiliser l'un ou l'autre résultat.",
+        },
+        {
+          level: 18,
+          name: 'Bouffée domptée',
+          page: 101,
+          description: [
+            "Juste après avoir lancé un sort d'Ensorceleur avec un emplacement de sort, vous pouvez créer un effet de votre choix de la table Bouffée de Sorcellerie sauvage au lieu de lancer le dé. Vous pouvez choisir n'importe quel effet de la table sauf la dernière ligne ; si l'effet choisi demande un jet, vous devez le faire.",
+            "Il faut ensuite terminer un Repos long pour réutiliser cette aptitude.",
+          ].join('\n'),
+        },
+      ],
+    },
+  },
   features: [
     {
       level: 1,
