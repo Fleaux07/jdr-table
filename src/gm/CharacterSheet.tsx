@@ -10,6 +10,7 @@ import { SpellCompendium } from './SpellCompendium';
 import { SpellProgression } from './SpellProgression';
 import { ResourcesPanel } from './ResourcesPanel';
 import { ComputedPanel } from './ComputedPanel';
+import { CreationWizard } from './CreationWizard';
 import { ARMORS } from '../shared/armor';
 import {
   ALIGNMENTS,
@@ -174,6 +175,14 @@ export function CharacterSheet({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [compendiumOpen, setCompendiumOpen] = useState(false);
+  // Assistant de création : ouvert d'office sur une fiche vierge (ni classe, ni espèce, ni historique)
+  const [wizard, setWizard] = useState(false);
+  const wizardAuto = useRef<string | null>(null);
+  useEffect(() => {
+    if (!c || wizardAuto.current === c.id) return;
+    wizardAuto.current = c.id;
+    setWizard(!c.classes.length && !c.raceName && !c.backgroundName);
+  }, [c?.id]);
   const [catalog, setCatalog] = useState<ClassInfo[]>([]); // classes et sous-classes à choisir
   const [featCatalog, setFeatCatalog] = useState<FeatInfo[]>([]); // dons à choisir (MdJ 2024 chapitre 5)
   const [raceCatalog, setRaceCatalog] = useState<RaceInfo[]>([]); // espèces à choisir
@@ -325,6 +334,9 @@ export function CharacterSheet({
           </span>
         </div>
         <div className="cs-head-actions">
+          <button className={wizard ? 'active' : ''} onClick={() => setWizard(!wizard)} title={wizard ? 'Fiche complète' : 'Assistant de création (MdJ 2024 chapitre 2)'}>
+            🧭
+          </button>
           <button className={qrShown ? 'active' : ''} onClick={() => onShowQr(qrShown ? null : c.id)} title="QR code de la fiche sur la télé">
             📱
           </button>
@@ -335,6 +347,19 @@ export function CharacterSheet({
       </header>
       {error && <p className="error small">{error}</p>}
 
+      {wizard ? (
+        <CreationWizard
+          c={c}
+          update={update}
+          catalog={catalog}
+          raceCatalog={raceCatalog}
+          bgCatalog={bgCatalog}
+          featCatalog={featCatalog}
+          spells={spellList}
+          onDone={() => setWizard(false)}
+        />
+      ) : (
+      <>
       <Section title="Identité">
         <div className="cs-grid">
           <Txt label="Joueur" value={c.playerName} onChange={(v) => update({ playerName: v })} />
@@ -894,6 +919,8 @@ export function CharacterSheet({
         </p>
         <button onClick={newLink}>🔑 Nouveau lien (l'ancien QR code ne marchera plus)</button>
       </Section>
+      </>
+      )}
     </aside>
   );
 }

@@ -782,3 +782,23 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--accen
 .ph-wild { background: color-mix(in srgb, #7cb342 20%, var(--panel)); border-color: #7cb342; }
 .ph-choice:disabled { opacity: 0.45; }
 .ph-innate { background: color-mix(in srgb, #b06cff 20%, var(--panel)); border-color: #b06cff; }
+
+/* Assistant de création (MdJ 2024 chapitre 2) */
+.wizard { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.25rem 0; }
+.wizard h3 { margin: 0.75rem 0 0.25rem; }
+.wizard-steps { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.wizard-steps button { flex: 1; min-width: 6rem; font-size: 0.85rem; }
+.wizard-steps button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); font-weight: 600; }
+.wizard-steps button.todo { opacity: 0.85; }
+.wizard-steps button.ok { color: #7fd17f; }
+.wizard-cards, .wizard-grid3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.35rem; }
+.wizard-cards button, .wizard-grid3 button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 0.15rem; }
+.wizard-cards button small, .wizard-grid3 button small { opacity: 0.75; font-weight: normal; }
+.wizard-cards button.on, .wizard-grid3 button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.wizard-langs { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.15rem 0.5rem; font-size: 0.9rem; }
+.wizard-abilities { border-collapse: collapse; width: 100%; }
+.wizard-abilities th, .wizard-abilities td { padding: 0.2rem 0.4rem; text-align: center; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
+.wizard-abilities td:first-child, .wizard-abilities th:first-child { text-align: left; }
+.wizard-step { display: inline-flex; align-items: center; gap: 0.4rem; }
+.wizard-roll { display: inline-block; min-width: 1.8rem; padding: 0.1rem 0.3rem; margin-right: 0.25rem; border-radius: 4px; text-align: center; background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.wizard-nav { justify-content: space-between; margin-top: 0.75rem; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); padding-top: 0.5rem; }
