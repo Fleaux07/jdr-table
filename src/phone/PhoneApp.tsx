@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ABILITY_LIST, COIN_LABELS, FEATURE_SOURCE_LABELS, abilityShort, meters, signed, spellLevelLabel } from '../character/common';
 import { useCharacterSheet } from '../net/useSync';
-import { SKILLS, type Character, type CharacterResource, type ClientMessage, type SkillKey, type TouchTarget } from '../shared/types';
+import { SKILLS, SLOT_CREATION, type Character, type CharacterResource, type ClientMessage, type SkillKey, type TouchTarget } from '../shared/types';
 import { classActions, type ClassAction } from '../shared/classActions';
 import { armorOfItem } from '../shared/armor';
 import { BEASTS, beastAllowed, beastByName } from '../shared/beasts';
@@ -125,6 +125,21 @@ function CombatTab({ c, send, touchTargets }: { c: Character; send: (m: ClientMe
     <>
       {c.rageActive && <RageBanner c={c} send={send} />}
       {c.wildShape && <WildBanner c={c} send={send} />}
+      {c.innateSorcery && (
+        <div className="ph-rage ph-innate">
+          <b>✨ Sorcellerie innée</b>
+          <ul>
+            <li>DD de tes sorts d'Ensorceleur +1 (déjà compté : {d.spellSaveDc})</li>
+            <li>Avantage aux jets d'attaque de tes sorts d'Ensorceleur : lance deux d20, garde le meilleur</li>
+            {(d.sorcery?.level ?? 0) >= 7 && <li>Jusqu'à deux options de Métamagie par sort</li>}
+            {(d.sorcery?.level ?? 0) >= 20 && <li>Une Métamagie sans point à chacun de tes tours (Apothéose arcanique)</li>}
+            <li>Dure 1 minute</li>
+          </ul>
+          <button className="ph-cancel" onClick={() => send({ type: 'ability/sorcery', op: 'innate-end' })}>
+            Terminer la Sorcellerie innée
+          </button>
+        </div>
+      )}
       {c.bardicDie && <BardicBanner c={c} send={send} />}
       <div className="ph-boxes">
         <Box label="CA" value={c.ac} />
@@ -248,6 +263,10 @@ function PhoneResource({ r, c, send, touchTargets }: { r: CharacterResource; c: 
   const [laying, setLaying] = useState(false);
   const druid = c.classes.find((k) => k.name === 'Druide' && `${k.classId}/forme_sauvage` === r.key);
   const [shaping, setShaping] = useState(false);
+  // Ensorceleur (MdJ 2024 p. 92-93)
+  const so = c.derived.sorcery;
+  const sorcery = so ? ({ [so.pointsKey]: 'points', [so.innateKey]: 'innee', [so.restoreKey]: 'restauration' } as Record<string, string>)[r.key] : undefined;
+  const [sorcering, setSorcering] = useState(false);
   return (
     <li className="ph-attack">
       <div className="ph-attack-row">
@@ -258,7 +277,7 @@ function PhoneResource({ r, c, send, touchTargets }: { r: CharacterResource; c: 
         </div>
       </div>
       <div className="ph-attack-row">
-        {pool && !paladin && !actions.length ? (
+        {pool && !paladin && !actions.length && !sorcery ? (
           <span className="ph-res-amount">
             <button className="ph-res-step" disabled={amount <= 1} onClick={() => setN(amount - 1)}>
               −
@@ -277,9 +296,15 @@ function PhoneResource({ r, c, send, touchTargets }: { r: CharacterResource; c: 
           </button>
           <button
             className="ph-cast-btn ph-res-use"
-            disabled={left === 0 || (isRage && c.rageActive)}
+            disabled={(left === 0 && sorcery !== 'points') || (isRage && c.rageActive) || (sorcery === 'innee' && c.innateSorcery)}
             onClick={() =>
-              druid && c.derived.wildShape
+              sorcery === 'points'
+                ? setSorcering(true)
+                : sorcery === 'innee'
+                ? send({ type: 'ability/sorcery', op: 'innate' })
+                : sorcery === 'restauration'
+                ? send({ type: 'ability/sorcery', op: 'restore' })
+                : druid && c.derived.wildShape
                 ? setShaping(true)
                 : fighter
                 ? setRolling(true)
@@ -292,10 +317,11 @@ function PhoneResource({ r, c, send, touchTargets }: { r: CharacterResource; c: 
                       : use(pool ? amount : 1)
             }
           >
-            {druid && c.derived.wildShape && left > 0 ? '🐾 Se transformer' : isRage && c.rageActive ? 'En Rage' : left === 0 ? 'Épuisé' : isRage ? '😡 Entrer en Rage' : paladin ? '🙌 Imposer les mains' : pool ? 'Dépenser' : 'Utiliser'}
+            {sorcery === 'points' ? '🔮 Sorcellerie' : sorcery === 'innee' && left > 0 ? (c.innateSorcery ? 'Active' : '✨ Activer') : sorcery === 'restauration' && left > 0 ? 'Après un Repos court' : druid && c.derived.wildShape && left > 0 ? '🐾 Se transformer' : isRage && c.rageActive ? 'En Rage' : left === 0 ? 'Épuisé' : isRage ? '😡 Entrer en Rage' : paladin ? '🙌 Imposer les mains' : pool ? 'Dépenser' : 'Utiliser'}
           </button>
         </span>
       </div>
+      {sorcering && so && <SorceryScreen c={c} left={left} max={r.max} send={send} close={() => setSorcering(false)} />}
       {shaping && druid && <WildShapeScreen c={c} left={left} max={r.max} send={send} close={() => setShaping(false)} />}
       {laying && paladin && <LayOnHands left={left} max={r.max} targets={touchTargets} send={send} close={() => setLaying(false)} />}
       {rollFor?.selfRoll && <SelfRoll a={rollFor} send={send} close={() => setRollFor(null)} />}
@@ -572,6 +598,82 @@ const speedText = (s: { walk?: number; fly?: number; swim?: number; climb?: numb
     .filter(Boolean)
     .join(', ');
 
+/** Points de Sorcellerie (MdJ 2024 p. 92-94) : Métamagie, conversion d'emplacements, création d'emplacements. */
+function SorceryScreen({ c, left, max, send, close }: { c: Character; left: number; max: number; send: (m: ClientMessage) => void; close: () => void }) {
+  const so = c.derived.sorcery!;
+  const go = (m: ClientMessage) => {
+    send(m);
+    close();
+  };
+  const ord = (n: number) => (n === 1 ? '1er' : `${n}e`);
+  const innateLeft = c.resources.find((r) => r.key === so.innateKey);
+  return (
+    <div className="ph-cast" style={{ ['--spell' as string]: '#b06cff' }}>
+      <header className="ph-cast-head">
+        <h2>🔮 Sorcellerie</h2>
+        <span>
+          {left}/{max} points de Sorcellerie
+        </span>
+      </header>
+      {so.metamagic.length > 0 && (
+        <>
+          <p className="ph-cast-hint">Métamagie, en lançant un sort{c.innateSorcery && so.level >= 7 ? ' (deux options par sort pendant ta Sorcellerie innée)' : " (une seule option par sort, sauf si elle dit le contraire)"} :</p>
+          <div className="ph-touch">
+            {so.metamagic.map((m) => (
+              <button key={m.name} className="ph-choice" disabled={m.cost > left} onClick={() => go({ type: 'ability/sorcery', op: 'metamagic', name: m.name })}>
+                <b>
+                  {m.name} <small>· {m.cost} point{m.cost > 1 ? 's' : ''}</small>
+                </b>
+                <small>{m.text}</small>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {so.metamagic.length === 0 && so.level >= 2 && <p className="ph-cast-hint">Aucune option de Métamagie choisie : le MJ les coche sur ta fiche.</p>}
+      {!c.innateSorcery && so.level >= 7 && innateLeft && innateLeft.used >= innateLeft.max && (
+        <button className="ph-choice" disabled={left < 2} onClick={() => go({ type: 'ability/sorcery', op: 'innate' })}>
+          <b>✨ Sorcellerie incarnée · 2 points</b>
+          <small>Activer la Sorcellerie innée sans utilisation restante (action Bonus)</small>
+        </button>
+      )}
+      <p className="ph-cast-hint">Créer un emplacement de sort (action Bonus ; il disparaît au Repos long) :</p>
+      <div className="ph-touch">
+        {Object.entries(SLOT_CREATION)
+          .filter(([, x]) => so.level >= x.minLevel)
+          .map(([lvl, x]) => (
+            <button key={lvl} className="ph-choice" disabled={x.cost > left} onClick={() => go({ type: 'ability/sorcery', op: 'create', level: Number(lvl) })}>
+              <b>
+                Emplacement du {ord(Number(lvl))} niveau <small>· {x.cost} points</small>
+              </b>
+            </button>
+          ))}
+      </div>
+      <p className="ph-cast-hint">Convertir un emplacement en points (sans action, jusqu'à ton maximum) :</p>
+      <div className="ph-touch">
+        {c.spellSlots
+          .filter((s) => s.max + (s.created ?? 0) - s.used > 0)
+          .map((s) => (
+            <button
+              key={`${s.level}-${s.kind}`}
+              className="ph-choice"
+              disabled={left >= max}
+              onClick={() => go({ type: 'ability/sorcery', op: 'convert', level: s.level, kind: s.kind })}
+            >
+              <b>
+                Emplacement du {ord(s.level)} niveau{s.kind === 'pacte' ? ' (pacte)' : ''} → +{Math.min(s.level, max - left)} point(s)
+              </b>
+              <small>il t'en reste {s.max + (s.created ?? 0) - s.used}</small>
+            </button>
+          ))}
+      </div>
+      <button className="ph-cancel" onClick={close}>
+        Annuler
+      </button>
+    </div>
+  );
+}
+
 /** Forme sauvage (MdJ 2024 p. 80-81) : choix des formes connues, puis transformation (action Bonus). */
 function WildShapeScreen({ c, left, max, send, close }: { c: Character; left: number; max: number; send: (m: ClientMessage) => void; close: () => void }) {
   const w = c.derived.wildShape!;
@@ -747,7 +849,7 @@ function SpellsTab({ c, send, code }: { c: Character; send: (m: ClientMessage) =
               {spellLevelLabel(lvl)}
               {slots.map((s) => (
                 <span key={s.kind} className="ph-slots" title={s.kind === 'pacte' ? 'Emplacements de pacte' : 'Emplacements'}>
-                  {Array.from({ length: s.max }, (_, i) => (i < s.max - s.used ? '◆' : '◇')).join('')}
+                  {Array.from({ length: s.max + (s.created ?? 0) }, (_, i) => (i < s.max + (s.created ?? 0) - s.used ? '◆' : '◇')).join('')}
                   {s.kind === 'pacte' && ' pacte'}
                 </span>
               ))}
@@ -777,7 +879,7 @@ function SpellsTab({ c, send, code }: { c: Character; send: (m: ClientMessage) =
         .filter((s) => !levels.includes(s.level))
         .map((s) => (
           <p key={`${s.level}-${s.kind}`} className="ph-note">
-            {spellLevelLabel(s.level)} : {s.max - s.used}/{s.max} emplacement(s){s.kind === 'pacte' && ' de pacte'}
+            {spellLevelLabel(s.level)} : {s.max + (s.created ?? 0) - s.used}/{s.max + (s.created ?? 0)} emplacement(s){s.kind === 'pacte' && ' de pacte'}
           </p>
         ))}
       {opened && (

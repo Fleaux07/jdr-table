@@ -609,12 +609,20 @@ export function CharacterSheet({
               </select>
               <label className="inline">
                 utilisés
-                <input type="number" className="tiny" min={0} max={s.max} value={s.used} onChange={(e) => set({ used: toNum(e.target.value) })} />
+                <input type="number" className="tiny" min={0} max={s.max + (s.created ?? 0)} value={s.used} onChange={(e) => set({ used: toNum(e.target.value) })} />
               </label>
               <label className="inline">
                 sur
-                <input type="number" className="tiny" min={1} value={s.max} onChange={(e) => set({ max: toNum(e.target.value, 1) })} />
+                <input type="number" className="tiny" min={0} value={s.max} onChange={(e) => set({ max: toNum(e.target.value) })} />
               </label>
+              {(s.created ?? 0) > 0 && (
+                <span className="muted small" title="Créés avec des points de Sorcellerie (MdJ 2024 p. 93) : disparaissent au Repos long">
+                  + {s.created} créé(s){' '}
+                  <button className="ghost small" onClick={() => set({ created: 0, used: Math.min(s.used, s.max) })}>
+                    Retirer
+                  </button>
+                </span>
+              )}
             </>
           )}
         />

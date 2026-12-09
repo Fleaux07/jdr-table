@@ -26,7 +26,7 @@ import { classActions } from '../src/shared/classActions.js';
 import { armorOfItem } from '../src/shared/armor.js';
 import { beastAllowed, beastByName } from '../src/shared/beasts.js';
 import { inspectCampaign, stagePendingImport } from './campaignFile.js';
-import { isDead, SPELL_FX, wildShapeEndingState, type AreaShape } from '../src/shared/types.js';
+import { isDead, SLOT_CREATION, SPELL_FX, wildShapeEndingState, type AreaShape } from '../src/shared/types.js';
 import { concentrationDc, type CombatEventMap } from './combat.js';
 import { SceneStore, toPlayerView } from './state.js';
 import { pointVisibleThroughFog, tokenDistanceCells } from '../src/shared/geometry.js';
@@ -604,6 +604,91 @@ export async function startServer(opts: ServerOptions) {
    * aux dégâts contondants, perforants et tranchants, bonus de Dégâts de Rage, Avantage en Force, ni sorts ni
    * Concentration (une Concentration en cours est brisée). Le joueur peut y mettre fin quand il veut.
    */
+  /**
+   * Ensorceleur (MdJ 2024 p. 92-94), depuis le téléphone :
+   * - innate : Sorcellerie innée (action Bonus, 1 minute) ; sans utilisation, 2 points au niveau 7 (Sorcellerie incarnée, p. 93) ;
+   * - convert : un emplacement de sort dépensé → autant de points que son niveau, sans dépasser le maximum (p. 92-93) ;
+   * - create : points → emplacement (action Bonus, table Création d'emplacements, p. 93), disparaît au Repos long ;
+   * - restore : Restauration ensorcelée (niveau 5, p. 93), après un Repos court ;
+   * - metamagic : une option connue, son coût en points ; le MJ applique l'effet.
+   */
+  function sorcery(characterId: string, op: string, level: number, kind: 'normal' | 'pacte', name: string) {
+    const c = db.getCharacter(characterId);
+    const so = c?.derived.sorcery;
+    if (!c || !so) return;
+    const notice = (m: string) => casts.onNotice?.(characterId, m);
+    const pts = c.resources.find((r) => r.key === so.pointsKey);
+    const left = pts ? pts.max - pts.used : 0;
+    const t = store.scene.tokens.find((x) => x.characterId === characterId);
+    const alert = (text: string) => t && pushAlert({ kind: 'aptitude', tokenId: t.id, name: t.name, round: store.scene.combat?.round ?? 0, text });
+    const done = () => {
+      characterChanged(characterId);
+      broadcastState();
+    };
+    if (op === 'innate') {
+      if (c.innateSorcery) return notice('Ta Sorcellerie innée est déjà active.');
+      const innate = c.resources.find((r) => r.key === so.innateKey);
+      let how = '';
+      if (innate && innate.used < innate.max) db.useCharacterResource(characterId, innate.key, 1);
+      else if (so.level >= 7 && left >= 2) {
+        db.useCharacterResource(characterId, so.pointsKey, 2);
+        how = ' (Sorcellerie incarnée : 2 points)';
+      } else return notice(so.level >= 7 ? "Plus d'utilisation de Sorcellerie innée, et il faut 2 points de Sorcellerie." : "Plus d'utilisation de Sorcellerie innée : il faut un Repos long.");
+      db.setInnateSorcery(characterId, true);
+      const extra = so.level >= 20 ? ' ; une Métamagie gratuite à chacun de tes tours (Apothéose arcanique)' : so.level >= 7 ? " ; jusqu'à deux Métamagies par sort" : '';
+      notice(`✨ Sorcellerie innée${how} pendant 1 minute : DD de tes sorts d'Ensorceleur +1 (${db.getCharacter(characterId)?.derived.spellSaveDc}), Avantage à leurs jets d'attaque${extra}.`);
+      alert(`✨ Sorcellerie innée${how} : 1 minute, DD des sorts +1, Avantage aux jets d'attaque de sort${extra}.`);
+      return done();
+    }
+    if (op === 'innate-end') {
+      if (!c.innateSorcery) return;
+      db.setInnateSorcery(characterId, false);
+      notice('Ta Sorcellerie innée prend fin.');
+      alert('✨ Sorcellerie innée terminée.');
+      return done();
+    }
+    if (op === 'convert') {
+      // MdJ 2024 p. 92-93 : « Vous ne pouvez pas avoir plus de points de Sorcellerie que ce qui est indiqué sur la table »
+      if (!pts || pts.used === 0) return notice('Tes points de Sorcellerie sont déjà au maximum.');
+      if (!Number.isInteger(level) || !db.useSpellSlot(characterId, level, kind, 1)) return notice("Il ne te reste pas d'emplacement de ce niveau.");
+      const gain = Math.min(level, pts.used);
+      db.useCharacterResource(characterId, so.pointsKey, -gain);
+      notice(`🔮 Emplacement du ${level}${level === 1 ? 'er' : 'e'} niveau dépensé : +${gain} point(s) de Sorcellerie${gain < level ? ' (maximum atteint)' : ''}.`);
+      return done();
+    }
+    if (op === 'create') {
+      const row = SLOT_CREATION[level];
+      if (!row) return notice("On ne crée pas d'emplacement au-dessus du 5e niveau (MdJ 2024 p. 93).");
+      if (so.level < row.minLevel) return notice(`Il faut être Ensorceleur de niveau ${row.minLevel} pour créer un emplacement du ${level}e niveau.`);
+      if (left < row.cost) return notice(`Il faut ${row.cost} points de Sorcellerie (il t'en reste ${left}).`);
+      db.useCharacterResource(characterId, so.pointsKey, row.cost);
+      db.createSpellSlot(characterId, level);
+      notice(`🔮 Emplacement du ${level}${level === 1 ? 'er' : 'e'} niveau créé (${row.cost} points, action Bonus). Il disparaît au Repos long.`);
+      alert(`🔮 Crée un emplacement de sort du niveau ${level} (${row.cost} points de Sorcellerie, action Bonus).`);
+      return done();
+    }
+    if (op === 'restore') {
+      const r = c.resources.find((x) => x.key === so.restoreKey);
+      if (!r || r.used >= r.max) return notice("Restauration ensorcelée déjà utilisée : il faut un Repos long.");
+      if (!pts || pts.used === 0) return notice('Tes points de Sorcellerie sont déjà au maximum.');
+      const gain = Math.min(pts.used, Math.floor(so.level / 2));
+      db.useCharacterResource(characterId, r.key, 1);
+      db.useCharacterResource(characterId, so.pointsKey, -gain);
+      notice(`🔮 Restauration ensorcelée : +${gain} point(s) de Sorcellerie.`);
+      alert(`🔮 Restauration ensorcelée (fin de Repos court) : +${gain} point(s) de Sorcellerie.`);
+      return done();
+    }
+    if (op === 'metamagic') {
+      const m = so.metamagic.find((x) => x.name === name);
+      if (!m) return notice("Tu ne connais pas cette option de Métamagie : choisis-la sur ta fiche.");
+      if (left < m.cost) return notice(`Il faut ${m.cost} point(s) de Sorcellerie (il t'en reste ${left}).`);
+      db.useCharacterResource(characterId, so.pointsKey, m.cost);
+      notice(`🔮 ${m.name} (${m.cost} point${m.cost > 1 ? 's' : ''}) : dis-le au MJ en lançant ton sort.`);
+      alert(`🔮 ${m.name} (${m.cost} pt, MdJ 2024 p. ${m.page}) : ${m.text}`);
+      return done();
+    }
+  }
+
   function rage(characterId: string, on: boolean) {
     const c = db.getCharacter(characterId);
     const barb = c?.classes.find((k) => k.name === 'Barbare');
@@ -1123,6 +1208,8 @@ export async function startServer(opts: ServerOptions) {
         }
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/touch-targets') {
         send(ws, { type: 'touch-targets', targets: touchTargets(client.characterId) });
+      } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/sorcery') {
+        sorcery(client.characterId, String(msg.op), Number(msg.level), msg.kind === 'pacte' ? 'pacte' : 'normal', typeof msg.name === 'string' ? msg.name : '');
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/wild-shape') {
         wildShape(client.characterId, typeof msg.form === 'string' ? msg.form : null);
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/wild-forms') {

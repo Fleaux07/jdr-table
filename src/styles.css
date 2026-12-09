@@ -781,3 +781,4 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--accen
 .cs-wild-forms label.on { color: var(--accent); }
 .ph-wild { background: color-mix(in srgb, #7cb342 20%, var(--panel)); border-color: #7cb342; }
 .ph-choice:disabled { opacity: 0.45; }
+.ph-innate { background: color-mix(in srgb, #b06cff 20%, var(--panel)); border-color: #b06cff; }

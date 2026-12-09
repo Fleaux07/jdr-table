@@ -718,6 +718,12 @@ const MIGRATIONS: string[] = [
   ALTER TABLE characters ADD COLUMN wild_forms TEXT NOT NULL DEFAULT '[]';
   ALTER TABLE characters ADD COLUMN wild_shape TEXT;
   `,
+
+  // v30 : Ensorceleur (MdJ 2024 p. 92-93) : Sorcellerie innée active, emplacements créés avec des points de Sorcellerie
+  `
+  ALTER TABLE characters ADD COLUMN innate_sorcery INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE character_spell_slots ADD COLUMN created INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -2272,7 +2278,7 @@ export function openDatabase(dataDir: string) {
     );
     const spellSlots = (
       db.prepare('SELECT * FROM character_spell_slots WHERE character_id = ? ORDER BY level, kind').all(id) as Row[]
-    ).map((s): CharacterSpellSlot => ({ level: Number(s.level), kind: s.kind as 'normal' | 'pacte', max: Number(s.max), used: Number(s.used) }));
+    ).map((s): CharacterSpellSlot => ({ level: Number(s.level), kind: s.kind as 'normal' | 'pacte', max: Number(s.max), used: Number(s.used), created: Number(s.created) }));
     const items = (
       db
         .prepare(
@@ -2403,6 +2409,20 @@ export function openDatabase(dataDir: string) {
     const armor = armorStateOf(items, [...grants.armor.map((a) => a.name), String(r.prof_armor)], feats.map((f) => f.row.name), finalAbilities, mods, ex0.unarmored);
     const autoSpeed = autoSpeedOf(r.race_id as string | null, armor, ex0.speedBonuses);
     const acAuto = Number(r.ac_auto) === 1;
+    const sorc = classes.find((k) => k.name === 'Ensorceleur') ?? null;
+    // Options de Métamagie choisies (MdJ 2024 p. 92-94) : coût lu dans leur texte (« Coût : 2 points de Sorcellerie »)
+    const metamagicOf = (classId: string) => {
+      const names = (db.prepare("SELECT value FROM character_choices WHERE character_id = ? AND source_kind = 'classe' AND source_id = ? AND choice_key LIKE 'metamagie_%'").all(id, classId) as Row[])
+        .flatMap((x) => [parse<unknown>(x.value, [])].flat())
+        .filter((v): v is string => typeof v === 'string');
+      const opts = CLASS_FEATURES['class:ensorceleur']?.options ?? [];
+      return [...new Set(names)].flatMap((n) => {
+        const o = opts.find((x) => x.name === n);
+        if (!o) return [];
+        const cost = Number(/Coût : (\d+)/.exec(o.description)?.[1] ?? 1);
+        return [{ name: o.name, cost, page: o.page, text: o.description.replace(/^Coût : [^\n]*\n/, '') }];
+      });
+    };
     // Forme sauvage (MdJ 2024 p. 80-81) : la CA et la Vitesse sont celles de la Bête ;
     // Cercle de la Lune (p. 86) : CA = 13 + Sagesse si c'est plus que la CA de la Bête
     const druid = classes.find((k) => k.name === 'Druide');
@@ -2449,6 +2469,7 @@ export function openDatabase(dataDir: string) {
       rageActive: Number(r.rage_active) === 1,
       bardicDie: parse<{ die: string; from: string } | null>(r.bardic_die, null),
       wildForms: parse<string[]>(r.wild_forms, []),
+      innateSorcery: !!sorc && Number(r.innate_sorcery) === 1,
       wildShape: beast ? { form: beast.name } : null,
       deathSuccesses: Number(r.death_successes),
       deathFailures: Number(r.death_failures),
@@ -2508,7 +2529,8 @@ export function openDatabase(dataDir: string) {
         initiative: mods.dex + (bonuses.initiative ?? 0) + initiativeBonus,
         hitDice,
         spellAbility,
-        spellSaveDc: spellAbility ? 8 + pb + mods[spellAbility] : null,
+        // Sorcellerie innée (MdJ 2024 p. 92) : DD des sorts d'Ensorceleur +1
+        spellSaveDc: spellAbility ? 8 + pb + mods[spellAbility] + (sorc && Number(r.innate_sorcery) === 1 && spellAbility === 'cha' ? 1 : 0) : null,
         spellAttack: spellAbility ? pb + mods[spellAbility] : null,
         // CA sans armure : 10 + modificateurs (Défense sans armure, MdJ 2024 p. 51, 127 ; Danse p. 64 ; draconique p. 98)
         unarmoredAc: ex.unarmored.map((u) => ({
@@ -2533,6 +2555,15 @@ export function openDatabase(dataDir: string) {
         saveBonus: ex.saveBonus ? { bonus: saveBonus, condition: ex.saveBonus.condition, from: ex.saveBonus.from } : null,
         armor,
         autoSpeed,
+        sorcery: sorc
+          ? {
+              level: sorc.level,
+              pointsKey: `${sorc.classId}/sorcellerie`,
+              innateKey: `${sorc.classId}/sorcellerie_innee`,
+              restoreKey: `${sorc.classId}/restauration_ensorcelee`,
+              metamagic: metamagicOf(sorc.classId),
+            }
+          : null,
         wildShape: wildRules && druid
           ? {
               level: druid.level,
@@ -2960,6 +2991,19 @@ export function openDatabase(dataDir: string) {
     db.prepare(`UPDATE characters SET bardic_die = ?, updated_at = datetime('now') WHERE id = ?`).run(die ? JSON.stringify(die) : null, id);
   }
 
+  /** Sorcellerie innée active ou non (MdJ 2024 p. 92). */
+  function setInnateSorcery(id: string, on: boolean) {
+    db.prepare(`UPDATE characters SET innate_sorcery = ?, updated_at = datetime('now') WHERE id = ?`).run(on ? 1 : 0, id);
+  }
+  /** Emplacements de sort : dépenser (+1) ou rendre (−1) un emplacement, ou en créer un (Sorcellerie, p. 93). */
+  function useSpellSlot(id: string, level: number, kind: 'normal' | 'pacte', delta: number): boolean {
+    const r = db.prepare('UPDATE character_spell_slots SET used = used + ? WHERE character_id = ? AND level = ? AND kind = ? AND used + ? BETWEEN 0 AND max + created').run(delta, id, level, kind, delta);
+    return r.changes > 0;
+  }
+  function createSpellSlot(id: string, level: number) {
+    db.prepare("INSERT INTO character_spell_slots (character_id, level, kind, max, used, created) VALUES (?, ?, 'normal', 0, 0, 1) ON CONFLICT(character_id, level, kind) DO UPDATE SET created = created + 1").run(id, level);
+  }
+
   /** Forme sauvage en cours (null : forme normale) et formes connues (MdJ 2024 p. 80-81). */
   function setWildShape(id: string, shape: { form: string } | null) {
     db.prepare(`UPDATE characters SET wild_shape = ?, updated_at = datetime('now') WHERE id = ?`).run(shape ? JSON.stringify({ form: shape.form }) : null, id);
@@ -3067,14 +3111,16 @@ export function openDatabase(dataDir: string) {
       for (const sl of Array.isArray(c.spellSlots) ? c.spellSlots : []) {
         const level = int(sl.level);
         const max = int(sl.max);
-        if (level < 1 || level > 9 || max < 1) continue;
+        const created = int(sl.created);
+        if (level < 1 || level > 9 || max + created < 1) continue;
         db.prepare(
-          'INSERT OR REPLACE INTO character_spell_slots (character_id, level, kind, max, used) VALUES (?, ?, ?, ?, ?)',
-        ).run(id, level, sl.kind === 'pacte' ? 'pacte' : 'normal', max, Math.min(max, int(sl.used)));
+          'INSERT OR REPLACE INTO character_spell_slots (character_id, level, kind, max, used, created) VALUES (?, ?, ?, ?, ?, ?)',
+        ).run(id, level, sl.kind === 'pacte' ? 'pacte' : 'normal', max, Math.min(max + created, int(sl.used)), created);
       }
 
       if (typeof c.rageActive === 'boolean') setCharacterRage(id, c.rageActive);
       if (Array.isArray(c.wildForms)) setWildForms(id, c.wildForms.map(String));
+      if (typeof c.innateSorcery === 'boolean') setInnateSorcery(id, c.innateSorcery);
       if (c.wildShape !== undefined) setWildShape(id, c.wildShape && beastByName(String(c.wildShape.form)) ? { form: beastByName(String(c.wildShape.form))!.name } : null);
       if (typeof c.acAuto === 'boolean' && typeof c.speedAuto === 'boolean') {
         db.prepare('UPDATE characters SET ac_auto = ?, speed_auto = ? WHERE id = ?').run(c.acAuto ? 1 : 0, c.speedAuto ? 1 : 0, id);
@@ -3239,6 +3285,9 @@ export function openDatabase(dataDir: string) {
     setCharacterRage,
     setBardicDie,
     setWildShape,
+    setInnateSorcery,
+    useSpellSlot,
+    createSpellSlot,
     setWildForms,
     setCharacterPortrait,
     linkTemplateToCharacter,

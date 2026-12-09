@@ -420,7 +420,9 @@ export class CastManager {
     // Sort d'espèce : la caractéristique choisie pour le trait (MdJ 2024 p. 189, 190, 197) ; sinon celle de la classe.
     const d = character.derived;
     const ability = known.grantedBy ? known.ability ?? null : d.spellAbility;
-    const saveDc = ability ? 8 + d.proficiencyBonus + d.mods[ability] : null;
+    // Sorcellerie innée (MdJ 2024 p. 92) : DD des sorts d'Ensorceleur +1 (interprétation : sorts de la classe et de la sous-classe, pas ceux d'une espèce ou d'un don)
+    const innate = character.innateSorcery && (!known.grantedBy || known.grantedBy.startsWith('Ensorceleur')) && ability === 'cha' ? 1 : 0;
+    const saveDc = ability ? 8 + d.proficiencyBonus + d.mods[ability] + innate : null;
     const spellAttack = ability ? d.proficiencyBonus + d.mods[ability] : null;
     if (isSave && saveDc == null) {
       return this.onNotice?.(character.id, "Ton DD de sauvegarde des sorts est inconnu : choisis ta caractéristique d'incantation sur ta fiche.");

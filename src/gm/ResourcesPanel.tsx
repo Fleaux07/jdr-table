@@ -26,6 +26,7 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
       spellSlots: c.spellSlots.map((s) => (s.kind === 'pacte' ? { ...s, used: 0 } : s)),
       rageActive: false, // un repos dure au moins 1 heure, la Rage 10 minutes au plus (MdJ 2024 p. 51, 373)
       bardicDie: null, // le dé d'Inspiration bardique ne dure qu'1 heure (p. 59)
+      innateSorcery: false, // Sorcellerie innée : 1 minute (p. 92)
     });
   };
 
@@ -34,13 +35,15 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
     if (!confirm('Repos long : PV au maximum, dés de vie rendus, toutes les ressources et tous les emplacements de sort rendus ?')) return;
     update({
       resources: c.resources.map((r) => ({ ...r, used: 0 })),
-      spellSlots: c.spellSlots.map((s) => ({ ...s, used: 0 })),
+      // Les emplacements créés avec des points de Sorcellerie disparaissent (MdJ 2024 p. 93)
+      spellSlots: c.spellSlots.map((s) => ({ ...s, used: 0, created: 0 })).filter((s) => s.max > 0),
       hpCurrent: null,
       hitDiceUsed: 0,
       rageActive: false,
       bardicDie: null,
       // Interprétation (pas dans le livre) : la Forme sauvage (niveau / 2 heures au plus, MdJ 2024 p. 80) ne passe pas un Repos long
       wildShape: null,
+      innateSorcery: false,
     });
   };
 
@@ -102,6 +105,16 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
         </ul>
       )}
       {c.derived.wildShape && <WildShapeGm c={c} update={update} />}
+      {c.derived.sorcery && (
+        <p className="small">
+          <label title="Sorcellerie innée (MdJ 2024 p. 92) : 1 minute, DD des sorts d'Ensorceleur +1, Avantage aux jets d'attaque de sort. Cocher ne dépense rien.">
+            <input type="checkbox" checked={c.innateSorcery} onChange={(e) => update({ innateSorcery: e.target.checked })} /> ✨ Sorcellerie innée active
+          </label>
+          {c.derived.sorcery.metamagic.length > 0 && (
+            <span className="muted"> · Métamagie : {c.derived.sorcery.metamagic.map((m) => `${m.name} (${m.cost})`).join(', ')}</span>
+          )}
+        </p>
+      )}
       {c.bardicDie && (
         <p className="small">
           🎵 Dé d'Inspiration bardique reçu : <b>{c.bardicDie.die}</b> (de {c.bardicDie.from}, 1 heure, MdJ 2024 p. 59){' '}

@@ -340,6 +340,8 @@ export type ClientMessage =
   | { type: 'ability/bardic-use'; roll: number } // téléphone : lancer son dé d'Inspiration bardique (résultat du dé physique)
   | { type: 'ability/touch-targets' } // téléphone : créatures à portée de contact (Imposition des mains)
   | { type: 'ability/lay-on-hands'; tokenId: string; hp: number; cure: string[] } // téléphone : Imposition des mains
+  // téléphone : Ensorceleur (MdJ 2024 p. 92-94)
+  | { type: 'ability/sorcery'; op: 'innate' | 'innate-end' | 'convert' | 'create' | 'restore' | 'metamagic'; level?: number; kind?: 'normal' | 'pacte'; name?: string }
   | { type: 'ability/wild-shape'; form: string | null } // téléphone : prendre une Forme sauvage (null : la quitter)
   | { type: 'ability/wild-forms'; forms: string[] } // téléphone : formes connues
   | { type: 'item/equip'; itemId: string; equipped: boolean } // téléphone : enfiler / retirer une armure ou un bouclier
@@ -930,8 +932,18 @@ export interface CharacterSpellSlot {
   level: number;
   kind: 'normal' | 'pacte'; // emplacements de magie de pacte (occultiste) à part
   max: number;
-  used: number;
+  used: number; // dépensés, emplacements créés compris (au plus max + created)
+  created?: number; // créés avec des points de Sorcellerie (MdJ 2024 p. 93) ; disparaissent au Repos long
 }
+
+/** Création d'emplacements de sort (MdJ 2024 p. 93) : niveau → coût en points et niveau d'Ensorceleur minimum. */
+export const SLOT_CREATION: Record<number, { cost: number; minLevel: number }> = {
+  1: { cost: 2, minLevel: 2 },
+  2: { cost: 3, minLevel: 3 },
+  3: { cost: 5, minLevel: 5 },
+  4: { cost: 6, minLevel: 7 },
+  5: { cost: 7, minLevel: 9 },
+};
 
 export interface CharacterItem {
   id: string;
@@ -1186,6 +1198,7 @@ export interface Character {
   rageActive: boolean; // Rage du Barbare en cours (MdJ 2024 p. 51) ; ses pions portent l'effet « rage »
   bardicDie: { die: string; from: string } | null; // dé d'Inspiration bardique reçu (MdJ 2024 p. 59)
   wildForms: string[]; // formes de Bête connues du Druide (MdJ 2024 p. 80-81)
+  innateSorcery: boolean; // Sorcellerie innée active (MdJ 2024 p. 92) : DD des sorts d'Ensorceleur +1, Avantage aux attaques
   wildShape: { form: string } | null; // Forme sauvage en cours ; ses pions portent l'effet « forme sauvage »
   deathSuccesses: number;
   deathFailures: number;
@@ -1259,6 +1272,14 @@ export interface Character {
     halfProficiencyFrom: string | null; // Touche-à-tout : déjà ajouté aux compétences non maîtrisées
     saveBonus: { bonus: number; condition: string; from: string } | null; // Aura de protection : déjà ajoutée aux sauvegardes
     armor: ArmorState; // CA d'après l'armure et le bouclier équipés (MdJ 2024 p. 219)
+    // Ensorceleur (MdJ 2024 p. 92-94) : null = pas Ensorceleur
+    sorcery: {
+      level: number;
+      pointsKey: string; // ressource des points de Sorcellerie (« classId/sorcellerie »)
+      innateKey: string;
+      restoreKey: string; // Restauration ensorcelée (niveau 5)
+      metamagic: { name: string; cost: number; page: number; text: string }[]; // options connues
+    } | null;
     // Forme sauvage (MdJ 2024 p. 80-81, 86) : null = pas Druide de niveau 2 ou plus
     wildShape: {
       level: number;
