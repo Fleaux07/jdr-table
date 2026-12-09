@@ -222,6 +222,15 @@ export interface CombatAlert {
   text: string;
 }
 
+/** Créature à portée de contact (Imposition des mains, MdJ 2024 p. 147) : soi-même ou un pion adjacent visible. */
+export interface TouchTarget {
+  tokenId: string;
+  name: string;
+  self: boolean;
+  hp: string | null; // « 12/30 » pour un personnage joueur ; jamais les PV d'un monstre
+  curable: string[]; // états qu'il a et que l'Imposition peut retirer
+}
+
 /** Téléphone : où en est le combat pour son personnage. */
 export interface PhoneTurn {
   phase: Combat['phase'];
@@ -314,6 +323,8 @@ export type ClientMessage =
   | { type: 'ability/rage'; on: boolean } // téléphone : entrer en Rage (dépense une Rage) ou y mettre fin
   | { type: 'ability/class'; actionId: string } // téléphone : effet d'aptitude lancé comme un sort (Conduit divin…)
   | { type: 'ability/bardic-use'; roll: number } // téléphone : lancer son dé d'Inspiration bardique (résultat du dé physique)
+  | { type: 'ability/touch-targets' } // téléphone : créatures à portée de contact (Imposition des mains)
+  | { type: 'ability/lay-on-hands'; tokenId: string; hp: number; cure: string[] } // téléphone : Imposition des mains
   | { type: 'cast/target'; letter: string }
   | { type: 'cast/slot'; level: number } // niveau de l'emplacement dépensé (sort du 1er niveau ou plus)
   | { type: 'cast/attack'; d20: number; bonus: number }
@@ -348,6 +359,7 @@ export type ServerMessage =
   | { type: 'gm-settings'; settings: GmSettings } // MJ : ses réglages
   | { type: 'combat-alerts'; alerts: CombatAlert[] } // MJ : rappels de tour, jets de Concentration
   | { type: 'combat-turn'; turn: PhoneTurn | null } // téléphone : où en est le combat pour lui
+  | { type: 'touch-targets'; targets: TouchTarget[] } // téléphone : créatures qu'il peut toucher (Imposition des mains)
   | { type: 'error'; message: string };
 
 /** QR code d'accès à une fiche, affiché sur la télé. */

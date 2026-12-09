@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ABILITY_LIST, COIN_LABELS, FEATURE_SOURCE_LABELS, abilityShort, meters, signed, spellLevelLabel } from '../character/common';
 import { useCharacterSheet } from '../net/useSync';
-import { SKILLS, type Character, type CharacterResource, type ClientMessage, type SkillKey } from '../shared/types';
+import { SKILLS, type Character, type CharacterResource, type ClientMessage, type SkillKey, type TouchTarget } from '../shared/types';
 import { classActions } from '../shared/classActions';
 import { CastFlow, NumberGrid } from './CastFlow';
 import { PhoneSpellCard } from './PhoneSpellCard';
@@ -18,7 +18,7 @@ const TABS: { id: Tab; icon: string; label: string }[] = [
 
 /** Téléphone d'un joueur : sa fiche (ouverte par le QR code), en lecture seule, mise à jour en direct par le MJ. */
 export function PhoneApp({ code }: { code: string }) {
-  const { character: c, error, connected, cast, notice, clearNotice, turn, send } = useCharacterSheet(code);
+  const { character: c, error, connected, cast, notice, clearNotice, turn, send, touchTargets } = useCharacterSheet(code);
   const [tab, setTab] = useState<Tab>(() => {
     try {
       return (localStorage.getItem('jdr-phone-tab') as Tab) || 'combat';
@@ -49,7 +49,7 @@ export function PhoneApp({ code }: { code: string }) {
       {!connected && <div className="ph-offline">Connexion perdue… reconnexion</div>}
       {turn && !turn.needsInitiative && <PhoneTurnBanner turn={turn} send={send} />}
       <main className="ph-content">
-        {tab === 'combat' && <CombatTab c={c} send={send} />}
+        {tab === 'combat' && <CombatTab c={c} send={send} touchTargets={touchTargets} />}
         {tab === 'sorts' && <SpellsTab c={c} send={send} code={code} />}
         {tab === 'competences' && <SkillsTab c={c} />}
         {tab === 'sac' && <BagTab c={c} />}
@@ -117,7 +117,7 @@ function H({ children }: { children: ReactNode }) {
   return <h2 className="ph-h">{children}</h2>;
 }
 
-function CombatTab({ c, send }: { c: Character; send: (m: ClientMessage) => void }) {
+function CombatTab({ c, send, touchTargets }: { c: Character; send: (m: ClientMessage) => void; touchTargets: TouchTarget[] | null }) {
   const d = c.derived;
   return (
     <>
@@ -173,7 +173,7 @@ function CombatTab({ c, send }: { c: Character; send: (m: ClientMessage) => void
           <H>Ressources</H>
           <ul className="ph-list">
             {c.resources.map((r) => (
-              <PhoneResource key={r.key} r={r} c={c} send={send} />
+              <PhoneResource key={r.key} r={r} c={c} send={send} touchTargets={touchTargets} />
             ))}
           </ul>
           <p className="ph-note">Les repos (qui rendent les ressources) se font sur la fiche du MJ.</p>
@@ -226,7 +226,7 @@ function CombatTab({ c, send }: { c: Character; send: (m: ClientMessage) => void
  * et peut rendre une utilisation (erreur de doigt). Le serveur vérifie la clé et borne entre 0 et le maximum.
  * Grandes réserves (Imposition des mains, points de Sorcellerie…) : on choisit combien dépenser.
  */
-function PhoneResource({ r, c, send }: { r: CharacterResource; c: Character; send: (m: ClientMessage) => void }) {
+function PhoneResource({ r, c, send, touchTargets }: { r: CharacterResource; c: Character; send: (m: ClientMessage) => void; touchTargets: TouchTarget[] | null }) {
   const left = r.max - r.used;
   const pool = !!r.unit || r.max > 12;
   const [n, setN] = useState(1);
@@ -239,6 +239,8 @@ function PhoneResource({ r, c, send }: { r: CharacterResource; c: Character; sen
   // Effets lançables sur la carte avec cette ressource (Conduit divin du Clerc…)
   const actions = classActions(c).filter((a) => a.resourceKey === r.key);
   const [choosing, setChoosing] = useState(false);
+  const paladin = c.classes.find((k) => k.name === 'Paladin' && `${k.classId}/imposition` === r.key);
+  const [laying, setLaying] = useState(false);
   return (
     <li className="ph-attack">
       <div className="ph-attack-row">
@@ -249,7 +251,7 @@ function PhoneResource({ r, c, send }: { r: CharacterResource; c: Character; sen
         </div>
       </div>
       <div className="ph-attack-row">
-        {pool ? (
+        {pool && !paladin ? (
           <span className="ph-res-amount">
             <button className="ph-res-step" disabled={amount <= 1} onClick={() => setN(amount - 1)}>
               −
@@ -270,13 +272,22 @@ function PhoneResource({ r, c, send }: { r: CharacterResource; c: Character; sen
             className="ph-cast-btn ph-res-use"
             disabled={left === 0 || (isRage && c.rageActive)}
             onClick={() =>
-              fighter ? setRolling(true) : isRage ? send({ type: 'ability/rage', on: true }) : actions.length ? setChoosing(true) : use(pool ? amount : 1)
+              fighter
+                ? setRolling(true)
+                : isRage
+                  ? send({ type: 'ability/rage', on: true })
+                  : paladin
+                    ? (send({ type: 'ability/touch-targets' }), setLaying(true))
+                    : actions.length
+                      ? setChoosing(true)
+                      : use(pool ? amount : 1)
             }
           >
-            {isRage && c.rageActive ? 'En Rage' : left === 0 ? 'Épuisé' : isRage ? '😡 Entrer en Rage' : pool ? 'Dépenser' : 'Utiliser'}
+            {isRage && c.rageActive ? 'En Rage' : left === 0 ? 'Épuisé' : isRage ? '😡 Entrer en Rage' : paladin ? '🙌 Imposer les mains' : pool ? 'Dépenser' : 'Utiliser'}
           </button>
         </span>
       </div>
+      {laying && paladin && <LayOnHands left={left} max={r.max} targets={touchTargets} send={send} close={() => setLaying(false)} />}
       {rolling && fighter && <SecondWind level={fighter.level} c={c} send={send} close={() => setRolling(false)} />}
       {choosing && (
         <div className="ph-cast" style={{ ['--spell' as string]: '#ffe27a' }}>
@@ -317,6 +328,92 @@ function PhoneResource({ r, c, send }: { r: CharacterResource; c: Character; sen
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * Imposition des mains (MdJ 2024 p. 147) : choisir qui toucher (soi ou un pion adjacent), combien de PV puiser dans la
+ * réserve, et les états à retirer (5 points chacun : Empoisonné ; au niveau 14, Toucher réparateur p. 149).
+ */
+function LayOnHands({ left, max, targets, send, close }: { left: number; max: number; targets: TouchTarget[] | null; send: (m: ClientMessage) => void; close: () => void }) {
+  const [tokenId, setTokenId] = useState<string | null>(null);
+  const [hp, setHp] = useState(0);
+  const [cure, setCure] = useState<string[]>([]);
+  const t = targets?.find((x) => x.tokenId === tokenId) ?? null;
+  const cost = hp + 5 * cure.length;
+  const canAdd = (n: number) => cost + n <= left;
+  return (
+    <div className="ph-cast" style={{ ['--spell' as string]: '#ffd23f' }}>
+      <header className="ph-cast-head">
+        <h2>🙌 Imposition des mains</h2>
+        <span>
+          Action Bonus · réserve {left}/{max} PV
+        </span>
+      </header>
+      {!targets ? (
+        <p className="ph-cast-hint">Recherche des créatures à portée…</p>
+      ) : !targets.length ? (
+        <p className="ph-cast-hint">Ton pion n'est pas sur la carte : demande au MJ de le poser.</p>
+      ) : (
+        <>
+          <p className="ph-cast-hint">Qui touches-tu ? (toi, ou une créature à côté de toi)</p>
+          <div className="ph-touch">
+            {targets.map((x) => (
+              <button
+                key={x.tokenId}
+                className={x.tokenId === tokenId ? 'ph-choice on' : 'ph-choice'}
+                onClick={() => {
+                  setTokenId(x.tokenId);
+                  setCure([]);
+                }}
+              >
+                <b>{x.self ? `Toi (${x.name})` : x.name}</b>
+                <small>
+                  {x.hp ? `PV ${x.hp}` : ''}
+                  {x.curable.length ? `${x.hp ? ' · ' : ''}${x.curable.join(', ')}` : ''}
+                </small>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {t && (
+        <>
+          <p className="ph-cast-hint">PV à rendre</p>
+          <span className="ph-res-amount">
+            <button className="ph-res-step" disabled={hp <= 0} onClick={() => setHp(Math.max(0, hp - 5))}>−5</button>
+            <button className="ph-res-step" disabled={hp <= 0} onClick={() => setHp(hp - 1)}>−</button>
+            <b>{hp}</b>
+            <button className="ph-res-step" disabled={!canAdd(1)} onClick={() => setHp(hp + 1)}>+</button>
+            <button className="ph-res-step" disabled={!canAdd(5)} onClick={() => setHp(hp + 5)}>+5</button>
+          </span>
+          {t.curable.map((s) => (
+            <label key={s} className="ph-check">
+              <input
+                type="checkbox"
+                checked={cure.includes(s)}
+                disabled={!cure.includes(s) && !canAdd(5)}
+                onChange={(e) => setCure(e.target.checked ? [...cure, s] : cure.filter((x) => x !== s))}
+              />{' '}
+              Retirer l'état {s} (5 points)
+            </label>
+          ))}
+          <button
+            className="ph-validate"
+            disabled={cost === 0 || cost > left}
+            onClick={() => {
+              send({ type: 'ability/lay-on-hands', tokenId: t.tokenId, hp, cure });
+              close();
+            }}
+          >
+            {cost === 0 ? 'Choisis des PV ou un état' : `Valider : ${cost} point${cost > 1 ? 's' : ''} de la réserve`}
+          </button>
+        </>
+      )}
+      <button className="ph-cancel" onClick={close}>
+        Annuler
+      </button>
+    </div>
   );
 }
 

@@ -17,6 +17,8 @@ import type {
   Ruler,
   ServerMessage,
   TokenTemplate,
+  Token,
+  TouchTarget,
 } from '../src/shared/types.js';
 import type { Db } from './db.js';
 import { CastManager } from './cast.js';
@@ -25,7 +27,7 @@ import { inspectCampaign, stagePendingImport } from './campaignFile.js';
 import { isDead, SPELL_FX, type AreaShape } from '../src/shared/types.js';
 import { concentrationDc, type CombatEventMap } from './combat.js';
 import { SceneStore, toPlayerView } from './state.js';
-import { pointVisibleThroughFog } from '../src/shared/geometry.js';
+import { pointVisibleThroughFog, tokenDistanceCells } from '../src/shared/geometry.js';
 
 export interface ServerOptions {
   db: Db; // la base de données (scènes, images, bestiaire)
@@ -666,6 +668,62 @@ export async function startServer(opts: ServerOptions) {
     pushAlert({ kind: 'aptitude', tokenId, name: t.name, round: store.scene.combat?.round ?? 0, text: `🎵 Reçoit un ${die} d'Inspiration bardique de ${fromName} (1 heure, à ajouter à un Test d20 raté).` });
   };
 
+  /**
+   * Imposition des mains (MdJ 2024 p. 147) : par une action Bonus, toucher une créature (soi compris) et puiser dans la
+   * réserve (5 × niveau de Paladin) pour lui rendre des PV ; 5 points pour retirer l'état Empoisonné. Toucher
+   * réparateur (niveau 14, p. 149) : 5 points par état retiré parmi Assourdi, Aveuglé, Charmé, Effrayé, Étourdi, Paralysé.
+   * Contact : interprétation (pas dans le livre), soi-même ou un pion visible dans une case adjacente.
+   */
+  const curableStates = (level: number) =>
+    level >= 14 ? ['empoisonné', 'assourdi', 'aveuglé', 'charmé', 'effrayé', 'étourdi', 'paralysé'] : ['empoisonné'];
+  function touchTargets(characterId: string): TouchTarget[] {
+    const c = db.getCharacter(characterId);
+    const pal = c?.classes.find((k) => k.name === 'Paladin');
+    const me = store.scene.tokens.find((t) => t.characterId === characterId);
+    if (!c || !pal || !me) return [];
+    const visible = new Set(toPlayerView(store.scene).tokens.map((t) => t.id));
+    const cure = curableStates(pal.level);
+    return store.scene.tokens
+      .filter((t) => t.id === me.id || (visible.has(t.id) && !isDead(t) && tokenDistanceCells(store.scene.grid, me, t) <= 1))
+      .map((t) => ({
+        tokenId: t.id,
+        name: t.name,
+        self: t.id === me.id,
+        hp: t.characterId && t.hpMax != null ? `${t.hpCurrent ?? t.hpMax}/${t.hpMax}` : null,
+        curable: (t.conditions ?? []).filter((x) => cure.includes(x)),
+      }))
+      .sort((a, b) => Number(b.self) - Number(a.self));
+  }
+  function layOnHands(characterId: string, tokenId: string, hp: number, cure: string[]) {
+    const c = db.getCharacter(characterId);
+    const pal = c?.classes.find((k) => k.name === 'Paladin');
+    const r = pal && c?.resources.find((x) => x.key === `${pal.classId}/imposition`);
+    const target = touchTargets(characterId).find((x) => x.tokenId === tokenId);
+    const t = store.scene.tokens.find((x) => x.id === tokenId);
+    if (!c || !r || !target || !t || !Number.isInteger(hp) || hp < 0) return;
+    const states = [...new Set(cure)].filter((x) => target.curable.includes(x));
+    // Interprétation (pas dans le livre) : on ne puise que les PV qui manquent (pas de réserve perdue au-delà du maximum).
+    const cur = t.hpMax != null ? (t.hpCurrent ?? t.hpMax) : 0;
+    const healed = t.hpMax != null ? Math.min(hp, Math.max(0, t.hpMax - cur)) : 0;
+    const cost = healed + 5 * states.length;
+    if (cost === 0) return casts.onNotice?.(characterId, hp ? `${t.name} a déjà tous ses PV : rien n'est dépensé.` : 'Rien à faire.');
+    if (cost > r.max - r.used) return casts.onNotice?.(characterId, `Il ne reste que ${r.max - r.used} points dans ta réserve.`);
+    db.useCharacterResource(characterId, r.key, cost);
+    const patch: Partial<Token> = {};
+    if (healed) patch.hpCurrent = cur + healed; // pas au-delà du maximum (p. 28)
+    if (states.length) patch.conditions = (t.conditions ?? []).filter((x) => !states.includes(x));
+    store.apply({ type: 'token/update', id: t.id, patch });
+    broadcastState();
+    if (healed) casts.onFx?.({ id: crypto.randomUUID(), kind: 'degats', color: '#5be37d', tokenId: t.id, label: `+${healed}` }, 'damage');
+    casts.onFx?.({ id: crypto.randomUUID(), kind: 'soin', color: '#ffd23f', tokenId: t.id, label: 'Imposition des mains' }, 'visual');
+    const what = [healed ? `+${healed} PV${healed < hp ? ` (au lieu de ${hp} : PV max atteints)` : ''}` : '', states.length ? `fin de : ${states.join(', ')}` : '']
+      .filter(Boolean).join(' ; ');
+    pushAlert({ kind: 'aptitude', tokenId: t.id, name: t.name, round: store.scene.combat?.round ?? 0, text: `🙌 Imposition des mains de ${c.name} : ${what}.` });
+    casts.onNotice?.(characterId, `🙌 Imposition des mains sur ${target.self ? 'toi' : t.name} : ${what}. Réserve : ${r.max - r.used - cost}/${r.max}.`);
+    characterChanged(characterId);
+    if (t.characterId && t.characterId !== characterId) characterChanged(t.characterId);
+  }
+
   /** Le joueur lance son dé d'Inspiration bardique (son dé physique) : le dé est dépensé, le MJ voit le bonus. */
   function useBardicDie(characterId: string, roll: number) {
     const c = db.getCharacter(characterId);
@@ -901,6 +959,10 @@ export async function startServer(opts: ServerOptions) {
         if (typeof msg.key === 'string' && db.useCharacterResource(client.characterId, msg.key, Number(msg.amount))) {
           characterChanged(client.characterId);
         }
+      } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/touch-targets') {
+        send(ws, { type: 'touch-targets', targets: touchTargets(client.characterId) });
+      } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/lay-on-hands') {
+        if (typeof msg.tokenId === 'string' && Array.isArray(msg.cure)) layOnHands(client.characterId, msg.tokenId, Number(msg.hp), msg.cure.map(String));
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/bardic-use') {
         useBardicDie(client.characterId, Number(msg.roll));
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/class') {

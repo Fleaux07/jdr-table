@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, Asset, BackgroundInfo, AssetKind, CastVisual, Character, ClassInfo, FeatInfo, RaceInfo, CombatAlert, PhoneTurn, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, SpellInput, SpellSummary, SpellUsage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, FxEvent } from '../shared/types';
+import type { Action, Asset, BackgroundInfo, AssetKind, CastVisual, Character, ClassInfo, FeatInfo, RaceInfo, CombatAlert, PhoneTurn, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, SpellInput, SpellSummary, SpellUsage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, TouchTarget, FxEvent } from '../shared/types';
 import { FX_DURATION, preloadSprite, type ActiveFx } from '../board/FxLayer';
 import { EXPLOSION_SPRITE } from '../shared/types';
 
@@ -359,6 +359,7 @@ export function useCharacterSheet(code: string) {
   const [cast, setCast] = useState<PhoneCast | null>(null); // sort en cours
   const [notice, setNotice] = useState<string | null>(null); // « ton pion n'est pas sur la carte »…
   const [turn, setTurn] = useState<PhoneTurn | null>(null); // combat : son tour, son jet d'initiative
+  const [touchTargets, setTouchTargets] = useState<TouchTarget[] | null>(null); // Imposition des mains
   const wsRef = useRef<WebSocket | null>(null);
   useEffect(() => {
     let stopped = false;
@@ -386,6 +387,7 @@ export function useCharacterSheet(code: string) {
         } else if (msg.type === 'cast') setCast(msg.cast);
         else if (msg.type === 'cast-notice') setNotice(msg.message);
         else if (msg.type === 'combat-turn') setTurn(msg.turn);
+        else if (msg.type === 'touch-targets') setTouchTargets(msg.targets);
         else if (msg.type === 'version') reloadIfOutdated(msg.build);
       };
       sock.onclose = () => {
@@ -407,7 +409,7 @@ export function useCharacterSheet(code: string) {
     if (sock?.readyState === WebSocket.OPEN) sock.send(JSON.stringify(msg));
   }, []);
   const clearNotice = useCallback(() => setNotice(null), []);
-  return { character, error, connected, cast, notice, clearNotice, turn, send };
+  return { character, error, connected, cast, notice, clearNotice, turn, send, touchTargets };
 }
 
 /** Réglages du MJ (persistés dans la base). */

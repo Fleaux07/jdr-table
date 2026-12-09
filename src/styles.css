@@ -759,6 +759,9 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--accen
 .ph-rage .ph-cancel { width: 100%; }
 .ph-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 10px; }
 .ph-choice small { color: var(--muted); }
+.ph-choice.on { border-color: #ffd23f; background: color-mix(in srgb, #ffd23f 18%, var(--panel-2)); }
+.ph-touch { display: flex; flex-direction: column; gap: 6px; }
+.ph-check { display: flex; align-items: center; gap: 6px; padding: 6px 2px; }
 .ph-res-btns { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .ph-res-use { background: color-mix(in srgb, #e67e22 45%, var(--panel-2)); border-color: #e67e22; }
 .ph-res-use:disabled, .ph-res-undo:disabled, .ph-res-step:disabled { opacity: 0.4; }
