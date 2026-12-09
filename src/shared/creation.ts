@@ -137,3 +137,32 @@ export function hitPointsOf(
   const bonus = bonuses.reduce((n, b) => n + b.n, 0);
   return { max: Math.max(1, lines.reduce((n, l) => n + l.total, 0) + bonus), lines, bonus };
 }
+
+// MdJ 2024 p. 44, Multiclassage, Prérequis : 13 ou plus dans la caractéristique principale de la nouvelle classe et de
+// vos classes existantes. Caractéristique principale : table Aperçu des classes (p. 33) ; « Force ou Dextérité » = l'une
+// des deux suffit (any), « Dextérité et Sagesse » = les deux (all).
+export const MULTICLASS_REQ: Record<string, { all?: Ability[]; any?: Ability[] }> = {
+  Barbare: { all: ['str'] },
+  Barde: { all: ['cha'] },
+  Clerc: { all: ['wis'] },
+  Druide: { all: ['wis'] },
+  Ensorceleur: { all: ['cha'] },
+  Guerrier: { any: ['str', 'dex'] },
+  Magicien: { all: ['int'] },
+  Moine: { all: ['dex', 'wis'] },
+  Occultiste: { all: ['cha'] },
+  Paladin: { all: ['str', 'cha'] },
+  Rôdeur: { all: ['dex', 'wis'] },
+  Roublard: { all: ['dex'] },
+};
+
+/** Le prérequis de multiclassage d'une classe est-il rempli ? null = classe hors livre (pas de prérequis connu). */
+export function meetsMulticlass(className: string, abilities: Record<Ability, number>): boolean | null {
+  const r = MULTICLASS_REQ[className];
+  if (!r) return null;
+  return (r.all ?? []).every((a) => abilities[a] >= 13) && (!r.any || r.any.some((a) => abilities[a] >= 13));
+}
+
+// MdJ 2024 p. 41, table Progression des personnages : PX requis et bonus de maîtrise par niveau
+export const XP_BY_LEVEL = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000];
+export const proficiencyForLevel = (level: number) => 2 + Math.floor((Math.max(1, Math.min(20, level)) - 1) / 4);

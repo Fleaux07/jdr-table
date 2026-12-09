@@ -21,20 +21,22 @@ const paragraphs = (text: string) =>
     );
   });
 
-export function ClassFeaturesPanel({ c, k, info, update, featCatalog, spells }: {
+export function ClassFeaturesPanel({ c, k, info, update, featCatalog, spells, onlyLevel }: {
   c: Character;
   k: CharacterClass;
   info: ClassInfo;
   update: (patch: Partial<Character>) => void;
   featCatalog: FeatInfo[];
   spells: SpellSummary[];
+  onlyLevel?: number; // montée de niveau : seulement les aptitudes obtenues à ce niveau de classe
 }) {
   const own = info.features.filter((f) => !f.subclassId || f.subclassId === k.subclassId);
   const aptitudes = own.filter((f) => f.kind === 'aptitude');
   if (!aptitudes.length) return null;
   const options = own.filter((f) => f.kind === 'option').sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   const src = { sourceKind: 'classe', sourceId: info.id } as const;
-  const got = aptitudes.filter((f) => f.level <= k.level);
+  const got = aptitudes.filter((f) => (onlyLevel != null ? f.level === onlyLevel : f.level <= k.level));
+  if (onlyLevel != null && !got.length) return <p className="muted small">Pas de nouvelle aptitude de {info.name} au niveau {onlyLevel}.</p>;
   const next = aptitudes.find((f) => f.level > k.level);
 
   /** Choix de l'aptitude ouverts à ce niveau ; options limitées à celles dont le niveau requis est atteint. */
@@ -62,7 +64,7 @@ export function ClassFeaturesPanel({ c, k, info, update, featCatalog, spells }: 
       .filter((o): o is ClassFeature => !!o);
 
   return (
-    <details className="cs-feat cs-race" open={missing}>
+    <details className="cs-feat cs-race" open={missing || onlyLevel != null}>
       <summary>
         <b>
           Aptitudes · {info.name} {k.level}

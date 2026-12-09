@@ -12,6 +12,7 @@ import { ResourcesPanel } from './ResourcesPanel';
 import { ComputedPanel } from './ComputedPanel';
 import { CreationWizard } from './CreationWizard';
 import { HpPanel } from './HpPanel';
+import { LevelUp } from './LevelUp';
 import { ARMORS } from '../shared/armor';
 import {
   ALIGNMENTS,
@@ -178,11 +179,13 @@ export function CharacterSheet({
   const [compendiumOpen, setCompendiumOpen] = useState(false);
   // Assistant de création : ouvert d'office sur une fiche vierge (ni classe, ni espèce, ni historique)
   const [wizard, setWizard] = useState(false);
+  const [levelUp, setLevelUp] = useState(false); // montée de niveau, déclenchée par le MJ
   const wizardAuto = useRef<string | null>(null);
   useEffect(() => {
     if (!c || wizardAuto.current === c.id) return;
     wizardAuto.current = c.id;
     setWizard(!c.classes.length && !c.raceName && !c.backgroundName);
+    setLevelUp(false);
   }, [c?.id]);
   const [catalog, setCatalog] = useState<ClassInfo[]>([]); // classes et sous-classes à choisir
   const [featCatalog, setFeatCatalog] = useState<FeatInfo[]>([]); // dons à choisir (MdJ 2024 chapitre 5)
@@ -335,7 +338,15 @@ export function CharacterSheet({
           </span>
         </div>
         <div className="cs-head-actions">
-          <button className={wizard ? 'active' : ''} onClick={() => setWizard(!wizard)} title={wizard ? 'Fiche complète' : 'Assistant de création (MdJ 2024 chapitre 2)'}>
+          <button
+            className={levelUp ? 'active' : ''}
+            onClick={() => setLevelUp(!levelUp)}
+            disabled={!c.classes.length}
+            title={c.classes.length ? 'Monter de niveau (MdJ 2024 p. 42)' : "Choisissez d'abord une classe"}
+          >
+            ⬆️
+          </button>
+          <button className={wizard ? 'active' : ''} onClick={() => { setWizard(!wizard); setLevelUp(false); }} title={wizard ? 'Fiche complète' : 'Assistant de création (MdJ 2024 chapitre 2)'}>
             🧭
           </button>
           <button className={qrShown ? 'active' : ''} onClick={() => onShowQr(qrShown ? null : c.id)} title="QR code de la fiche sur la télé">
@@ -348,7 +359,9 @@ export function CharacterSheet({
       </header>
       {error && <p className="error small">{error}</p>}
 
-      {wizard ? (
+      {levelUp ? (
+        <LevelUp c={c} update={update} catalog={catalog} featCatalog={featCatalog} spells={spellList} onClose={() => setLevelUp(false)} />
+      ) : wizard ? (
         <CreationWizard
           c={c}
           update={update}
