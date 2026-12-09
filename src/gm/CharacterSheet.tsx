@@ -718,6 +718,7 @@ export function CharacterSheet({
         {compendiumOpen && (
           <SpellCompendium
             known={spellsByLevel.map((s) => s.spellId)}
+            defaultClass={c.classes.find((k) => k.spellAbility)?.name ?? null}
             onClose={() => setCompendiumOpen(false)}
             onAdd={(added) =>
               update({

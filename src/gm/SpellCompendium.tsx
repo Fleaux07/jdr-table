@@ -10,6 +10,7 @@ const LEVEL_FILTERS: { value: number | null; label: string }[] = [
   ...Array.from({ length: 9 }, (_, i) => ({ value: i + 1, label: `Niv. ${i + 1}` })),
 ];
 
+const classesOf = (s: SpellSummary) => s.classes.split(',').map((x) => x.trim()).filter(Boolean);
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /**
@@ -21,8 +22,10 @@ export function SpellCompendium({
   known = [],
   onAdd,
   onClose,
+  defaultClass = null,
 }: {
   known?: string[]; // ids des sorts que le personnage connaît déjà
+  defaultClass?: string | null; // filtre par classe au départ (classe du personnage)
   onAdd?: (spells: SpellSummary[]) => void;
   onClose: () => void;
 }) {
@@ -33,6 +36,7 @@ export function SpellCompendium({
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [level, setLevel] = useState<number | null>(null);
+  const [cls, setCls] = useState<string | null>(defaultClass);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [focus, setFocus] = useState<string | null>(null);
   const [detail, setDetail] = useState<Spell | null>(null);
@@ -64,9 +68,14 @@ export function SpellCompendium({
   const shown = useMemo(() => {
     const q = norm(query.trim());
     return (all ?? []).filter(
-      (s) => (level == null || s.level === level) && (!q || norm(s.name).includes(q) || norm(s.nameEn).includes(q)),
+      (s) =>
+        (level == null || s.level === level) &&
+        (cls == null || classesOf(s).includes(cls)) &&
+        (!q || norm(s.name).includes(q) || norm(s.nameEn).includes(q)),
     );
-  }, [all, query, level]);
+  }, [all, query, level, cls]);
+  // Classes présentes dans les listes de sorts (« Barde, Ensorceleur, Magicien »)
+  const classList = useMemo(() => [...new Set((all ?? []).flatMap(classesOf))].sort((a, b) => a.localeCompare(b, 'fr')), [all]);
 
   const toggle = (id: string) =>
     setPicked((p) => {
@@ -102,6 +111,16 @@ export function SpellCompendium({
 
         <div className="cp-filters">
           <input ref={searchRef} className="search" placeholder="Rechercher un sort…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <div className="cp-levels" title="Listes de sorts des classes">
+            <button className={cls == null ? 'active' : ''} onClick={() => setCls(null)}>
+              Toutes les classes
+            </button>
+            {classList.map((k) => (
+              <button key={k} className={cls === k ? 'active' : ''} onClick={() => setCls(k)}>
+                {k}
+              </button>
+            ))}
+          </div>
           <div className="cp-levels">
             {LEVEL_FILTERS.map((f) => (
               <button key={String(f.value)} className={level === f.value ? 'active' : ''} onClick={() => setLevel(f.value)}>
