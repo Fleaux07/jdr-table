@@ -1,5 +1,6 @@
 // Types partagés entre le serveur (Electron) et les écrans (MJ / joueurs).
 import type { BeastAttack } from './beasts';
+import type { HpLine } from './creation';
 
 export interface MapInfo {
   url: string;
@@ -1191,7 +1192,9 @@ export interface Character {
   speedM: number; // Vitesse : calculée si speedAuto, sinon saisie
   acAuto: boolean;
   speedAuto: boolean;
-  hpMax: number;
+  hpMax: number; // calculé si hpAuto (MdJ 2024 p. 40, 42, 44), sinon saisi
+  hpAuto: boolean;
+  hpRolls: Record<string, number>; // jets de dé de vie par niveau : { "classId:niveau de classe": 7 } ; absent = valeur fixe
   hpCurrent: number | null; // null = PV au maximum
   hpTemp: number;
   hitDiceUsed: number;
@@ -1269,6 +1272,7 @@ export interface Character {
     immunities: { state: string; condition: string; from: string }[];
     saveAdvantages: { against: string; from: string }[];
     hpBonus: { n: number; from: string }[]; // PV max en plus (déjà comptés ou non : le MJ compare avec le PV max saisi)
+    hp: { max: number; lines: HpLine[]; bonus: number } | null; // PV max d'après les classes (null : pas de classe)
     halfProficiencyFrom: string | null; // Touche-à-tout : déjà ajouté aux compétences non maîtrisées
     saveBonus: { bonus: number; condition: string; from: string } | null; // Aura de protection : déjà ajoutée aux sauvegardes
     armor: ArmorState; // CA d'après l'armure et le bouclier équipés (MdJ 2024 p. 219)

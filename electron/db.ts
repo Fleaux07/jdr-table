@@ -63,6 +63,7 @@ import { imageSize } from './imageSize.js';
 import { CLASS_FEATURES } from './classFeatures.js';
 import { BEASTS, beastAttacks, beastByName, wildShapeRules } from '../src/shared/beasts.js';
 import { ARMORS, ARMOR_CATEGORY_LABELS, armorOfItem, trainedFor, type ArmorCategory } from '../src/shared/armor.js';
+import { hitPointsOf } from '../src/shared/creation.js';
 import { BACKGROUNDS, CLASSES, FEATS, RACES, SPELLS } from './seed.js';
 
 /**
@@ -723,6 +724,13 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE characters ADD COLUMN innate_sorcery INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE character_spell_slots ADD COLUMN created INTEGER NOT NULL DEFAULT 0;
+  `,
+
+  // v31 : PV max calculés d'après les classes (MdJ 2024 p. 40, 42, 44) ; jets de dé de vie {"classId:niveau": 7}.
+  // Fiches existantes : PV max saisi gardé
+  `
+  ALTER TABLE characters ADD COLUMN hp_auto INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE characters ADD COLUMN hp_rolls TEXT NOT NULL DEFAULT '{}';
   `,
 ];
 
@@ -2432,6 +2440,10 @@ export function openDatabase(dataDir: string) {
     const beast = wildShape ? beastByName(wildShape.form) : null;
     const beastAc = beast ? (moon ? Math.max(beast.ac, 13 + mods.wis) : beast.ac) : null;
     const speedAuto = Number(r.speed_auto) === 1;
+    // PV max calculés (MdJ 2024 p. 40, 42, 44), avec le modificateur de Constitution final et les bonus de PV
+    const hpRolls = parse<Record<string, number>>(r.hp_rolls, {});
+    const hp = hitPointsOf(classes, mods.con, hpRolls, ex0.hpBonus);
+    const hpAuto = Number(r.hp_auto) === 1;
 
     return {
       id: String(r.id),
@@ -2462,7 +2474,9 @@ export function openDatabase(dataDir: string) {
       speedM: beast ? (beast.speed.walk ?? 0) : speedAuto && autoSpeed.m != null ? autoSpeed.m : Number(r.speed_m),
       acAuto,
       speedAuto,
-      hpMax: Number(r.hp_max),
+      hpMax: hpAuto && hp ? hp.max : Number(r.hp_max),
+      hpAuto,
+      hpRolls,
       hpCurrent: r.hp_current == null ? null : Number(r.hp_current),
       hpTemp: Number(r.hp_temp),
       hitDiceUsed: Number(r.hit_dice_used),
@@ -2551,6 +2565,7 @@ export function openDatabase(dataDir: string) {
         immunities: ex.immunities,
         saveAdvantages: ex.saveAdvantages,
         hpBonus: ex.hpBonus,
+        hp,
         halfProficiencyFrom: ex.halfProficiencyFrom,
         saveBonus: ex.saveBonus ? { bonus: saveBonus, condition: ex.saveBonus.condition, from: ex.saveBonus.from } : null,
         armor,
@@ -2931,11 +2946,24 @@ export function openDatabase(dataDir: string) {
     return r ? getCharacter(String(r.id)) : null;
   }
 
+  /**
+   * PV max calculés (case « PV calculés ») : la valeur enregistrée suit le calcul (les pions la lisent), et les PV
+   * actuels ne dépassent pas le nouveau maximum.
+   */
+  function syncHpMax(id: string) {
+    const ch = getCharacter(id);
+    const row = db.prepare('SELECT hp_max, hp_current FROM characters WHERE id = ?').get(id) as Row | undefined;
+    if (!ch || !row || !ch.hpAuto || !ch.derived.hp || Number(row.hp_max) === ch.derived.hp.max) return;
+    const max = ch.derived.hp.max;
+    const cur = row.hp_current == null ? null : Math.min(max, Number(row.hp_current));
+    db.prepare('UPDATE characters SET hp_max = ?, hp_current = ? WHERE id = ?').run(max, cur, id);
+  }
+
   /** Nouvelle fiche vierge. */
   function createBlankCharacter(name: string): string {
     const id = newId();
     // Nouvelle fiche : CA et Vitesse calculées d'après l'armure équipée et l'espèce
-    db.prepare('INSERT INTO characters (id, name, access_code, ac_auto, speed_auto) VALUES (?, ?, ?, 1, 1)').run(
+    db.prepare('INSERT INTO characters (id, name, access_code, ac_auto, speed_auto, hp_auto) VALUES (?, ?, ?, 1, 1, 1)').run(
       id, name.trim() || 'Nouveau personnage', newAccessCode(),
     );
     return id;
@@ -2964,6 +2992,7 @@ export function openDatabase(dataDir: string) {
     db.prepare(
       `UPDATE characters SET hp_current = ?, hp_max = ?, hp_temp = ?, updated_at = datetime('now') WHERE id = ?`,
     ).run(hp.hpCurrent, Math.max(1, hp.hpMax), Math.max(0, hp.hpTemp), id);
+    syncHpMax(id); // PV calculés : le maximum ne se change pas depuis un pion
   }
 
   /**
@@ -3122,6 +3151,11 @@ export function openDatabase(dataDir: string) {
       if (Array.isArray(c.wildForms)) setWildForms(id, c.wildForms.map(String));
       if (typeof c.innateSorcery === 'boolean') setInnateSorcery(id, c.innateSorcery);
       if (c.wildShape !== undefined) setWildShape(id, c.wildShape && beastByName(String(c.wildShape.form)) ? { form: beastByName(String(c.wildShape.form))!.name } : null);
+      if (typeof c.hpAuto === 'boolean') db.prepare('UPDATE characters SET hp_auto = ? WHERE id = ?').run(c.hpAuto ? 1 : 0, id);
+      if (c.hpRolls && typeof c.hpRolls === 'object') {
+        const rolls = Object.fromEntries(Object.entries(c.hpRolls).filter(([k, v]) => /^.+:\d+$/.test(k) && Number.isInteger(v) && v >= 1 && v <= 20));
+        db.prepare('UPDATE characters SET hp_rolls = ? WHERE id = ?').run(json(rolls), id);
+      }
       if (typeof c.acAuto === 'boolean' && typeof c.speedAuto === 'boolean') {
         db.prepare('UPDATE characters SET ac_auto = ?, speed_auto = ? WHERE id = ?').run(c.acAuto ? 1 : 0, c.speedAuto ? 1 : 0, id);
       }
@@ -3170,6 +3204,7 @@ export function openDatabase(dataDir: string) {
         );
       });
     });
+    syncHpMax(id);
     return getCharacter(id);
   }
 

@@ -7,7 +7,6 @@ import { ABILITY_LIST, signed } from '../character/common';
 import {
   CLASS_OVERVIEW,
   COMMON_LANGUAGES,
-  LEVEL1_HP,
   POINT_BUY_BUDGET,
   POINT_BUY_COST,
   RARE_LANGUAGES,
@@ -30,6 +29,7 @@ import { BackgroundPanel } from './BackgroundPanel';
 import { BookRef } from './BookRef';
 import { ChoiceFields, missingChoices } from './ChoiceFields';
 import { ClassFeaturesPanel } from './ClassFeaturesPanel';
+import { HpPanel } from './HpPanel';
 import { RacePanel } from './RacePanel';
 import { SpellProgression } from './SpellProgression';
 
@@ -477,10 +477,6 @@ function AbilityStep({ c, update, className, bg, featCatalog, spells }: {
 // ------------------------------------------------------------------ étape 5 : finaliser
 
 function FinalStep({ c, update, info }: { c: Character; update: (patch: Partial<Character>) => void; info: ClassInfo | null }) {
-  const base = info ? LEVEL1_HP[info.name] : undefined;
-  const con = c.derived.mods.con;
-  const hp1 = base != null ? Math.max(1, base + con) : null;
-  const level = c.classes[0]?.level ?? 1;
   return (
     <>
       <h3>Nom et joueur</h3>
@@ -489,19 +485,14 @@ function FinalStep({ c, update, info }: { c: Character; update: (patch: Partial<
         <input value={c.playerName} onChange={(e) => update({ playerName: e.target.value })} placeholder="Joueur" />
       </div>
       <h3>Points de vie</h3>
-      {hp1 != null ? (
-        <p className="small">
-          Niveau 1 : {base} + modificateur de Constitution ({signed(con)}) = <b>{hp1} PV</b> (MdJ 2024 p. 40).{' '}
-          {level === 1 ? (
-            c.hpMax !== hp1 && (
-              <button className="ghost small" onClick={() => update({ hpMax: hp1, hpCurrent: null })}>
-                Appliquer ({hp1} PV)
-              </button>
-            )
-          ) : (
-            <span className="muted">Personnage de niveau {level} : les PV des niveaux suivants se saisissent sur la fiche (PV max actuel : {c.hpMax}).</span>
-          )}
-        </p>
+      {info ? (
+        <>
+          <label className="check">
+            <input type="checkbox" checked={c.hpAuto} onChange={(e) => update({ hpAuto: e.target.checked, ...(e.target.checked && c.derived.hp ? { hpMax: c.derived.hp.max } : {}) })} />
+            PV max calculés{c.hpAuto && c.derived.hp ? ` : ${c.derived.hp.max} PV` : ` (PV max saisi : ${c.hpMax})`}
+          </label>
+          <HpPanel c={c} update={update} />
+        </>
       ) : (
         <p className="warn small">Choisissez une classe (étape 1).</p>
       )}

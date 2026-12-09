@@ -71,3 +71,69 @@ export const LEVEL1_HP: Record<string, number> = {
   Barde: 8, Clerc: 8, Druide: 8, Moine: 8, Occultiste: 8, Roublard: 8,
   Ensorceleur: 6, Magicien: 6,
 };
+
+// MdJ 2024 p. 42, table Points de vie fixes par classe : à chaque niveau après le premier, au lieu de lancer le dé de vie
+export const FIXED_HP: Record<string, number> = {
+  Barbare: 7,
+  Guerrier: 6, Paladin: 6, Rôdeur: 6,
+  Barde: 5, Clerc: 5, Druide: 5, Moine: 5, Occultiste: 5, Roublard: 5,
+  Ensorceleur: 4, Magicien: 4,
+};
+
+/** Faces du dé de vie (« d10 » → 10), 0 si illisible. */
+export const dieFaces = (hitDie: string) => Number(/d(\d+)/.exec(hitDie)?.[1] ?? 0);
+
+/** Clé d'un niveau de classe dans les jets de PV : « classId:niveau de classe ». */
+export const hpRollKey = (classId: string, classLevel: number) => `${classId}:${classLevel}`;
+
+export interface HpLine {
+  label: string; // « Paladin 3 »
+  die: number; // faces du dé de vie
+  base: number; // valeur du dé : maximum (niveau 1), jet, ou valeur fixe
+  how: 'niveau 1' | 'jet' | 'fixe';
+  key: string | null; // clé du jet (hpRollKey) ; null au niveau 1
+  fixed: number; // valeur fixe de la classe
+  total: number; // base + modificateur de Constitution (minimum 1 après le niveau 1)
+}
+
+/**
+ * Maximum de points de vie d'après les classes (MdJ 2024 p. 40, 42, 44) :
+ * - niveau 1 de la PREMIÈRE classe (« lorsque votre niveau total de personnage est de 1 », p. 44) : valeur de la table
+ *   Points de vie au niveau 1 + modificateur de Constitution ;
+ * - chaque autre niveau, dans toutes les classes : le dé de vie lancé (jet enregistré) ou la valeur fixe, + modificateur
+ *   de Constitution, minimum 1 (p. 42) ;
+ * - le modificateur de Constitution ACTUEL s'applique à tous les niveaux : quand il augmente de 1, le maximum augmente de
+ *   1 par niveau (p. 42) ;
+ * - plus les bonus (Robustesse, Ténacité naine, Résistance draconique…).
+ * Interprétation (pas dans le livre) : une classe hors livre prend la moitié de son dé + 1 comme valeur fixe et son dé
+ * entier au niveau 1 (c'est ce que donnent les tables pour les classes du livre).
+ */
+export function hitPointsOf(
+  classes: { classId: string; name: string; level: number; hitDie: string }[],
+  conMod: number,
+  rolls: Record<string, number>,
+  bonuses: { n: number; from: string }[],
+): { max: number; lines: HpLine[]; bonus: number } | null {
+  const lines: HpLine[] = [];
+  classes.forEach((k, i) => {
+    const die = dieFaces(k.hitDie);
+    if (!die) return;
+    for (let lvl = 1; lvl <= k.level; lvl++) {
+      const label = `${k.name} ${lvl}`;
+      if (i === 0 && lvl === 1) {
+        const base = LEVEL1_HP[k.name] ?? die;
+        lines.push({ label, die, base, how: 'niveau 1', key: null, fixed: base, total: base + conMod });
+        continue;
+      }
+      const key = hpRollKey(k.classId, lvl);
+      const roll = rolls[key];
+      const ok = Number.isInteger(roll) && roll >= 1 && roll <= die;
+      const fixed = FIXED_HP[k.name] ?? die / 2 + 1;
+      const base = ok ? roll : fixed;
+      lines.push({ label, die, base, how: ok ? 'jet' : 'fixe', key, fixed, total: Math.max(1, base + conMod) });
+    }
+  });
+  if (!lines.length) return null;
+  const bonus = bonuses.reduce((n, b) => n + b.n, 0);
+  return { max: Math.max(1, lines.reduce((n, l) => n + l.total, 0) + bonus), lines, bonus };
+}

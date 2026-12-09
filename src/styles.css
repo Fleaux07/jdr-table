@@ -802,3 +802,6 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--accen
 .wizard-step { display: inline-flex; align-items: center; gap: 0.4rem; }
 .wizard-roll { display: inline-block; min-width: 1.8rem; padding: 0.1rem 0.3rem; margin-right: 0.25rem; border-radius: 4px; text-align: center; background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .wizard-nav { justify-content: space-between; margin-top: 0.75rem; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); padding-top: 0.5rem; }
+.cs-hp-table { border-collapse: collapse; margin: 0.25rem 0; }
+.cs-hp-table td { padding: 0.1rem 0.5rem; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.cs-hp-table tr:last-child td { border-bottom: none; }

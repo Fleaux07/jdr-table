@@ -11,6 +11,7 @@ import { SpellProgression } from './SpellProgression';
 import { ResourcesPanel } from './ResourcesPanel';
 import { ComputedPanel } from './ComputedPanel';
 import { CreationWizard } from './CreationWizard';
+import { HpPanel } from './HpPanel';
 import { ARMORS } from '../shared/armor';
 import {
   ALIGNMENTS,
@@ -546,7 +547,11 @@ export function CharacterSheet({
             <Num label="Vitesse (m)" value={c.speedM} step={1.5} onChange={(v) => update({ speedM: v })} />
           )}
           <Calc label="Bonus de maîtrise" value={signed(d.proficiencyBonus)} title={`Calculé : niveau ${d.level}`} />
-          <Num label="PV max" value={c.hpMax} min={1} onChange={(v) => update({ hpMax: v })} />
+          {c.hpAuto && d.hp ? (
+            <Calc label="PV max" value={d.hp.max} title="Calculés d'après les classes, la Constitution et les bonus (MdJ 2024 p. 40, 42, 44)" />
+          ) : (
+            <Num label="PV max" value={c.hpMax} min={1} onChange={(v) => update({ hpMax: v })} />
+          )}
           <label className="cs-field num" title="Vide = PV au maximum">
             <span>PV actuels</span>
             <input type="number" min={0} value={c.hpCurrent ?? ''} placeholder={String(c.hpMax)} onChange={(e) => update({ hpCurrent: e.target.value === '' ? null : toNum(e.target.value) })} />
@@ -569,7 +574,12 @@ export function CharacterSheet({
             />
             Vitesse calculée
           </label>
+          <label className="check" title="PV max = niveau 1 de la classe, puis dé de vie (jet ou valeur fixe) à chaque niveau, + mod. de Constitution, + bonus (MdJ 2024 p. 40, 42). Décoché : le PV max saisi.">
+            <input type="checkbox" checked={c.hpAuto} onChange={(e) => update({ hpAuto: e.target.checked, ...(e.target.checked && d.hp ? { hpMax: d.hp.max } : {}) })} />
+            PV calculés
+          </label>
         </div>
+        <HpPanel c={c} update={update} />
         <div className="row">
           <label className="check" title="MdJ 2024 p. 368 : dépensez-la pour rejouer aussitôt un dé que vous venez de lancer (nouveau jet conservé). On l'a ou pas : elle ne se cumule pas.">
             <input type="checkbox" checked={c.inspiration} onChange={(e) => update({ inspiration: e.target.checked })} />

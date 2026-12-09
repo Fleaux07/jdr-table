@@ -146,7 +146,7 @@ export function ComputedPanel({ c, baseSpeed, update }: { c: Character; baseSpee
   for (const h of d.hpBonus) {
     lines.push(
       <li key={`hp-${h.from}`}>
-        <b>PV max +{h.n}</b> · <span className="muted">{h.from} (à ajouter au PV max saisi s'il ne l'est pas déjà)</span>
+        <b>PV max +{h.n}</b> · <span className="muted">{h.from} {c.hpAuto ? '· déjà compté dans les PV calculés' : "(à ajouter au PV max saisi s'il ne l'est pas déjà)"}</span>
       </li>,
     );
   }
