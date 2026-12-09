@@ -2,6 +2,7 @@
 // Le maximum se calcule d'après la classe et le niveau ; la fiche n'enregistre que ce qui est dépensé.
 
 import type { Character, CharacterResource } from '../shared/types';
+import { BEASTS, beastAllowed } from '../shared/beasts';
 
 const RECHARGE = (r: CharacterResource) =>
   r.recharge === 'repos_court'
@@ -38,6 +39,8 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
       hitDiceUsed: 0,
       rageActive: false,
       bardicDie: null,
+      // Interprétation (pas dans le livre) : la Forme sauvage (niveau / 2 heures au plus, MdJ 2024 p. 80) ne passe pas un Repos long
+      wildShape: null,
     });
   };
 
@@ -98,6 +101,7 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
           })}
         </ul>
       )}
+      {c.derived.wildShape && <WildShapeGm c={c} update={update} />}
       {c.bardicDie && (
         <p className="small">
           🎵 Dé d'Inspiration bardique reçu : <b>{c.bardicDie.die}</b> (de {c.bardicDie.from}, 1 heure, MdJ 2024 p. 59){' '}
@@ -115,5 +119,44 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * Forme sauvage du Druide (MdJ 2024 p. 80-81) : forme en cours et formes connues. Le livre permet de remplacer une forme
+ * connue à chaque Repos long ; l'appli laisse le MJ les changer quand il veut.
+ */
+function WildShapeGm({ c, update }: { c: Character; update: (patch: Partial<Character>) => void }) {
+  const w = c.derived.wildShape!;
+  const allowed = BEASTS.filter((b) => beastAllowed(b, w));
+  const toggle = (name: string, on: boolean) =>
+    update({ wildForms: on ? [...c.wildForms, name].slice(0, w.known) : c.wildForms.filter((f) => f !== name) });
+  const fr = (n: number) => (n === 0.25 ? '1/4' : n === 0.5 ? '1/2' : String(n));
+  return (
+    <details className="small cs-wild" open={!!c.wildShape}>
+      <summary>
+        🐾 Forme sauvage : {c.wildShape ? <b>{c.wildShape.form}</b> : 'forme normale'} · formes connues {c.wildForms.length}/{w.known} (FP {fr(w.crMax)} max
+        {w.fly ? '' : ', sans vol'}) · {w.tempHp} PV temporaires · {w.hours} h
+        {c.wildShape && (
+          <>
+            {' '}
+            <button className="ghost small" onClick={() => update({ wildShape: null })} title="Fin de la forme (action Bonus, Neutralisé, durée écoulée…)">
+              Forme normale
+            </button>
+          </>
+        )}
+      </summary>
+      <div className="cs-wild-forms">
+        {allowed.map((b) => {
+          const on = c.wildForms.includes(b.name);
+          return (
+            <label key={b.name} className={on ? 'on' : ''} title={`${b.source} · CA ${b.ac}, ${b.hpMax} PV`}>
+              <input type="checkbox" checked={on} disabled={!on && c.wildForms.length >= w.known} onChange={(e) => toggle(b.name, e.target.checked)} />
+              {b.name} <span className="muted">FP {b.cr}</span>
+            </label>
+          );
+        })}
+      </div>
+    </details>
   );
 }

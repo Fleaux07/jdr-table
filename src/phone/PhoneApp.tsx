@@ -4,6 +4,7 @@ import { useCharacterSheet } from '../net/useSync';
 import { SKILLS, type Character, type CharacterResource, type ClientMessage, type SkillKey, type TouchTarget } from '../shared/types';
 import { classActions } from '../shared/classActions';
 import { armorOfItem } from '../shared/armor';
+import { BEASTS, beastAllowed, beastByName } from '../shared/beasts';
 import { CastFlow, NumberGrid } from './CastFlow';
 import { PhoneSpellCard } from './PhoneSpellCard';
 import { PhoneTurnBanner } from './PhoneTurn';
@@ -123,6 +124,7 @@ function CombatTab({ c, send, touchTargets }: { c: Character; send: (m: ClientMe
   return (
     <>
       {c.rageActive && <RageBanner c={c} send={send} />}
+      {c.wildShape && <WildBanner c={c} send={send} />}
       {c.bardicDie && <BardicBanner c={c} send={send} />}
       <div className="ph-boxes">
         <Box label="CA" value={c.ac} />
@@ -150,11 +152,11 @@ function CombatTab({ c, send, touchTargets }: { c: Character; send: (m: ClientMe
           </li>
         ))}
       </ul>
-      {c.attacks.length > 0 && (
+      {(c.wildShape ? d.wildShape?.attacks ?? [] : c.attacks).length > 0 && (
         <>
-          <H>Attaques</H>
+          <H>{c.wildShape ? `Attaques (${c.wildShape.form})` : 'Attaques'}</H>
           <ul className="ph-list">
-            {c.attacks.map((a, i) => (
+            {(c.wildShape ? d.wildShape?.attacks ?? [] : c.attacks).map((a, i) => (
               <li key={i} className="ph-attack">
                 <div className="ph-attack-row">
                   <div>
@@ -243,6 +245,8 @@ function PhoneResource({ r, c, send, touchTargets }: { r: CharacterResource; c: 
   const [choosing, setChoosing] = useState(false);
   const paladin = c.classes.find((k) => k.name === 'Paladin' && `${k.classId}/imposition` === r.key);
   const [laying, setLaying] = useState(false);
+  const druid = c.classes.find((k) => k.name === 'Druide' && `${k.classId}/forme_sauvage` === r.key);
+  const [shaping, setShaping] = useState(false);
   return (
     <li className="ph-attack">
       <div className="ph-attack-row">
@@ -274,7 +278,9 @@ function PhoneResource({ r, c, send, touchTargets }: { r: CharacterResource; c: 
             className="ph-cast-btn ph-res-use"
             disabled={left === 0 || (isRage && c.rageActive)}
             onClick={() =>
-              fighter
+              druid && c.derived.wildShape
+                ? setShaping(true)
+                : fighter
                 ? setRolling(true)
                 : isRage
                   ? send({ type: 'ability/rage', on: true })
@@ -285,10 +291,11 @@ function PhoneResource({ r, c, send, touchTargets }: { r: CharacterResource; c: 
                       : use(pool ? amount : 1)
             }
           >
-            {isRage && c.rageActive ? 'En Rage' : left === 0 ? 'Épuisé' : isRage ? '😡 Entrer en Rage' : paladin ? '🙌 Imposer les mains' : pool ? 'Dépenser' : 'Utiliser'}
+            {druid && c.derived.wildShape && left > 0 ? '🐾 Se transformer' : isRage && c.rageActive ? 'En Rage' : left === 0 ? 'Épuisé' : isRage ? '😡 Entrer en Rage' : paladin ? '🙌 Imposer les mains' : pool ? 'Dépenser' : 'Utiliser'}
           </button>
         </span>
       </div>
+      {shaping && druid && <WildShapeScreen c={c} left={left} max={r.max} send={send} close={() => setShaping(false)} />}
       {laying && paladin && <LayOnHands left={left} max={r.max} targets={touchTargets} send={send} close={() => setLaying(false)} />}
       {rolling && fighter && <SecondWind level={fighter.level} c={c} send={send} close={() => setRolling(false)} />}
       {choosing && (
@@ -503,6 +510,143 @@ function BardicBanner({ c, send }: { c: Character; send: (m: ClientMessage) => v
   );
 }
 
+const SIZE_SHORT = { tiny: 'TP', small: 'P', medium: 'M', large: 'G', huge: 'TG', gargantuan: 'Gig' } as const;
+const speedText = (s: { walk?: number; fly?: number; swim?: number; climb?: number; burrow?: number }) =>
+  [
+    meters(s.walk ?? 0),
+    s.climb ? `escalade ${meters(s.climb)}` : '',
+    s.swim ? `nage ${meters(s.swim)}` : '',
+    s.fly ? `vol ${meters(s.fly)}` : '',
+    s.burrow ? `fouissement ${meters(s.burrow)}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+/** Forme sauvage (MdJ 2024 p. 80-81) : choix des formes connues, puis transformation (action Bonus). */
+function WildShapeScreen({ c, left, max, send, close }: { c: Character; left: number; max: number; send: (m: ClientMessage) => void; close: () => void }) {
+  const w = c.derived.wildShape!;
+  const [editing, setEditing] = useState(c.wildForms.length === 0);
+  const [picked, setPicked] = useState<string[]>(c.wildForms);
+  const allowed = BEASTS.filter((b) => beastAllowed(b, w));
+  const known = allowed.filter((b) => c.wildForms.includes(b.name));
+  return (
+    <div className="ph-cast" style={{ ['--spell' as string]: '#7cb342' }}>
+      <header className="ph-cast-head">
+        <h2>🐾 Forme sauvage</h2>
+        <span>
+          Action Bonus · {left}/{max} utilisation(s) · {w.tempHp} PV temporaires · {w.hours} h au plus
+        </span>
+      </header>
+      {editing ? (
+        <>
+          <p className="ph-cast-hint">
+            Choisis tes {w.known} formes connues (Bêtes de FP {w.crMax === 0.25 ? '1/4' : w.crMax === 0.5 ? '1/2' : w.crMax} au plus
+            {w.fly ? '' : ', sans Vitesse de vol'}). Tu pourras en remplacer une à chaque Repos long.
+          </p>
+          <div className="ph-touch">
+            {allowed.map((b) => {
+              const on = picked.includes(b.name);
+              return (
+                <button
+                  key={b.name}
+                  className={on ? 'ph-choice on' : 'ph-choice'}
+                  disabled={!on && picked.length >= w.known}
+                  onClick={() => setPicked(on ? picked.filter((x) => x !== b.name) : [...picked, b.name])}
+                >
+                  <b>
+                    {b.name} <small>FP {b.cr}</small>
+                  </b>
+                  <small>
+                    {SIZE_SHORT[b.size]} · CA {b.ac} · {speedText(b.speed)}
+                  </small>
+                </button>
+              );
+            })}
+          </div>
+          <button
+            className="ph-validate"
+            disabled={picked.length === 0}
+            onClick={() => {
+              send({ type: 'ability/wild-forms', forms: picked });
+              setEditing(false);
+            }}
+          >
+            Garder ces {picked.length} forme(s)
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="ph-cast-hint">En quoi te transformes-tu ?{c.wildShape ? ` (tu es en ${c.wildShape.form} : la nouvelle forme la remplace)` : ''}</p>
+          <div className="ph-touch">
+            {known.map((b) => (
+              <button
+                key={b.name}
+                className="ph-choice"
+                disabled={left === 0}
+                onClick={() => {
+                  send({ type: 'ability/wild-shape', form: b.name });
+                  close();
+                }}
+              >
+                <b>
+                  {b.name} <small>FP {b.cr}</small>
+                </b>
+                <small>
+                  {SIZE_SHORT[b.size]} · CA {w.moon ? Math.max(b.ac, 13 + c.derived.mods.wis) : b.ac} · {speedText(b.speed)} · For {b.abilities.str} Dex {b.abilities.dex} Con {b.abilities.con}
+                </small>
+              </button>
+            ))}
+          </div>
+          <button className="ph-cancel" onClick={() => setEditing(true)}>
+            Changer mes formes connues
+          </button>
+        </>
+      )}
+      <button className="ph-cancel" onClick={close}>
+        Annuler
+      </button>
+    </div>
+  );
+}
+
+/** Sous Forme sauvage : ce que la Bête change (MdJ 2024 p. 80-81). */
+function WildBanner({ c, send }: { c: Character; send: (m: ClientMessage) => void }) {
+  const b = beastByName(c.wildShape!.form);
+  const w = c.derived.wildShape;
+  if (!b || !w) return null;
+  const m = (v: number) => `${v >= 10 ? '+' : ''}${Math.floor((v - 10) / 2)}`;
+  return (
+    <div className="ph-rage ph-wild">
+      <b>
+        🐾 Forme sauvage : {b.name} <small>({SIZE_SHORT[b.size]}, {b.source})</small>
+      </b>
+      <ul>
+        <li>
+          For {b.abilities.str} ({m(b.abilities.str)}) · Dex {b.abilities.dex} ({m(b.abilities.dex)}) · Con {b.abilities.con} ({m(b.abilities.con)})
+        </li>
+        <li>Vitesse {speedText(b.speed)}{b.senses ? ` · ${b.senses}` : ''}</li>
+        {b.traits.map((t) => (
+          <li key={t.name}>
+            <b>{t.name}.</b> {t.desc}
+          </li>
+        ))}
+        {[...b.bonusActions, ...b.reactions].map((t) => (
+          <li key={t.name}>
+            <b>{t.name}.</b> {t.desc}
+          </li>
+        ))}
+        <li>Tu gardes tes PV, ton Int, ta Sag, ton Cha, tes maîtrises (la meilleure valeur s'applique) et tes dons.</li>
+        <li>
+          {w.level >= 18 ? 'Sorts permis (Incantation animale), sauf composante matérielle coûteuse ou détruite.' : w.moon ? 'Pas de sorts, sauf ceux du Cercle de la Lune.' : 'Pas de sorts.'} Ta Concentration continue.
+        </li>
+      </ul>
+      <button className="ph-cancel" onClick={() => send({ type: 'ability/wild-shape', form: null })}>
+        Reprendre ma forme (action Bonus)
+      </button>
+    </div>
+  );
+}
+
 function RageBanner({ c, send }: { c: Character; send: (m: ClientMessage) => void }) {
   const r = c.resources.find((x) => x.rageDamage != null);
   const level = c.classes.find((k) => k.name === 'Barbare')?.level ?? 0;
@@ -536,6 +680,9 @@ function SpellsTab({ c, send, code }: { c: Character; send: (m: ClientMessage) =
   return (
     <>
       {c.rageActive && <p className="ph-note">😡 Tu es en Rage : pas de sorts ni de Concentration (MdJ 2024 p. 51).</p>}
+      {c.wildShape && (d.wildShape?.level ?? 0) < 18 && (
+        <p className="ph-note">🐾 Sous Forme sauvage : pas de sorts{d.wildShape?.moon ? ', sauf ceux du Cercle de la Lune' : ''} (MdJ 2024 p. 80).</p>
+      )}
       {d.armor.untrained && <p className="ph-note ph-warn">🛡️ « {d.armor.untrained} » sans formation : pas de sorts (MdJ 2024 p. 219).</p>}
       <div className="ph-boxes">
         <Box label="Caractéristique" value={abilityShort(d.spellAbility) || '—'} />

@@ -24,8 +24,9 @@ import type { Db } from './db.js';
 import { CastManager } from './cast.js';
 import { classActions } from '../src/shared/classActions.js';
 import { armorOfItem } from '../src/shared/armor.js';
+import { beastAllowed, beastByName } from '../src/shared/beasts.js';
 import { inspectCampaign, stagePendingImport } from './campaignFile.js';
-import { isDead, SPELL_FX, type AreaShape } from '../src/shared/types.js';
+import { isDead, SPELL_FX, wildShapeEndingState, type AreaShape } from '../src/shared/types.js';
 import { concentrationDc, type CombatEventMap } from './combat.js';
 import { SceneStore, toPlayerView } from './state.js';
 import { pointVisibleThroughFog, tokenDistanceCells } from '../src/shared/geometry.js';
@@ -725,6 +726,82 @@ export async function startServer(opts: ServerOptions) {
     if (t.characterId && t.characterId !== characterId) characterChanged(t.characterId);
   }
 
+  /** Sorts permis sous Forme sauvage : tous au niveau 18 (Incantation animale, p. 81), ceux du Cercle de la Lune (p. 86). */
+  function canCastWild(c: Character, spellId: unknown): boolean {
+    const w = c.derived.wildShape;
+    if (!w) return true;
+    // Incantation animale : sauf les sorts dont la composante matérielle a un coût ou est détruite — le MJ y veille.
+    if (w.level >= 18) return true;
+    if (!w.moon) return false;
+    const name = c.spells.find((s) => s.spellId === spellId)?.name.toLowerCase() ?? '';
+    const moonSpells: [number, string][] = [[3, "poussière d'étoile"], [3, 'rayon de lune'], [3, 'soins'], [5, "invocation d'animaux"], [7, 'fontaine de lune'], [9, 'soins de groupe']];
+    return moonSpells.some(([lvl, n]) => w.level >= lvl && n === name.replace(/’/g, "'"));
+  }
+
+  /** Formes de Bête connues, choisies sur le téléphone (MdJ 2024 p. 80-81). */
+  function wildForms(characterId: string, forms: string[]) {
+    const c = db.getCharacter(characterId);
+    const w = c?.derived.wildShape;
+    if (!c || !w) return;
+    const ok = [...new Set(forms)].map((f) => beastByName(f)).filter((b): b is NonNullable<typeof b> => !!b && beastAllowed(b, w));
+    if (ok.length > w.known) return casts.onNotice?.(characterId, `Tu ne connais que ${w.known} formes à ton niveau (MdJ 2024 p. 81).`);
+    db.setWildForms(characterId, ok.map((b) => b.name));
+    characterChanged(characterId);
+  }
+
+  /**
+   * Forme sauvage (MdJ 2024 p. 80-81) : par une action Bonus, le Druide prend une forme connue (une utilisation
+   * dépensée, PV temporaires = niveau de Druide, le triple au Cercle de la Lune p. 86), ou la quitte (form = null).
+   * Reprendre une Forme sauvage remplace la forme en cours. La Concentration n'est pas rompue (p. 81).
+   */
+  function wildShape(characterId: string, form: string | null) {
+    const c = db.getCharacter(characterId);
+    const w = c?.derived.wildShape;
+    const druid = c?.classes.find((k) => k.name === 'Druide');
+    if (!c || !w || !druid) return;
+    const tokens = store.scene.tokens.filter((t) => t.characterId === characterId);
+    const round = store.scene.combat?.round ?? 0;
+    if (form === null) {
+      if (!c.wildShape) return;
+      store.setCharacterWildShape(characterId, null);
+      broadcastState();
+      characterChanged(characterId);
+      casts.onNotice?.(characterId, 'Tu reprends ta forme normale (action Bonus).');
+      if (tokens[0]) pushAlert({ kind: 'aptitude', tokenId: tokens[0].id, name: tokens[0].name, round, text: '🐾 Reprend sa forme normale (action Bonus).' });
+      return;
+    }
+    const beast = beastByName(form);
+    if (!beast || !c.wildForms.includes(beast.name) || !beastAllowed(beast, w)) {
+      return casts.onNotice?.(characterId, "Cette forme n'est pas une de tes formes connues : choisis-la d'abord.");
+    }
+    // Neutralisé (ou un état qui l'impose), ou à 0 PV (Inconscient) : pas d'action Bonus possible (MdJ 2024 p. 28, 370)
+    const blocked = tokens.map((t) => wildShapeEndingState(t.conditions ?? []) ?? ((t.hpCurrent ?? 1) <= 0 ? 'inconscient (0 PV)' : null)).find(Boolean);
+    if (blocked) return casts.onNotice?.(characterId, `Tu ne peux pas te transformer : état « ${blocked} ».`);
+    const key = `${druid.classId}/forme_sauvage`;
+    if (!db.useCharacterResource(characterId, key, 1)) {
+      return casts.onNotice?.(characterId, "Plus d'utilisation de Forme sauvage : il faut un Repos (court : 1 ; long : toutes).");
+    }
+    casts.cancel(characterId); // pas de sorts sous cette forme : un sort en cours de lancement s'arrête
+    store.setCharacterWildShape(characterId, { form: beast.name });
+    // PV temporaires : ils ne se cumulent pas (MdJ 2024 p. 29). Interprétation : l'appli garde les plus élevés.
+    const after = db.getCharacter(characterId)!;
+    const temp = Math.max(after.hpTemp, w.tempHp);
+    if (tokens[0]) store.apply({ type: 'token/update', id: tokens[0].id, patch: { hpTemp: temp } });
+    else db.setCharacterHp(characterId, { hpCurrent: after.hpCurrent, hpMax: after.hpMax, hpTemp: temp });
+    broadcastState();
+    characterChanged(characterId);
+    const size = { tiny: 'TP', small: 'P', medium: 'M', large: 'G', huge: 'TG', gargantuan: 'Gig' }[beast.size];
+    const final = db.getCharacter(characterId)!;
+    casts.onNotice?.(characterId, `🐾 Tu prends la forme : ${beast.name}. CA ${final.ac}, Vitesse ${String(final.speedM).replace('.', ',')} m, ${temp} PV temporaires. Pendant ${w.hours} h au plus.`);
+    for (const t of tokens) {
+      casts.onFx?.({ id: crypto.randomUUID(), kind: 'degats', color: '#7cb342', tokenId: t.id, label: `🐾 ${beast.name}` }, 'visual');
+      pushAlert({
+        kind: 'aptitude', tokenId: t.id, name: t.name, round,
+        text: `🐾 Forme sauvage : ${beast.name} (taille ${size}, CA ${final.ac}, ${temp} PV temporaires)${beast.size === 'large' || beast.size === 'huge' ? ' : agrandis le pion si besoin' : ''}.`,
+      });
+    }
+  }
+
   /**
    * Le joueur enfile ou retire une armure ou un bouclier de son équipement. Une seule armure et un seul bouclier à la fois
    * (MdJ 2024 p. 219) : en enfiler un retire l'autre. Le temps nécessaire est rappelé, et le MJ est prévenu pendant un combat.
@@ -773,6 +850,12 @@ export async function startServer(opts: ServerOptions) {
   };
 
   /** La Rage s'est arrêtée à cause d'un état posé sur le pion (Neutralisé…) : on prévient le joueur et le MJ. */
+  store.onWildShapeEnded = (characterId, tokenId, state) => {
+    const why = state ? `état « ${state} »` : 'effet 🐾 retiré par le MJ';
+    casts.onNotice?.(characterId, `Tu reprends ta forme normale : ${why} (MdJ 2024 p. 80).`);
+    pushAlert({ kind: 'aptitude', tokenId, name: tokenName(tokenId), round: store.scene.combat?.round ?? 0, text: `🐾 Forme sauvage terminée : ${why}.` });
+  };
+
   store.onRageEnded = (characterId, tokenId, state) => {
     casts.onNotice?.(characterId, `Ta Rage se termine : état « ${state} » (MdJ 2024 p. 51).`);
     pushAlert({ kind: 'rage', tokenId, name: tokenName(tokenId), round: store.scene.combat?.round ?? 0, text: `Rage terminée : état « ${state} ».` });
@@ -814,6 +897,7 @@ export async function startServer(opts: ServerOptions) {
   // Concentration : un combattant qui se concentre perd des PV → rappel du jet de sauvegarde (MdJ 2024 p. 364).
   store.onDamage = (tokenId, amount) => {
     rageAtZero(tokenId);
+    wildShapeAtZero(tokenId);
     const combat = store.scene.combat;
     const c = combat?.combatants.find((x) => x.tokenId === tokenId);
     if (!combat || !c?.concentration) return;
@@ -832,6 +916,19 @@ export async function startServer(opts: ServerOptions) {
    * Constitution DD 10 (+5 à chaque réutilisation, retombe à 10 après un Repos court ou long) ; réussi, ses PV
    * passent au double de son niveau de Barbare. Le MJ tranche : l'appli ne fait que le rappeler.
    */
+  /** Druide sous Forme sauvage tombé à 0 PV : il perd connaissance (Inconscient → Neutralisé), la forme prend fin (p. 80). */
+  function wildShapeAtZero(tokenId: string) {
+    const t = store.scene.tokens.find((x) => x.id === tokenId);
+    if (!t?.characterId || (t.hpCurrent ?? 1) > 0) return;
+    const c = db.getCharacter(t.characterId);
+    if (!c?.wildShape) return;
+    store.setCharacterWildShape(c.id, null);
+    broadcastState();
+    characterChanged(c.id);
+    pushAlert({ kind: 'aptitude', tokenId, name: tokenName(tokenId), round: store.scene.combat?.round ?? 0, text: `🐾 Forme sauvage terminée : 0 PV, état Inconscient (MdJ 2024 p. 28 et 80).` });
+    casts.onNotice?.(c.id, 'Tu tombes à 0 PV : tu perds connaissance et reprends ta forme normale.');
+  }
+
   function rageAtZero(tokenId: string) {
     const t = store.scene.tokens.find((x) => x.id === tokenId);
     if (!t?.characterId || (t.hpCurrent ?? 1) > 0) return;
@@ -993,6 +1090,10 @@ export async function startServer(opts: ServerOptions) {
         }
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/touch-targets') {
         send(ws, { type: 'touch-targets', targets: touchTargets(client.characterId) });
+      } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/wild-shape') {
+        wildShape(client.characterId, typeof msg.form === 'string' ? msg.form : null);
+      } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/wild-forms') {
+        if (Array.isArray(msg.forms)) wildForms(client.characterId, msg.forms.map(String));
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'item/equip') {
         if (typeof msg.itemId === 'string') equipArmor(client.characterId, msg.itemId, msg.equipped === true);
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/lay-on-hands') {
@@ -1018,6 +1119,11 @@ export async function startServer(opts: ServerOptions) {
           const character = db.getCharacter(id);
           // MdJ 2024 p. 51 : pendant la Rage, on ne peut pas lancer de sorts.
           if (character?.rageActive) casts.onNotice?.(id, "Tu es en Rage : tu ne peux pas lancer de sorts (MdJ 2024 p. 51). Mets fin à ta Rage d'abord.");
+          // MdJ 2024 p. 80 : pas de sorts sous Forme sauvage, sauf Incantation animale (niveau 18, p. 81) et les sorts du
+          // Cercle de la Lune (p. 86)
+          else if (character?.wildShape && !canCastWild(character, msg.spellId)) {
+            casts.onNotice?.(id, `Sous forme de ${character.wildShape.form}, tu ne peux pas lancer de sorts (MdJ 2024 p. 80).`);
+          }
           // MdJ 2024 p. 219 : en armure sans formation, on ne peut pas lancer de sorts
           else if (character?.derived.armor.untrained) {
             casts.onNotice?.(id, `Tu portes « ${character.derived.armor.untrained} » sans y être formé : tu ne peux pas lancer de sorts (MdJ 2024 p. 219).`);

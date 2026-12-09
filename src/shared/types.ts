@@ -1,4 +1,5 @@
 // Types partagés entre le serveur (Electron) et les écrans (MJ / joueurs).
+import type { BeastAttack } from './beasts';
 
 export interface MapInfo {
   url: string;
@@ -72,7 +73,21 @@ export const TOKEN_EFFECTS = [
   { key: 'pétrifié', icon: '🗿', label: 'Pétrifié' },
   // Effet d'aptitude, relié à la fiche du personnage (Character.rageActive)
   { key: 'rage', icon: '😡', label: 'En Rage' },
+  // Relié à la fiche du personnage (Character.wildShape)
+  { key: 'forme sauvage', icon: '🐾', label: 'Forme sauvage' },
 ] as const;
+
+/** Conditions d'un pion avec ou sans un effet (« rage », « forme sauvage »). */
+export const withEffect = (conditions: string[], key: string, on: boolean) =>
+  on ? (conditions.includes(key) ? conditions : [...conditions, key]) : conditions.filter((c) => c !== key);
+
+/**
+ * La Forme sauvage prend fin si le Druide subit l'état Neutralisé ou meurt (MdJ 2024 p. 80) : Neutralisé, ou un état
+ * qui l'impose (Étourdi p. 366, Inconscient p. 368, Paralysé et Pétrifié p. 371).
+ */
+export function wildShapeEndingState(conditions: string[]): string | null {
+  return conditions.find((c) => ['neutralisé', 'étourdi', 'inconscient', 'paralysé', 'pétrifié', 'mort'].includes(c)) ?? null;
+}
 
 /** Conditions d'un pion avec ou sans l'effet « rage ». */
 export const withRage = (conditions: string[], on: boolean) =>
@@ -325,6 +340,8 @@ export type ClientMessage =
   | { type: 'ability/bardic-use'; roll: number } // téléphone : lancer son dé d'Inspiration bardique (résultat du dé physique)
   | { type: 'ability/touch-targets' } // téléphone : créatures à portée de contact (Imposition des mains)
   | { type: 'ability/lay-on-hands'; tokenId: string; hp: number; cure: string[] } // téléphone : Imposition des mains
+  | { type: 'ability/wild-shape'; form: string | null } // téléphone : prendre une Forme sauvage (null : la quitter)
+  | { type: 'ability/wild-forms'; forms: string[] } // téléphone : formes connues
   | { type: 'item/equip'; itemId: string; equipped: boolean } // téléphone : enfiler / retirer une armure ou un bouclier
   | { type: 'cast/target'; letter: string }
   | { type: 'cast/slot'; level: number } // niveau de l'emplacement dépensé (sort du 1er niveau ou plus)
@@ -1168,6 +1185,8 @@ export interface Character {
   hitDiceUsed: number;
   rageActive: boolean; // Rage du Barbare en cours (MdJ 2024 p. 51) ; ses pions portent l'effet « rage »
   bardicDie: { die: string; from: string } | null; // dé d'Inspiration bardique reçu (MdJ 2024 p. 59)
+  wildForms: string[]; // formes de Bête connues du Druide (MdJ 2024 p. 80-81)
+  wildShape: { form: string } | null; // Forme sauvage en cours ; ses pions portent l'effet « forme sauvage »
   deathSuccesses: number;
   deathFailures: number;
   inspiration: boolean;
@@ -1240,6 +1259,17 @@ export interface Character {
     halfProficiencyFrom: string | null; // Touche-à-tout : déjà ajouté aux compétences non maîtrisées
     saveBonus: { bonus: number; condition: string; from: string } | null; // Aura de protection : déjà ajoutée aux sauvegardes
     armor: ArmorState; // CA d'après l'armure et le bouclier équipés (MdJ 2024 p. 219)
+    // Forme sauvage (MdJ 2024 p. 80-81, 86) : null = pas Druide de niveau 2 ou plus
+    wildShape: {
+      level: number;
+      known: number; // formes connues maximum
+      crMax: number;
+      fly: boolean;
+      moon: boolean; // Cercle de la Lune (p. 86)
+      tempHp: number; // PV temporaires reçus en prenant une forme
+      hours: number; // durée : moitié du niveau de Druide
+      attacks: BeastAttack[]; // attaques de la forme en cours
+    } | null;
     autoSpeed: { m: number | null; formula: string; notApplied: string[] }; // Vitesse calculée (null : pas d'espèce)
   };
 }

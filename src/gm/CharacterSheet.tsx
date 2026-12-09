@@ -505,13 +505,17 @@ export function CharacterSheet({
 
       <Section title="Combat">
         <div className="cs-grid">
-          {c.acAuto ? (
+          {c.wildShape ? (
+            <Calc label="Classe d'armure" value={c.ac} title={`Forme sauvage : ${c.wildShape.form} (MdJ 2024 p. 80${c.derived.wildShape?.moon ? ', Cercle de la Lune p. 86' : ''})`} />
+          ) : c.acAuto ? (
             <Calc label="Classe d'armure" value={d.armor.ac} title={`Calculée d'après l'équipement : ${d.armor.formula}`} />
           ) : (
             <Num label="Classe d'armure" value={c.ac} onChange={(v) => update({ ac: v })} />
           )}
           <Calc label="Initiative" value={signed(d.initiative)} />
-          {c.speedAuto && d.autoSpeed.m != null ? (
+          {c.wildShape ? (
+            <Calc label="Vitesse (m)" value={String(c.speedM).replace('.', ',')} title={`Forme sauvage : ${c.wildShape.form}`} />
+          ) : c.speedAuto && d.autoSpeed.m != null ? (
             <Calc label="Vitesse (m)" value={String(d.autoSpeed.m).replace('.', ',')} title={`Calculée : ${d.autoSpeed.formula}`} />
           ) : (
             <Num label="Vitesse (m)" value={c.speedM} step={1.5} onChange={(v) => update({ speedM: v })} />

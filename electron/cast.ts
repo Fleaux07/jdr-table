@@ -534,7 +534,10 @@ export class CastManager {
 
   /** Attaque au corps à corps avec une ligne « Attaques » de la fiche (bonus et dégâts tels qu'écrits). */
   startAttack(character: Character, attackId: string) {
-    const atk = character.attacks.find((a) => a.id === attackId);
+    // Sous Forme sauvage : les attaques de la Bête (MdJ 2024 p. 80 : son profil de jeu remplace celui du Druide)
+    const atk = character.wildShape
+      ? character.derived.wildShape?.attacks.find((a) => a.id === attackId)
+      : character.attacks.find((a) => a.id === attackId);
     if (!atk) return this.onNotice?.(character.id, "Cette attaque n'existe plus : rouvre ta fiche.");
     const bonus = Number(String(atk.attackBonus).replace(/\s/g, ''));
     const { meleeSoundId: soundId, meleeSprite } = this.db.getGmSettings();

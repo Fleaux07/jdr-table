@@ -1,5 +1,5 @@
 import { pointVisibleThroughFog, visibleThroughFog } from '../src/shared/geometry.js';
-import { abilityMod, isDead, LINKED_TOKEN_FIELDS, rageEndingState, TOKEN_EFFECTS, withRage, type Action, type Character, type Combat, type Fog, type LinkedTokenField, type Scene, type Token, type TokenTemplate } from '../src/shared/types.js';
+import { abilityMod, isDead, LINKED_TOKEN_FIELDS, rageEndingState, TOKEN_EFFECTS, wildShapeEndingState, withEffect, withRage, type Action, type Character, type Combat, type Fog, type LinkedTokenField, type Scene, type Token, type TokenTemplate } from '../src/shared/types.js';
 import { CombatEvents, reduceCombat, removeTokenFromCombat, rollInitiative, type CombatAction } from './combat.js';
 import type { Db } from './db.js';
 
@@ -143,6 +143,8 @@ export class SceneStore {
   onDamage: ((tokenId: string, amount: number) => void) | null = null;
   /** La Rage d'un personnage vient de se terminer à cause d'un état posé sur son pion (MdJ 2024 p. 51). */
   onRageEnded: ((characterId: string, tokenId: string, state: string) => void) | null = null;
+  /** La Forme sauvage d'un personnage vient de se terminer (état posé sur son pion, ou effet retiré par le MJ). */
+  onWildShapeEnded: ((characterId: string, tokenId: string, state: string | null) => void) | null = null;
 
   apply(action: Action): Scene {
     const before = this.scene;
@@ -150,6 +152,7 @@ export class SceneStore {
     this.scene = reduce(this.scene, prepared);
     this.syncCharacterHp(action);
     this.syncCharacterRage(action);
+    this.syncCharacterWildShape(action);
     this.dirty = true;
     this.scheduleSave();
     if (isCombatAction(prepared)) this.combatEvents.afterAction(prepared, before, this.scene);
@@ -257,6 +260,42 @@ export class SceneStore {
     if (ending && c.rageActive) this.onRageEnded?.(c.id, token.id, ending);
   }
 
+  /**
+   * Forme sauvage (MdJ 2024 p. 80) : elle prend fin si le Druide subit l'état Neutralisé (ou un état qui l'impose) ou
+   * meurt. Le MJ peut aussi retirer l'effet 🐾 du pion. Poser l'effet à la main ne crée pas de forme : rien à faire.
+   */
+  private syncCharacterWildShape(action: Action) {
+    if (action.type !== 'token/update' || !('conditions' in action.patch)) return;
+    const token = this.scene.tokens.find((t) => t.id === action.id);
+    if (!token?.characterId) return;
+    const c = this.db.getCharacter(token.characterId);
+    if (!c) return;
+    const conditions = token.conditions ?? [];
+    const ending = c.wildShape ? wildShapeEndingState(conditions) : null;
+    const removed = c.wildShape && !conditions.includes('forme sauvage');
+    if (c.wildShape && (ending || removed)) {
+      this.db.setWildShape(c.id, null);
+      this.setCharacterTokensEffect(c.id, 'forme sauvage', false);
+      this.onCharacterChanged?.(c.id);
+      this.onWildShapeEnded?.(c.id, token.id, ending);
+    } else this.setCharacterTokensEffect(c.id, 'forme sauvage', !!c.wildShape);
+  }
+
+  /** Forme sauvage d'un personnage : la fiche et l'effet 🐾 de ses pions (appelé par le serveur). */
+  setCharacterWildShape(characterId: string, shape: { form: string } | null) {
+    this.db.setWildShape(characterId, shape);
+    this.setCharacterTokensEffect(characterId, 'forme sauvage', !!shape);
+    this.dirty = true;
+    this.scheduleSave();
+  }
+
+  private setCharacterTokensEffect(characterId: string, key: string, on: boolean) {
+    this.scene = {
+      ...this.scene,
+      tokens: this.scene.tokens.map((t) => (t.characterId === characterId ? { ...t, conditions: withEffect(t.conditions ?? [], key, on) } : t)),
+    };
+  }
+
   /** Rage d'un personnage : la fiche et l'effet « rage » de ses pions (appelé par le serveur). */
   setCharacterRage(characterId: string, on: boolean) {
     this.db.setCharacterRage(characterId, on);
@@ -288,6 +327,7 @@ export class SceneStore {
     if (c) {
       this.setCharacterTokensHp(c.id, { hpCurrent: c.hpCurrent, hpMax: c.hpMax, hpTemp: c.hpTemp });
       this.setCharacterTokensRage(c.id, c.rageActive);
+      this.setCharacterTokensEffect(c.id, 'forme sauvage', !!c.wildShape);
     }
     else {
       // Personnage supprimé : ses pions restent, sans lien.
@@ -331,7 +371,7 @@ export class SceneStore {
             hpMax: character.hpMax,
             hpCurrent: character.hpCurrent ?? character.hpMax,
             hpTemp: character.hpTemp,
-            conditions: withRage(t.conditions ?? [], character.rageActive),
+            conditions: withEffect(withRage(t.conditions ?? [], character.rageActive), 'forme sauvage', !!character.wildShape),
           }),
         },
       };

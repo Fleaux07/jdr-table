@@ -6,6 +6,7 @@ import { exportCampaign } from './campaignFile.js';
 import {
   SPELL_FX,
   withRage,
+  withEffect,
   AREA_SHAPES,
   type AreaShape,
   abilityMod,
@@ -60,6 +61,7 @@ import {
 import { guessScaling } from '../src/shared/spellScaling.js';
 import { imageSize } from './imageSize.js';
 import { CLASS_FEATURES } from './classFeatures.js';
+import { BEASTS, beastAttacks, beastByName, wildShapeRules } from '../src/shared/beasts.js';
 import { ARMORS, ARMOR_CATEGORY_LABELS, armorOfItem, trainedFor, type ArmorCategory } from '../src/shared/armor.js';
 import { BACKGROUNDS, CLASSES, FEATS, RACES, SPELLS } from './seed.js';
 
@@ -710,6 +712,12 @@ const MIGRATIONS: string[] = [
   ALTER TABLE characters ADD COLUMN ac_auto INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE characters ADD COLUMN speed_auto INTEGER NOT NULL DEFAULT 0;
   `,
+
+  // v29 : Forme sauvage du Druide (MdJ 2024 p. 80-81) : formes connues ["Loup", …] et forme en cours {"form":"Loup"}
+  `
+  ALTER TABLE characters ADD COLUMN wild_forms TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE characters ADD COLUMN wild_shape TEXT;
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -893,7 +901,7 @@ export function openDatabase(dataDir: string) {
              tt.id AS tpl_id, tt.name AS tpl_name, tt.color AS tpl_color, tt.size AS tpl_size, ta.file AS tpl_image,
              c.hp_max AS creature_hp_max,
              ch.id AS character_id, ch.hp_max AS ch_hp_max, ch.hp_current AS ch_hp_current, ch.hp_temp AS ch_hp_temp,
-             ch.rage_active AS ch_rage
+             ch.rage_active AS ch_rage, ch.wild_shape AS ch_wild
            FROM tokens t
            LEFT JOIN creatures c ON c.id = t.creature_id
            LEFT JOIN assets a ON a.id = t.image_asset_id
@@ -930,6 +938,7 @@ export function openDatabase(dataDir: string) {
         token.hpCurrent = t.ch_hp_current == null ? Number(t.ch_hp_max) : Number(t.ch_hp_current);
         token.hpTemp = Number(t.ch_hp_temp);
         token.conditions = withRage(token.conditions ?? [], Number(t.ch_rage) === 1);
+        token.conditions = withEffect(token.conditions, 'forme sauvage', t.ch_wild != null);
       }
       return token;
     });
@@ -2394,6 +2403,14 @@ export function openDatabase(dataDir: string) {
     const armor = armorStateOf(items, [...grants.armor.map((a) => a.name), String(r.prof_armor)], feats.map((f) => f.row.name), finalAbilities, mods, ex0.unarmored);
     const autoSpeed = autoSpeedOf(r.race_id as string | null, armor, ex0.speedBonuses);
     const acAuto = Number(r.ac_auto) === 1;
+    // Forme sauvage (MdJ 2024 p. 80-81) : la CA et la Vitesse sont celles de la Bête ;
+    // Cercle de la Lune (p. 86) : CA = 13 + Sagesse si c'est plus que la CA de la Bête
+    const druid = classes.find((k) => k.name === 'Druide');
+    const moon = druid?.subclass === 'Cercle de la Lune';
+    const wildRules = wildShapeRules(druid?.level ?? 0, moon);
+    const wildShape = wildRules ? parse<{ form: string } | null>(r.wild_shape, null) : null;
+    const beast = wildShape ? beastByName(wildShape.form) : null;
+    const beastAc = beast ? (moon ? Math.max(beast.ac, 13 + mods.wis) : beast.ac) : null;
     const speedAuto = Number(r.speed_auto) === 1;
 
     return {
@@ -2421,8 +2438,8 @@ export function openDatabase(dataDir: string) {
       saveProfs,
       skillProfs,
       bonuses,
-      ac: acAuto ? armor.ac : Number(r.ac),
-      speedM: speedAuto && autoSpeed.m != null ? autoSpeed.m : Number(r.speed_m),
+      ac: beastAc ?? (acAuto ? armor.ac : Number(r.ac)),
+      speedM: beast ? (beast.speed.walk ?? 0) : speedAuto && autoSpeed.m != null ? autoSpeed.m : Number(r.speed_m),
       acAuto,
       speedAuto,
       hpMax: Number(r.hp_max),
@@ -2431,6 +2448,8 @@ export function openDatabase(dataDir: string) {
       hitDiceUsed: Number(r.hit_dice_used),
       rageActive: Number(r.rage_active) === 1,
       bardicDie: parse<{ die: string; from: string } | null>(r.bardic_die, null),
+      wildForms: parse<string[]>(r.wild_forms, []),
+      wildShape: beast ? { form: beast.name } : null,
       deathSuccesses: Number(r.death_successes),
       deathFailures: Number(r.death_failures),
       inspiration: Number(r.inspiration) === 1,
@@ -2514,6 +2533,16 @@ export function openDatabase(dataDir: string) {
         saveBonus: ex.saveBonus ? { bonus: saveBonus, condition: ex.saveBonus.condition, from: ex.saveBonus.from } : null,
         armor,
         autoSpeed,
+        wildShape: wildRules && druid
+          ? {
+              level: druid.level,
+              ...wildRules,
+              moon,
+              tempHp: moon ? 3 * druid.level : druid.level, // p. 80 ; Cercle de la Lune : le triple (p. 86)
+              hours: Math.floor(druid.level / 2),
+              attacks: beast ? beastAttacks(beast) : [],
+            }
+          : null,
       },
     };
   }
@@ -2931,13 +2960,35 @@ export function openDatabase(dataDir: string) {
     db.prepare(`UPDATE characters SET bardic_die = ?, updated_at = datetime('now') WHERE id = ?`).run(die ? JSON.stringify(die) : null, id);
   }
 
+  /** Forme sauvage en cours (null : forme normale) et formes connues (MdJ 2024 p. 80-81). */
+  function setWildShape(id: string, shape: { form: string } | null) {
+    db.prepare(`UPDATE characters SET wild_shape = ?, updated_at = datetime('now') WHERE id = ?`).run(shape ? JSON.stringify({ form: shape.form }) : null, id);
+  }
+  function setWildForms(id: string, forms: string[]) {
+    const names = [...new Set(forms.map((f) => beastByName(f)?.name).filter((x): x is string => !!x))];
+    db.prepare(`UPDATE characters SET wild_forms = ?, updated_at = datetime('now') WHERE id = ?`).run(JSON.stringify(names), id);
+  }
+
+  /** Les Bêtes de l'annexe B (MdJ 2024 p. 346-359) dans le bestiaire, sauf celles qui y ont déjà une créature du même nom. */
+  function seedBeasts() {
+    tx(() => {
+      for (const { page: _page, ...b } of BEASTS) {
+        if (db.prepare('SELECT 1 FROM creatures WHERE name = ? COLLATE NOCASE').get(b.name)) continue;
+        saveCreature(b);
+      }
+    });
+  }
+
   /** Rage du Barbare en cours ou terminée (MdJ 2024 p. 51). */
   function setCharacterRage(id: string, on: boolean) {
     db.prepare(`UPDATE characters SET rage_active = ?, updated_at = datetime('now') WHERE id = ?`).run(on ? 1 : 0, id);
   }
 
   function updateCharacter(id: string, c: Character): Character | null {
-    if (!getCharacter(id)) return null;
+    const prev = getCharacter(id);
+    if (!prev) return null;
+    // Sous Forme sauvage, la fiche montre la CA et la Vitesse de la Bête : on garde celles saisies du personnage
+    const stored = db.prepare('SELECT ac, speed_m FROM characters WHERE id = ?').get(id) as Row;
     const int = (v: unknown, min = 0, def = 0) =>
       v !== '' && v != null && Number.isFinite(Number(v)) ? Math.max(min, Math.round(Number(v))) : def;
     const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -2968,7 +3019,7 @@ export function openDatabase(dataDir: string) {
         str(c.name).trim() || 'Sans nom', str(c.playerName), raceId, backgroundId, str(c.alignment), int(c.xp),
         int(a.str, 1, 10), int(a.dex, 1, 10), int(a.con, 1, 10), int(a.int, 1, 10), int(a.wis, 1, 10), int(a.cha, 1, 10),
         json(saveProfs), json(skillProfs), json(bonuses),
-        int(c.ac, 0, 10), Math.max(0, Number(c.speedM) || 0), int(c.hpMax, 1, 1),
+        prev.wildShape ? Number(stored.ac) : int(c.ac, 0, 10), prev.wildShape ? Number(stored.speed_m) : Math.max(0, Number(c.speedM) || 0), int(c.hpMax, 1, 1),
         c.hpCurrent == null ? null : int(c.hpCurrent), int(c.hpTemp),
         int(c.hitDiceUsed), Math.min(3, int(c.deathSuccesses)), Math.min(3, int(c.deathFailures)), c.inspiration ? 1 : 0,
         str(c.profWeapons), str(c.profArmor), str(c.profTools), str(c.languages),
@@ -3023,6 +3074,8 @@ export function openDatabase(dataDir: string) {
       }
 
       if (typeof c.rageActive === 'boolean') setCharacterRage(id, c.rageActive);
+      if (Array.isArray(c.wildForms)) setWildForms(id, c.wildForms.map(String));
+      if (c.wildShape !== undefined) setWildShape(id, c.wildShape && beastByName(String(c.wildShape.form)) ? { form: beastByName(String(c.wildShape.form))!.name } : null);
       if (typeof c.acAuto === 'boolean' && typeof c.speedAuto === 'boolean') {
         db.prepare('UPDATE characters SET ac_auto = ?, speed_auto = ? WHERE id = ?').run(c.acAuto ? 1 : 0, c.speedAuto ? 1 : 0, id);
       }
@@ -3143,6 +3196,7 @@ export function openDatabase(dataDir: string) {
   seedSpells();
   fillSpellScaling();
   seedArmors();
+  seedBeasts();
 
   return {
     file: dbFile,
@@ -3184,6 +3238,8 @@ export function openDatabase(dataDir: string) {
     useCharacterResource,
     setCharacterRage,
     setBardicDie,
+    setWildShape,
+    setWildForms,
     setCharacterPortrait,
     linkTemplateToCharacter,
     setItemEquipped,
