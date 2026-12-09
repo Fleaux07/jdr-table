@@ -325,6 +325,7 @@ export type ClientMessage =
   | { type: 'ability/bardic-use'; roll: number } // téléphone : lancer son dé d'Inspiration bardique (résultat du dé physique)
   | { type: 'ability/touch-targets' } // téléphone : créatures à portée de contact (Imposition des mains)
   | { type: 'ability/lay-on-hands'; tokenId: string; hp: number; cure: string[] } // téléphone : Imposition des mains
+  | { type: 'item/equip'; itemId: string; equipped: boolean } // téléphone : enfiler / retirer une armure ou un bouclier
   | { type: 'cast/target'; letter: string }
   | { type: 'cast/slot'; level: number } // niveau de l'emplacement dépensé (sort du 1er niveau ou plus)
   | { type: 'cast/attack'; d20: number; bonus: number }
@@ -1157,8 +1158,10 @@ export interface Character {
   saveProfs: Ability[]; // sauvegardes maîtrisées
   skillProfs: Partial<Record<SkillKey, 1 | 2>>; // 1 = maîtrise, 2 = expertise
   bonuses: Record<string, number>; // bonus divers : { "initiative": 1, "save:wis": 1, "skill:stealth": 2 }
-  ac: number;
-  speedM: number;
+  ac: number; // CA de la fiche : calculée si acAuto (armure équipée, MdJ 2024 p. 219), sinon saisie
+  speedM: number; // Vitesse : calculée si speedAuto, sinon saisie
+  acAuto: boolean;
+  speedAuto: boolean;
   hpMax: number;
   hpCurrent: number | null; // null = PV au maximum
   hpTemp: number;
@@ -1236,7 +1239,21 @@ export interface Character {
     hpBonus: { n: number; from: string }[]; // PV max en plus (déjà comptés ou non : le MJ compare avec le PV max saisi)
     halfProficiencyFrom: string | null; // Touche-à-tout : déjà ajouté aux compétences non maîtrisées
     saveBonus: { bonus: number; condition: string; from: string } | null; // Aura de protection : déjà ajoutée aux sauvegardes
+    armor: ArmorState; // CA d'après l'armure et le bouclier équipés (MdJ 2024 p. 219)
+    autoSpeed: { m: number | null; formula: string; notApplied: string[] }; // Vitesse calculée (null : pas d'espèce)
   };
+}
+
+/** Ce que l'armure et le bouclier équipés donnent (MdJ 2024 p. 12, 219). */
+export interface ArmorState {
+  ac: number; // CA calculée
+  formula: string; // « Cotte de mailles 16 + Bouclier 2 + Défense 1 »
+  worn: string | null; // armure portée
+  shield: string | null; // bouclier porté
+  untrained: string | null; // armure portée sans formation : Désavantage For/Dex, pas de sorts
+  stealthDisadvantage: string | null; // armure qui impose le Désavantage en Discrétion
+  strPenalty: string | null; // Force insuffisante : Vitesse −3 m
+  warnings: string[];
 }
 
 /** Un trait d'espèce à zone, prêt à lancer (ex. Souffle : « 1d10 feu », DD 12, Cône 4,50 m ou Ligne 9 m). */

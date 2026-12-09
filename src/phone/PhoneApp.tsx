@@ -3,6 +3,7 @@ import { ABILITY_LIST, COIN_LABELS, FEATURE_SOURCE_LABELS, abilityShort, meters,
 import { useCharacterSheet } from '../net/useSync';
 import { SKILLS, type Character, type CharacterResource, type ClientMessage, type SkillKey, type TouchTarget } from '../shared/types';
 import { classActions } from '../shared/classActions';
+import { armorOfItem } from '../shared/armor';
 import { CastFlow, NumberGrid } from './CastFlow';
 import { PhoneSpellCard } from './PhoneSpellCard';
 import { PhoneTurnBanner } from './PhoneTurn';
@@ -52,7 +53,7 @@ export function PhoneApp({ code }: { code: string }) {
         {tab === 'combat' && <CombatTab c={c} send={send} touchTargets={touchTargets} />}
         {tab === 'sorts' && <SpellsTab c={c} send={send} code={code} />}
         {tab === 'competences' && <SkillsTab c={c} />}
-        {tab === 'sac' && <BagTab c={c} />}
+        {tab === 'sac' && <BagTab c={c} send={send} />}
         {tab === 'perso' && <PersoTab c={c} />}
       </main>
       {turn?.needsInitiative && <PhoneTurnBanner turn={turn} send={send} />}
@@ -129,6 +130,7 @@ function CombatTab({ c, send, touchTargets }: { c: Character; send: (m: ClientMe
         <Box label="Vitesse" value={meters(c.speedM)} />
         <Box label="Maîtrise" value={signed(d.proficiencyBonus)} />
       </div>
+      <ArmorNotes c={c} />
       <H>Caractéristiques</H>
       <div className="ph-abilities">
         {ABILITY_LIST.map((a) => (
@@ -534,6 +536,7 @@ function SpellsTab({ c, send, code }: { c: Character; send: (m: ClientMessage) =
   return (
     <>
       {c.rageActive && <p className="ph-note">😡 Tu es en Rage : pas de sorts ni de Concentration (MdJ 2024 p. 51).</p>}
+      {d.armor.untrained && <p className="ph-note ph-warn">🛡️ « {d.armor.untrained} » sans formation : pas de sorts (MdJ 2024 p. 219).</p>}
       <div className="ph-boxes">
         <Box label="Caractéristique" value={abilityShort(d.spellAbility) || '—'} />
         <Box label="DD des sorts" value={d.spellSaveDc ?? '—'} />
@@ -635,7 +638,33 @@ function SkillsTab({ c }: { c: Character }) {
   );
 }
 
-function BagTab({ c }: { c: Character }) {
+/** Armure portée et ce qu'elle impose (MdJ 2024 p. 219). */
+function ArmorNotes({ c }: { c: Character }) {
+  const a = c.derived.armor;
+  const worn = [a.worn, a.shield].filter(Boolean).join(' + ');
+  return (
+    <>
+      {worn && (
+        <p className="ph-note">
+          🛡️ {worn}
+          {c.acAuto ? ` : CA ${a.ac}` : ''}
+        </p>
+      )}
+      {a.untrained && (
+        <p className="ph-note ph-warn">⚠️ Sans formation à cette armure : Désavantage aux Tests d20 de Force et de Dextérité, pas de sorts.</p>
+      )}
+      {a.stealthDisadvantage && <p className="ph-note">Discrétion : Désavantage ({a.stealthDisadvantage}).</p>}
+      {a.strPenalty && <p className="ph-note ph-warn">⚠️ {a.strPenalty.replace(/ (MdJ.*)$/, '')}.</p>}
+      {a.warnings
+        .filter((w) => !w.includes('sans formation (')) // déjà dit plus haut
+        .map((w) => (
+          <p key={w} className="ph-note ph-warn">⚠️ {w}</p>
+        ))}
+    </>
+  );
+}
+
+function BagTab({ c, send }: { c: Character; send: (m: ClientMessage) => void }) {
   return (
     <>
       <div className="ph-coins">
@@ -652,7 +681,17 @@ function BagTab({ c }: { c: Character }) {
           <li key={i}>
             {it.quantity !== 1 && <b>{it.quantity}× </b>}
             {it.name}
-            {it.equipped && <span className="ph-pill">équipé</span>}
+            {armorOfItem(it.name) ? (
+              <button
+                className={`ph-equip${it.equipped ? ' on' : ''}`}
+                onClick={() => send({ type: 'item/equip', itemId: it.id, equipped: !it.equipped })}
+                title={it.equipped ? 'Retirer' : 'Équiper (une seule armure et un seul bouclier à la fois)'}
+              >
+                {it.equipped ? '🛡️ équipé' : 'Équiper'}
+              </button>
+            ) : (
+              it.equipped && <span className="ph-pill">équipé</span>
+            )}
           </li>
         ))}
       </ul>

@@ -1,5 +1,5 @@
-// Ce que les aptitudes, traits d'espèce et dons apportent aux valeurs de combat (lot 5). La CA et la Vitesse restent
-// celles saisies : l'armure portée n'est pas suivie, le MJ applique la valeur qui convient d'un clic.
+// Ce que les aptitudes, traits d'espèce et dons apportent aux valeurs de combat (lot 5), et la CA d'après l'armure
+// équipée (MdJ 2024 p. 219). Avec « CA calculée » / « Vitesse calculée » décochés, le MJ applique la valeur d'un clic.
 
 import type { Character } from '../shared/types';
 
@@ -11,7 +11,34 @@ export function ComputedPanel({ c, baseSpeed, update }: { c: Character; baseSpee
   const base = baseSpeed;
   const lines: React.ReactNode[] = [];
 
-  for (const u of d.unarmoredAc) {
+  const a = d.armor;
+  lines.push(
+    <li key="armor">
+      <b>CA {a.ac}</b> d'après l'équipement : {a.formula}
+      {!a.worn && !a.shield && <span className="muted"> (ni armure ni bouclier équipés)</span>}{' '}
+      {!c.acAuto && c.ac !== a.ac && (
+        <button className="ghost small" onClick={() => update({ ac: a.ac })} title="Mettre cette valeur dans Classe d'armure">
+          Appliquer
+        </button>
+      )}
+    </li>,
+  );
+  for (const w of a.warnings) {
+    lines.push(
+      <li key={`w-${w}`} className="cs-warn">
+        ⚠️ {w}
+      </li>,
+    );
+  }
+  if (a.strPenalty) lines.push(<li key="str" className="cs-warn">⚠️ {a.strPenalty}</li>);
+  if (a.stealthDisadvantage) {
+    lines.push(
+      <li key="stealth">
+        <b>Discrétion : Désavantage</b> · <span className="muted">{a.stealthDisadvantage} (MdJ 2024 p. 219)</span>
+      </li>,
+    );
+  }
+  for (const u of c.acAuto ? [] : d.unarmoredAc) {
     lines.push(
       <li key={`ac-${u.from}`} title={u.from}>
         <b>CA sans armure {u.ac}</b> ({u.formula}
@@ -24,7 +51,14 @@ export function ComputedPanel({ c, baseSpeed, update }: { c: Character; baseSpee
       </li>,
     );
   }
-  if (d.speedBonuses.length) {
+  if (c.speedAuto) {
+    lines.push(
+      <li key="speed-auto">
+        <b>Vitesse {d.autoSpeed.m != null ? m(d.autoSpeed.m) : '(saisie)'}</b> · <span className="muted">{d.autoSpeed.formula}</span>
+        {d.autoSpeed.notApplied.length > 0 && <span className="muted"> · non compté : {d.autoSpeed.notApplied.join(', ')}</span>}
+      </li>,
+    );
+  } else if (d.speedBonuses.length) {
     const total = d.speedBonuses.reduce((n, b) => n + b.m, 0);
     lines.push(
       <li key="speed">

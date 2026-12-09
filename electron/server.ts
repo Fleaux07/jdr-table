@@ -23,6 +23,7 @@ import type {
 import type { Db } from './db.js';
 import { CastManager } from './cast.js';
 import { classActions } from '../src/shared/classActions.js';
+import { armorOfItem } from '../src/shared/armor.js';
 import { inspectCampaign, stagePendingImport } from './campaignFile.js';
 import { isDead, SPELL_FX, type AreaShape } from '../src/shared/types.js';
 import { concentrationDc, type CombatEventMap } from './combat.js';
@@ -724,6 +725,37 @@ export async function startServer(opts: ServerOptions) {
     if (t.characterId && t.characterId !== characterId) characterChanged(t.characterId);
   }
 
+  /**
+   * Le joueur enfile ou retire une armure ou un bouclier de son équipement. Une seule armure et un seul bouclier à la fois
+   * (MdJ 2024 p. 219) : en enfiler un retire l'autre. Le temps nécessaire est rappelé, et le MJ est prévenu pendant un combat.
+   */
+  function equipArmor(characterId: string, rowId: string, on: boolean) {
+    const c = db.getCharacter(characterId);
+    const item = c?.items.find((i) => i.id === rowId);
+    const a = item ? armorOfItem(item.name) : null;
+    if (!c || !item || !a || item.equipped === on) return;
+    const shield = a.armor.category === 'bouclier';
+    if (on) {
+      for (const o of c.items) {
+        const oa = o.equipped && o.id !== rowId ? armorOfItem(o.name) : null;
+        if (oa && (oa.armor.category === 'bouclier') === shield) db.setItemEquipped(characterId, o.id, false);
+      }
+    }
+    db.setItemEquipped(characterId, rowId, on);
+    const after = db.getCharacter(characterId);
+    characterChanged(characterId);
+    // MdJ 2024 p. 219 : temps pour enfiler / retirer
+    const time = shield
+      ? "l'action Utilisation"
+      : ({ legere: '1 minute', intermediaire: on ? '5 minutes' : '1 minute', lourde: on ? '10 minutes' : '5 minutes' } as const)[a.armor.category as 'legere'];
+    const verb = on ? (shield ? 'prend' : 'enfile') : shield ? 'pose' : 'retire';
+    casts.onNotice?.(characterId, `${on ? '🛡️' : '👕'} « ${item.name} » ${on ? 'équipé' : 'retiré'} : CA ${after?.derived.armor.ac ?? '?'}. Cela prend ${time} (MdJ 2024 p. 219).`);
+    const t = store.scene.tokens.find((x) => x.characterId === characterId);
+    if (t && store.scene.combat) {
+      pushAlert({ kind: 'aptitude', tokenId: t.id, name: t.name, round: store.scene.combat.round, text: `🛡️ ${verb} « ${item.name} » (${time}) : CA ${after?.derived.armor.ac ?? '?'}${after && !after.acAuto ? ' calculée (la fiche garde la CA saisie)' : ''}.` });
+    }
+  }
+
   /** Le joueur lance son dé d'Inspiration bardique (son dé physique) : le dé est dépensé, le MJ voit le bonus. */
   function useBardicDie(characterId: string, roll: number) {
     const c = db.getCharacter(characterId);
@@ -961,6 +993,8 @@ export async function startServer(opts: ServerOptions) {
         }
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/touch-targets') {
         send(ws, { type: 'touch-targets', targets: touchTargets(client.characterId) });
+      } else if (client?.role === 'sheet' && client.characterId && msg.type === 'item/equip') {
+        if (typeof msg.itemId === 'string') equipArmor(client.characterId, msg.itemId, msg.equipped === true);
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/lay-on-hands') {
         if (typeof msg.tokenId === 'string' && Array.isArray(msg.cure)) layOnHands(client.characterId, msg.tokenId, Number(msg.hp), msg.cure.map(String));
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/bardic-use') {
@@ -984,6 +1018,10 @@ export async function startServer(opts: ServerOptions) {
           const character = db.getCharacter(id);
           // MdJ 2024 p. 51 : pendant la Rage, on ne peut pas lancer de sorts.
           if (character?.rageActive) casts.onNotice?.(id, "Tu es en Rage : tu ne peux pas lancer de sorts (MdJ 2024 p. 51). Mets fin à ta Rage d'abord.");
+          // MdJ 2024 p. 219 : en armure sans formation, on ne peut pas lancer de sorts
+          else if (character?.derived.armor.untrained) {
+            casts.onNotice?.(id, `Tu portes « ${character.derived.armor.untrained} » sans y être formé : tu ne peux pas lancer de sorts (MdJ 2024 p. 219).`);
+          }
           else if (character && typeof msg.spellId === 'string') casts.start(character, msg.spellId);
         } else if (msg.type === 'attack/start') {
           const character = db.getCharacter(id);

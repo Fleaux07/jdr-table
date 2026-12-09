@@ -55,10 +55,12 @@ import {
   type LinkedTokenField,
   type TokenTemplate,
   type Token,
+  type ArmorState,
 } from '../src/shared/types.js';
 import { guessScaling } from '../src/shared/spellScaling.js';
 import { imageSize } from './imageSize.js';
 import { CLASS_FEATURES } from './classFeatures.js';
+import { ARMORS, ARMOR_CATEGORY_LABELS, armorOfItem, trainedFor, type ArmorCategory } from '../src/shared/armor.js';
 import { BACKGROUNDS, CLASSES, FEATS, RACES, SPELLS } from './seed.js';
 
 /**
@@ -701,6 +703,12 @@ const MIGRATIONS: string[] = [
   // v27 : dé d'Inspiration bardique reçu d'un Barde (MdJ 2024 p. 59) : {"die":"d8","from":"Lyra"} ou NULL
   `
   ALTER TABLE characters ADD COLUMN bardic_die TEXT;
+  `,
+
+  // v28 : CA et Vitesse calculées d'après l'armure équipée (MdJ 2024 p. 219). Fiches existantes : valeurs saisies gardées
+  `
+  ALTER TABLE characters ADD COLUMN ac_auto INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE characters ADD COLUMN speed_auto INTEGER NOT NULL DEFAULT 0;
   `,
 ];
 
@@ -2083,6 +2091,127 @@ export function openDatabase(dataDir: string) {
     }));
   }
 
+  /**
+   * CA d'après l'armure et le bouclier équipés (MdJ 2024 p. 12, 219, 364).
+   * - Une seule méthode de calcul de la CA de base ; une seule armure et un seul bouclier à la fois (p. 12, 219).
+   * - Armure portée : CA de la table + modificateur de Dex (limité à 2 en armure intermédiaire, aucun en armure lourde).
+   * - Sans armure : 10 + Dex, ou une Défense sans armure (p. 51, 127…).
+   * - Bouclier : +2, seulement avec la formation (p. 219).
+   */
+  function armorStateOf(
+    items: CharacterItem[], training: string[], featNames: string[], abilities: Record<Ability, number>, mods: Record<Ability, number>,
+    unarmored: { abilities: Ability[]; shield: boolean; from: string }[],
+  ): ArmorState {
+    const worn = items.filter((i) => i.equipped).flatMap((i) => {
+      const a = armorOfItem(i.name);
+      return a ? [{ ...a, label: i.name }] : [];
+    });
+    const bodies = worn.filter((w) => w.armor.category !== 'bouclier');
+    const shields = worn.filter((w) => w.armor.category === 'bouclier');
+    const warnings: string[] = [];
+    // MdJ 2024 p. 219 : « pas plus d'une armure et un bouclier à la fois »
+    if (bodies.length > 1) warnings.push(`Plusieurs armures équipées : seule « ${bodies[0].label} » compte (une seule à la fois, MdJ 2024 p. 219)`);
+    if (shields.length > 1) warnings.push(`Plusieurs boucliers équipés : un seul compte (MdJ 2024 p. 219)`);
+    const body = bodies[0] ?? null;
+    const shield = shields[0] ?? null;
+    const parts: string[] = [];
+    let ac: number;
+    if (body) {
+      // MdJ 2024 p. 206, Maître des armures intermédiaires : +3 au lieu de +2 avec une Dextérité de 16 ou plus
+      const agile = body.armor.category === 'intermediaire' && featNames.includes('Maître des armures intermédiaires') && abilities.dex >= 16;
+      const cap = agile ? 3 : body.armor.dexMax;
+      const dex = cap == null ? mods.dex : Math.min(mods.dex, cap);
+      ac = body.armor.ac + body.magic + dex;
+      parts.push(`${body.label} ${body.armor.ac + body.magic}`);
+      if (cap !== 0) parts.push(`Dex ${dex >= 0 ? '+' : '−'}${Math.abs(dex)}${cap != null && mods.dex > cap ? ` (max ${cap}${agile ? ', Maître des armures intermédiaires' : ''})` : ''}`);
+    } else {
+      // Interprétation (pas dans le livre) : p. 12, le joueur choisit sa formule ; l'appli prend la plus haute permise
+      const options = [
+        { ac: 10 + mods.dex, label: `10 + Dex` },
+        ...unarmored
+          .filter((u) => u.shield || !shield)
+          .map((u) => ({ ac: 10 + u.abilities.reduce((n, a) => n + mods[a], 0), label: `${u.from} (10 + ${u.abilities.map((a) => ABILITY_SHORT[a]).join(' + ')})` })),
+      ];
+      const best = options.reduce((a, b) => (b.ac > a.ac ? b : a));
+      ac = best.ac;
+      parts.push(`${best.label} = ${best.ac}`);
+    }
+    const trained = (c: ArmorCategory) => trainedFor(c, training);
+    if (shield) {
+      if (trained('bouclier')) {
+        ac += shield.armor.ac + shield.magic;
+        parts.push(`${shield.label} +${shield.armor.ac + shield.magic}`);
+      } else warnings.push(`${shield.label} sans formation aux boucliers : aucun bonus à la CA (MdJ 2024 p. 219)`);
+    }
+    // MdJ 2024 p. 209, Défense : +1 à la CA en armure légère, intermédiaire ou lourde
+    if (body && featNames.includes('Défense')) {
+      ac += 1;
+      parts.push('Défense +1');
+    }
+    const untrained = body && !trained(body.armor.category) ? body.label : null;
+    if (untrained) {
+      warnings.push(`« ${untrained} » sans formation (${ARMOR_CATEGORY_LABELS[body!.armor.category]}) : Désavantage aux Tests d20 de Force et de Dextérité, et pas de sorts (MdJ 2024 p. 219)`);
+    }
+    const strPenalty =
+      body?.armor.str && abilities.str < body.armor.str ? `Force ${body.armor.str} requise pour « ${body.label} » : Vitesse −3 m (MdJ 2024 p. 219)` : null;
+    return {
+      ac,
+      formula: parts.join(' + '),
+      worn: body?.label ?? null,
+      shield: shield?.label ?? null,
+      untrained,
+      stealthDisadvantage: body?.armor.stealth ? body.label : null,
+      strPenalty,
+      warnings,
+    };
+  }
+
+  /** Vitesse : celle de l'espèce + les bonus dont la condition est remplie, − 3 m si la Force manque (MdJ 2024 p. 219). */
+  function autoSpeedOf(raceId: string | null, armor: ArmorState, bonuses: { m: number; condition: string; from: string }[]) {
+    const race = raceId ? (db.prepare('SELECT speed_m FROM races WHERE id = ?').get(raceId) as Row | undefined) : undefined;
+    const notApplied: string[] = [];
+    if (!race || !Number(race.speed_m)) return { m: null, formula: "Pas d'espèce : Vitesse saisie", notApplied };
+    const heavy = !!armor.worn && armorOfItem(armor.worn)?.armor.category === 'lourde';
+    let m = Number(race.speed_m);
+    const parts = [`espèce ${String(m).replace('.', ',')} m`];
+    const mText = (x: number) => `${String(x).replace('.', ',')} m`;
+    for (const b of bonuses) {
+      // Conditions connues : « sans armure lourde » (p. 52, 134), « sans armure ni bouclier » (p. 103)
+      const ok = b.condition === '' || (b.condition === 'sans armure lourde' && !heavy) || (b.condition === 'sans armure ni bouclier' && !armor.worn && !armor.shield);
+      if (ok) {
+        m += b.m;
+        parts.push(`${b.from} +${mText(b.m)}`);
+      } else notApplied.push(`${b.from} (+${mText(b.m)}, ${b.condition})`);
+    }
+    if (armor.strPenalty) m = Math.max(0, m - 3);
+    return { m, formula: parts.join(' + ') + (armor.strPenalty ? ' − 3 m (Force insuffisante)' : ''), notApplied };
+  }
+
+  /** Les armures et le bouclier du livre dans le catalogue d'objets (MdJ 2024 p. 219). Ce qui est déjà rempli à la main est gardé. */
+  function seedArmors() {
+    tx(() => {
+      for (const a of ARMORS) {
+        const id = findOrCreate('items', a.name);
+        const dex = a.category === 'bouclier' ? '' : a.dexMax == null ? ' + modificateur de Dex' : a.dexMax === 0 ? '' : ` + modificateur de Dex (max ${a.dexMax})`;
+        const props = [
+          ARMOR_CATEGORY_LABELS[a.category],
+          a.category === 'bouclier' ? `CA +${a.ac}` : `CA ${a.ac}${dex}`,
+          a.str ? `For ${a.str}` : '',
+          a.stealth ? 'Discrétion : Désavantage' : '',
+        ].filter(Boolean).join(', ');
+        db.prepare(
+          `UPDATE items SET
+             category = CASE WHEN category = '' THEN ? ELSE category END,
+             weight_kg = COALESCE(weight_kg, ?),
+             cost = CASE WHEN cost = '' THEN ? ELSE cost END,
+             properties = CASE WHEN properties = '' THEN ? ELSE properties END,
+             source = CASE WHEN source = '' THEN 'MdJ 2024 p. 219' ELSE source END
+           WHERE id = ?`,
+        ).run('armure', a.weightKg, a.cost, props, id);
+      }
+    });
+  }
+
   function getCharacter(id: string): Character | null {
     const r = db
       .prepare(
@@ -2261,6 +2390,11 @@ export function openDatabase(dataDir: string) {
       (n, e) => n + (e.type === 'initiative' ? (e.bonus === 'maitrise' ? pb : Number(e.bonus) || 0) : 0),
       0,
     );
+    const ex0 = grants.extra;
+    const armor = armorStateOf(items, [...grants.armor.map((a) => a.name), String(r.prof_armor)], feats.map((f) => f.row.name), finalAbilities, mods, ex0.unarmored);
+    const autoSpeed = autoSpeedOf(r.race_id as string | null, armor, ex0.speedBonuses);
+    const acAuto = Number(r.ac_auto) === 1;
+    const speedAuto = Number(r.speed_auto) === 1;
 
     return {
       id: String(r.id),
@@ -2287,8 +2421,10 @@ export function openDatabase(dataDir: string) {
       saveProfs,
       skillProfs,
       bonuses,
-      ac: Number(r.ac),
-      speedM: Number(r.speed_m),
+      ac: acAuto ? armor.ac : Number(r.ac),
+      speedM: speedAuto && autoSpeed.m != null ? autoSpeed.m : Number(r.speed_m),
+      acAuto,
+      speedAuto,
       hpMax: Number(r.hp_max),
       hpCurrent: r.hp_current == null ? null : Number(r.hp_current),
       hpTemp: Number(r.hp_temp),
@@ -2376,6 +2512,8 @@ export function openDatabase(dataDir: string) {
         hpBonus: ex.hpBonus,
         halfProficiencyFrom: ex.halfProficiencyFrom,
         saveBonus: ex.saveBonus ? { bonus: saveBonus, condition: ex.saveBonus.condition, from: ex.saveBonus.from } : null,
+        armor,
+        autoSpeed,
       },
     };
   }
@@ -2736,10 +2874,18 @@ export function openDatabase(dataDir: string) {
   /** Nouvelle fiche vierge. */
   function createBlankCharacter(name: string): string {
     const id = newId();
-    db.prepare('INSERT INTO characters (id, name, access_code) VALUES (?, ?, ?)').run(
+    // Nouvelle fiche : CA et Vitesse calculées d'après l'armure équipée et l'espèce
+    db.prepare('INSERT INTO characters (id, name, access_code, ac_auto, speed_auto) VALUES (?, ?, ?, 1, 1)').run(
       id, name.trim() || 'Nouveau personnage', newAccessCode(),
     );
     return id;
+  }
+
+  /** Objet équipé ou non (ligne de l'équipement du personnage). */
+  function setItemEquipped(characterId: string, rowId: string, equipped: boolean): boolean {
+    const r = db.prepare('UPDATE character_items SET equipped = ? WHERE id = ? AND character_id = ?').run(equipped ? 1 : 0, rowId, characterId);
+    if (r.changes) db.prepare(`UPDATE characters SET updated_at = datetime('now') WHERE id = ?`).run(characterId);
+    return r.changes > 0;
   }
 
   function deleteCharacter(id: string) {
@@ -2877,6 +3023,9 @@ export function openDatabase(dataDir: string) {
       }
 
       if (typeof c.rageActive === 'boolean') setCharacterRage(id, c.rageActive);
+      if (typeof c.acAuto === 'boolean' && typeof c.speedAuto === 'boolean') {
+        db.prepare('UPDATE characters SET ac_auto = ?, speed_auto = ? WHERE id = ?').run(c.acAuto ? 1 : 0, c.speedAuto ? 1 : 0, id);
+      }
       if (c.bardicDie !== undefined) setBardicDie(id, c.bardicDie && typeof c.bardicDie.die === 'string' ? { die: c.bardicDie.die, from: String(c.bardicDie.from ?? '') } : null);
       // Ressources : seules les utilisations dépensées (le maximum se recalcule)
       if (Array.isArray(c.resources)) {
@@ -2993,6 +3142,7 @@ export function openDatabase(dataDir: string) {
   seedBackgrounds();
   seedSpells();
   fillSpellScaling();
+  seedArmors();
 
   return {
     file: dbFile,
@@ -3036,6 +3186,7 @@ export function openDatabase(dataDir: string) {
     setBardicDie,
     setCharacterPortrait,
     linkTemplateToCharacter,
+    setItemEquipped,
     getSpell,
     listSpells,
     createSpell,

@@ -737,6 +737,7 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--accen
 .cs-race .cs-feat.locked { opacity: 0.55; }
 .cs-option { margin: 4px 0 6px 10px; padding-left: 8px; border-left: 2px solid var(--border, #555); }
 .cs-effects { margin: 4px 0; padding-left: 18px; }
+.cs-warn { color: var(--danger, #e57373); }
 
 /* Renvoi au Manuel des joueurs (BookRef) */
 .book-ref .book-btn { padding: 0 4px; margin-left: 4px; font-size: inherit; }
@@ -769,3 +770,9 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--accen
 .ph-res-amount { display: flex; align-items: center; gap: 10px; }
 .ph-res-step { width: 34px; height: 34px; border-radius: 50%; padding: 0; font-weight: 700; }
 .hp-rage { color: #e74c3c; margin: 2px 0; }
+.ph-warn { color: var(--danger); }
+.ph-equip {
+  margin-left: auto; font-size: 0.78rem; padding: 3px 10px; border-radius: 12px; border: 1px solid var(--border);
+  background: transparent; color: var(--muted);
+}
+.ph-equip.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); border-color: var(--accent); font-weight: 600; }

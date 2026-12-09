@@ -10,6 +10,7 @@ import { SpellCompendium } from './SpellCompendium';
 import { SpellProgression } from './SpellProgression';
 import { ResourcesPanel } from './ResourcesPanel';
 import { ComputedPanel } from './ComputedPanel';
+import { ARMORS } from '../shared/armor';
 import {
   ALIGNMENTS,
   SKILLS,
@@ -504,9 +505,17 @@ export function CharacterSheet({
 
       <Section title="Combat">
         <div className="cs-grid">
-          <Num label="Classe d'armure" value={c.ac} onChange={(v) => update({ ac: v })} />
+          {c.acAuto ? (
+            <Calc label="Classe d'armure" value={d.armor.ac} title={`Calculée d'après l'équipement : ${d.armor.formula}`} />
+          ) : (
+            <Num label="Classe d'armure" value={c.ac} onChange={(v) => update({ ac: v })} />
+          )}
           <Calc label="Initiative" value={signed(d.initiative)} />
-          <Num label="Vitesse (m)" value={c.speedM} step={1.5} onChange={(v) => update({ speedM: v })} />
+          {c.speedAuto && d.autoSpeed.m != null ? (
+            <Calc label="Vitesse (m)" value={String(d.autoSpeed.m).replace('.', ',')} title={`Calculée : ${d.autoSpeed.formula}`} />
+          ) : (
+            <Num label="Vitesse (m)" value={c.speedM} step={1.5} onChange={(v) => update({ speedM: v })} />
+          )}
           <Calc label="Bonus de maîtrise" value={signed(d.proficiencyBonus)} title={`Calculé : niveau ${d.level}`} />
           <Num label="PV max" value={c.hpMax} min={1} onChange={(v) => update({ hpMax: v })} />
           <label className="cs-field num" title="Vide = PV au maximum">
@@ -517,6 +526,20 @@ export function CharacterSheet({
           <Calc label="Dés de vie" value={d.hitDice || '—'} />
           <Num label="Dés de vie utilisés" value={c.hitDiceUsed} onChange={(v) => update({ hitDiceUsed: v })} />
           <Calc label="Perception passive" value={d.passivePerception} />
+        </div>
+        <div className="row">
+          <label className="check" title="CA = armure et bouclier cochés « équipé » dans l'Équipement (MdJ 2024 p. 219), ou CA sans armure. Décoché : la CA saisie.">
+            <input type="checkbox" checked={c.acAuto} onChange={(e) => update({ acAuto: e.target.checked, ac: d.armor.ac })} />
+            CA calculée
+          </label>
+          <label className="check" title="Vitesse = celle de l'espèce + bonus des aptitudes, − 3 m si la Force manque pour l'armure (MdJ 2024 p. 219). Décoché : la Vitesse saisie.">
+            <input
+              type="checkbox"
+              checked={c.speedAuto}
+              onChange={(e) => update({ speedAuto: e.target.checked, ...(d.autoSpeed.m != null ? { speedM: d.autoSpeed.m } : {}) })}
+            />
+            Vitesse calculée
+          </label>
         </div>
         <div className="row">
           <label className="check" title="MdJ 2024 p. 368 : dépensez-la pour rejouer aussitôt un dé que vous venez de lancer (nouveau jet conservé). On l'a ou pas : elle ne se cumule pas.">
@@ -678,6 +701,14 @@ export function CharacterSheet({
             </label>
           ))}
         </div>
+        <datalist id="cs-armors">
+          {ARMORS.map((a) => (
+            <option key={a.name} value={a.name} />
+          ))}
+        </datalist>
+        <p className="muted small">
+          Armure et bouclier cochés « équipé » : la CA se calcule (MdJ 2024 p. 219). Bonus magique : « +1 » à la fin du nom (« Bouclier +1 »).
+        </p>
         <Rows<CharacterItem>
           items={c.items}
           onChange={(items) => update({ items })}
@@ -686,7 +717,7 @@ export function CharacterSheet({
           render={(it, set) => (
             <>
               <input type="number" className="tiny" min={0} value={it.quantity} onChange={(e) => set({ quantity: toNum(e.target.value) })} title="Quantité" />
-              <LazyInput className="grow" placeholder="Objet" value={it.name} onCommit={(v) => set({ name: v })} />
+              <LazyInput className="grow" placeholder="Objet" list="cs-armors" value={it.name} onCommit={(v) => set({ name: v })} />
               <label className="inline" title="Équipé / porté">
                 <input type="checkbox" checked={it.equipped} onChange={(e) => set({ equipped: e.target.checked })} />
                 équipé
