@@ -58,6 +58,7 @@ interface CastSource {
   onlyUndead?: boolean; // zone : seuls les Morts-vivants (Renvoi des morts-vivants)
   failStates?: string[]; // états posés sur une cible qui rate son jet de sauvegarde
   resourceKey?: string; // ressource dépensée au lancement, rendue si on annule avant tout résultat
+  resourceCost?: number; // points dépensés (1 par défaut ; Décharge élémentaire : 2)
   bardicDie?: string; // Inspiration bardique : dé donné à la cible
 }
 
@@ -177,7 +178,7 @@ export class CastManager {
   /** Les PV d'un pion ont changé (dégâts) : la carte doit être renvoyée. */
   onStateChanged: (() => void) | null = null;
   /** Une aptitude annulée avant tout résultat : l'utilisation dépensée est rendue. */
-  onRefund: ((characterId: string, resourceKey: string) => void) | null = null;
+  onRefund: ((characterId: string, resourceKey: string, amount: number) => void) | null = null;
   /** Inspiration bardique donnée à un pion (MdJ 2024 p. 59). */
   onBardic: ((fromCharacterId: string, fromName: string, tokenId: string, die: string) => void) | null = null;
 
@@ -502,10 +503,10 @@ export class CastManager {
    * pu commencer (pion absent de la carte) : le serveur ne dépense alors rien.
    */
   startClassAction(character: Character, a: ClassAction): boolean {
-    return this.begin(character, 0, {
-      kind: 'spell',
+    return this.begin(character, a.attackBonus ?? 0, {
+      kind: a.attackBonus != null ? 'weapon' : 'spell',
       name: a.name,
-      icon: '✝️',
+      icon: a.attackBonus != null ? '👊' : '✝️',
       rangeM: a.rangeM,
       damage: a.damage,
       fx: a.fx,
@@ -528,6 +529,7 @@ export class CastManager {
       onlyUndead: a.onlyUndead,
       failStates: a.failStates,
       resourceKey: a.resourceKey,
+      resourceCost: a.cost ?? 1,
       bardicDie: a.bardicDie,
     });
   }
@@ -578,7 +580,7 @@ export class CastManager {
     const old = this.session(character.id);
     if (old) {
       this.remove(old);
-      if (old.spell.resourceKey && old.results.length === 0 && old.step !== 'done') this.onRefund?.(old.characterId, old.spell.resourceKey);
+      if (old.spell.resourceKey && old.results.length === 0 && old.step !== 'done') this.onRefund?.(old.characterId, old.spell.resourceKey, old.spell.resourceCost ?? 1);
     }
 
     const s: Session = {
@@ -844,7 +846,7 @@ export class CastManager {
     } else {
       this.remove(s);
       // Aptitude annulée avant tout résultat : son utilisation est rendue.
-      if (s.spell.resourceKey && s.results.length === 0 && s.step !== 'done') this.onRefund?.(s.characterId, s.spell.resourceKey);
+      if (s.spell.resourceKey && s.results.length === 0 && s.step !== 'done') this.onRefund?.(s.characterId, s.spell.resourceKey, s.spell.resourceCost ?? 1);
     }
     this.changed();
   }

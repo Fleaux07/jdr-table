@@ -336,7 +336,7 @@ export type ClientMessage =
   | { type: 'resource/use'; key: string; amount: number } // téléphone : dépenser (> 0) ou rendre (< 0) une ressource d'aptitude
   | { type: 'ability/second-wind'; d10: number } // téléphone : Second souffle du Guerrier, résultat du d10 physique
   | { type: 'ability/rage'; on: boolean } // téléphone : entrer en Rage (dépense une Rage) ou y mettre fin
-  | { type: 'ability/class'; actionId: string } // téléphone : effet d'aptitude lancé comme un sort (Conduit divin…)
+  | { type: 'ability/class'; actionId: string; rolls?: number[] } // téléphone : effet d'aptitude lancé comme un sort (Conduit divin…)
   | { type: 'ability/bardic-use'; roll: number } // téléphone : lancer son dé d'Inspiration bardique (résultat du dé physique)
   | { type: 'ability/touch-targets' } // téléphone : créatures à portée de contact (Imposition des mains)
   | { type: 'ability/lay-on-hands'; tokenId: string; hp: number; cure: string[] } // téléphone : Imposition des mains

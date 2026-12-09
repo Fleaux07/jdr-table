@@ -4475,6 +4475,7 @@ const RESOURCES: Record<string, Record<string, Res[]>> = {
   },
   'class:moine': {
     'Credo du moine': [res('credo', 'Points de Credo', { scale: 'Points de Credo' }, 'repos_court')],
+    'Métabolisme surnaturel': [once('metabolisme', 'Métabolisme surnaturel')], // MdJ 2024 p. 128
     'Déluge de soins et de meurtrissures': [modUses('deluge_soins', 'Déluge de soins et de meurtrissures', 'wis')],
     'Plénitude physique': [modUses('plenitude', 'Plénitude physique', 'wis')],
   },

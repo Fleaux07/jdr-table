@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ABILITY_LIST, COIN_LABELS, FEATURE_SOURCE_LABELS, abilityShort, meters, signed, spellLevelLabel } from '../character/common';
 import { useCharacterSheet } from '../net/useSync';
 import { SKILLS, type Character, type CharacterResource, type ClientMessage, type SkillKey, type TouchTarget } from '../shared/types';
-import { classActions } from '../shared/classActions';
+import { classActions, type ClassAction } from '../shared/classActions';
 import { armorOfItem } from '../shared/armor';
 import { BEASTS, beastAllowed, beastByName } from '../shared/beasts';
 import { CastFlow, NumberGrid } from './CastFlow';
@@ -243,6 +243,7 @@ function PhoneResource({ r, c, send, touchTargets }: { r: CharacterResource; c: 
   // Effets lançables sur la carte avec cette ressource (Conduit divin du Clerc…)
   const actions = classActions(c).filter((a) => a.resourceKey === r.key);
   const [choosing, setChoosing] = useState(false);
+  const [rollFor, setRollFor] = useState<ClassAction | null>(null);
   const paladin = c.classes.find((k) => k.name === 'Paladin' && `${k.classId}/imposition` === r.key);
   const [laying, setLaying] = useState(false);
   const druid = c.classes.find((k) => k.name === 'Druide' && `${k.classId}/forme_sauvage` === r.key);
@@ -257,7 +258,7 @@ function PhoneResource({ r, c, send, touchTargets }: { r: CharacterResource; c: 
         </div>
       </div>
       <div className="ph-attack-row">
-        {pool && !paladin ? (
+        {pool && !paladin && !actions.length ? (
           <span className="ph-res-amount">
             <button className="ph-res-step" disabled={amount <= 1} onClick={() => setN(amount - 1)}>
               −
@@ -297,25 +298,34 @@ function PhoneResource({ r, c, send, touchTargets }: { r: CharacterResource; c: 
       </div>
       {shaping && druid && <WildShapeScreen c={c} left={left} max={r.max} send={send} close={() => setShaping(false)} />}
       {laying && paladin && <LayOnHands left={left} max={r.max} targets={touchTargets} send={send} close={() => setLaying(false)} />}
+      {rollFor?.selfRoll && <SelfRoll a={rollFor} send={send} close={() => setRollFor(null)} />}
       {rolling && fighter && <SecondWind level={fighter.level} c={c} send={send} close={() => setRolling(false)} />}
       {choosing && (
         <div className="ph-cast" style={{ ['--spell' as string]: '#ffe27a' }}>
           <header className="ph-cast-head">
-            <h2>✝️ {r.label}</h2>
+            <h2>
+              {actions[0]?.icon ?? '✝️'} {r.label}
+            </h2>
             <span>
-              {r.max - r.used}/{r.max} utilisation(s) · choisis l'effet
+              {r.max - r.used}/{r.max}
+              {r.unit ? ` ${r.unit}` : ''} · choisis l'effet
             </span>
           </header>
           {actions.map((a) => (
             <button
               key={a.id}
               className="ph-choice"
+              disabled={(a.cost ?? 1) > left}
               onClick={() => {
-                send({ type: 'ability/class', actionId: a.id });
+                if (a.selfRoll) setRollFor(a);
+                else send({ type: 'ability/class', actionId: a.id });
                 setChoosing(false);
               }}
             >
-              <b>{a.name}</b>
+              <b>
+                {a.name}
+                {(a.cost ?? 1) > 1 && <small> · {a.cost} points</small>}
+              </b>
               <small>
                 {a.detail} · MdJ p. {a.page}
               </small>
@@ -427,6 +437,46 @@ function LayOnHands({ left, max, targets, send, close }: { left: number; max: nu
 }
 
 /** Second souffle : le joueur touche le chiffre de son d10 physique ; le niveau de Guerrier est ajouté par le serveur. */
+/** Dés lancés par le joueur pour un effet sur lui-même (PV temporaires de Patience défensive, Métabolisme surnaturel). */
+function SelfRoll({ a, send, close }: { a: ClassAction; send: (m: ClientMessage) => void; close: () => void }) {
+  const sr = a.selfRoll!;
+  const [rolls, setRolls] = useState<(number | null)[]>(Array.from({ length: sr.count }, () => null));
+  const done = rolls.every((x) => x != null);
+  const total = Math.max(sr.min ?? 0, rolls.reduce<number>((n, x) => n + (x ?? 0), 0) + sr.bonus);
+  return (
+    <div className="ph-cast" style={{ ['--spell' as string]: a.color }}>
+      <header className="ph-cast-head">
+        <h2>
+          {a.icon ?? '✝️'} {a.name}
+        </h2>
+        <span>{a.detail}</span>
+      </header>
+      {rolls.map((v, i) => (
+        <div key={i}>
+          <p className="ph-cast-big">
+            🎲 Lance ton d{sr.sides}
+            {sr.count > 1 ? ` (${i + 1}/${sr.count})` : ''}
+          </p>
+          <NumberGrid min={1} max={sr.sides} value={v} onPick={(x) => setRolls(rolls.map((y, j) => (j === i ? x : y)))} cols={sr.sides > 8 ? 6 : 4} />
+        </div>
+      ))}
+      <button
+        className="ph-validate"
+        disabled={!done}
+        onClick={() => {
+          send({ type: 'ability/class', actionId: a.id, rolls: rolls as number[] });
+          close();
+        }}
+      >
+        {done ? `Valider : ${total} ${sr.kind === 'temp' ? 'PV temporaires' : 'PV'}${sr.bonus ? ` (dont +${sr.bonus})` : ''}` : 'Choisis tes résultats'}
+      </button>
+      <button className="ph-cancel" onClick={close}>
+        Annuler
+      </button>
+    </div>
+  );
+}
+
 function SecondWind({ level, c, send, close }: { level: number; c: Character; send: (m: ClientMessage) => void; close: () => void }) {
   const [d10, setD10] = useState<number | null>(null);
   const cur = c.hpCurrent ?? c.hpMax;

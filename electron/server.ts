@@ -636,23 +636,56 @@ export async function startServer(opts: ServerOptions) {
    * Aptitude de classe lancée comme un sort (Conduit divin du Clerc, MdJ 2024 p. 70-71, 74) : une utilisation est
    * dépensée quand le cercle de portée apparaît, et rendue si le joueur annule avant tout résultat.
    */
-  function classAction(characterId: string, actionId: string) {
+  function classAction(characterId: string, actionId: string, rolls: number[] = []) {
     const c = db.getCharacter(characterId);
     const a = c && classActions(c).find((x) => x.id === actionId);
     if (!c || !a) return casts.onNotice?.(characterId, "Cet effet n'est pas disponible : rouvre ta fiche.");
+    const cost = a.cost ?? 1;
     const r = c.resources.find((x) => x.key === a.resourceKey);
-    if (!r || r.used >= r.max) return casts.onNotice?.(characterId, `Plus d'utilisation de ${r?.label ?? 'cette aptitude'} : il faut un Repos.`);
+    if (!r || r.max - r.used < cost) {
+      return casts.onNotice?.(characterId, cost > 1 ? `Il faut ${cost} ${r?.label ?? 'points'} (il t'en reste ${r ? r.max - r.used : 0}).` : `Plus d'utilisation de ${r?.label ?? 'cette aptitude'} : il faut un Repos.`);
+    }
+    const t = store.scene.tokens.find((x) => x.characterId === characterId);
+    const icon = a.icon ?? '✝️';
     if (a.announce) {
+      // Dés lancés par le joueur (PV temporaires de Patience défensive, soins de Métabolisme surnaturel…)
+      let extra = '';
+      if (a.selfRoll) {
+        const sr = a.selfRoll;
+        if (rolls.length !== sr.count || rolls.some((x) => !Number.isInteger(x) || x < 1 || x > sr.sides)) {
+          return casts.onNotice?.(characterId, `Il faut ${sr.count} résultat(s) de d${sr.sides}.`);
+        }
+        const total = Math.max(sr.min ?? 0, rolls.reduce((n, x) => n + x, 0) + sr.bonus);
+        const cur = c.hpCurrent ?? c.hpMax;
+        if (sr.kind === 'temp') {
+          // MdJ 2024 p. 29 : non cumulables. Interprétation : l'appli garde les plus élevés.
+          const temp = Math.max(c.hpTemp, total);
+          if (t) store.apply({ type: 'token/update', id: t.id, patch: { hpTemp: temp } });
+          else db.setCharacterHp(characterId, { hpCurrent: c.hpCurrent, hpMax: c.hpMax, hpTemp: temp });
+          extra = ` ${total} PV temporaires${temp > total ? ` (tu gardes tes ${temp})` : ''}.`;
+        } else {
+          const hp = Math.min(c.hpMax, cur + total);
+          if (t) store.apply({ type: 'token/update', id: t.id, patch: { hpCurrent: hp } });
+          else db.setCharacterHp(characterId, { hpCurrent: hp >= c.hpMax ? null : hp, hpMax: c.hpMax, hpTemp: c.hpTemp });
+          extra = ` +${hp - cur} PV (${hp}/${c.hpMax}).`;
+          if (t) casts.onFx?.({ id: crypto.randomUUID(), kind: 'degats', color: '#5be37d', tokenId: t.id, label: `+${hp - cur}` }, 'visual');
+        }
+      }
       // Effet sans carte : on décompte et on prévient le MJ (c'est lui qui en tient compte).
-      db.useCharacterResource(characterId, a.resourceKey, 1);
-      const t = store.scene.tokens.find((x) => x.characterId === characterId);
-      if (t) pushAlert({ kind: 'aptitude', tokenId: t.id, name: t.name, round: store.scene.combat?.round ?? 0, text: `✝️ ${a.name} (MdJ 2024 p. ${a.page}) : ${a.announce}` });
-      casts.onNotice?.(characterId, `✝️ ${a.name} : ${a.announce}`);
+      db.useCharacterResource(characterId, a.resourceKey, cost);
+      if (a.restore) {
+        const rr = db.getCharacter(characterId)?.resources.find((x) => x.key === a.restore);
+        if (rr) db.useCharacterResource(characterId, rr.key, -rr.used);
+      }
+      broadcastState();
+      const costText = cost > 1 ? ` (${cost} points)` : '';
+      if (t) pushAlert({ kind: 'aptitude', tokenId: t.id, name: t.name, round: store.scene.combat?.round ?? 0, text: `${icon} ${a.name}${costText} (MdJ 2024 p. ${a.page}) : ${a.announce}${extra}` });
+      casts.onNotice?.(characterId, `${icon} ${a.name} : ${a.announce}${extra}`);
       characterChanged(characterId);
       return;
     }
     if (!casts.startClassAction(c, a)) return;
-    db.useCharacterResource(characterId, a.resourceKey, 1);
+    db.useCharacterResource(characterId, a.resourceKey, cost);
     characterChanged(characterId);
   }
   /**
@@ -845,8 +878,8 @@ export async function startServer(opts: ServerOptions) {
     casts.onNotice?.(characterId, `🎵 +${roll} à ton Test d20 : dis-le au MJ.`);
   }
 
-  casts.onRefund = (characterId, key) => {
-    if (db.useCharacterResource(characterId, key, -1)) characterChanged(characterId);
+  casts.onRefund = (characterId, key, amount) => {
+    if (db.useCharacterResource(characterId, key, -amount)) characterChanged(characterId);
   };
 
   /** La Rage s'est arrêtée à cause d'un état posé sur le pion (Neutralisé…) : on prévient le joueur et le MJ. */
@@ -1101,7 +1134,7 @@ export async function startServer(opts: ServerOptions) {
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/bardic-use') {
         useBardicDie(client.characterId, Number(msg.roll));
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/class') {
-        if (typeof msg.actionId === 'string') classAction(client.characterId, msg.actionId);
+        if (typeof msg.actionId === 'string') classAction(client.characterId, msg.actionId, Array.isArray(msg.rolls) ? msg.rolls.map(Number) : []);
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/rage') {
         rage(client.characterId, msg.on === true);
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/second-wind') {
