@@ -24,6 +24,7 @@ export interface ClassAction {
   color: string;
   rays?: number; // plusieurs cibles choisies une à une (Abjuration d'ennemis : autant que le modificateur de Charisme)
   announce?: string; // effet sans carte : texte envoyé au MJ et au joueur
+  bardicDie?: string; // la cible reçoit ce dé d'Inspiration bardique (« d8 »)
 }
 
 const signed = (n: number) => (n >= 0 ? `+ ${n}` : `− ${-n}`);
@@ -107,6 +108,31 @@ export function classActions(c: Character): ClassAction[] {
         color: '#ffd23f',
       });
     }
+  }
+  const bard = c.classes.find((k) => k.name === 'Barde');
+  if (bard) {
+    // Inspiration bardique (MdJ 2024 p. 59) : action Bonus, une autre créature à 18 m qui te voit ou t'entend reçoit
+    // ton dé : d6, d8 au niveau 5, d10 au niveau 10, d12 au niveau 15 (colonne Dé bardique).
+    const die = bard.level >= 15 ? 'd12' : bard.level >= 10 ? 'd10' : bard.level >= 5 ? 'd8' : 'd6';
+    out.push({
+      id: 'inspiration',
+      resourceKey: `${bard.classId}/inspiration`,
+      name: 'Inspiration bardique',
+      detail: `Une autre créature à 18 m ou moins qui te voit ou t'entend reçoit ton ${die} pendant 1 heure (un seul à la fois)`,
+      page: 59,
+      rangeM: 18,
+      damage: '',
+      extraBonus: 0,
+      heals: false,
+      auto: true,
+      noSelf: true,
+      save: null,
+      onlyUndead: false,
+      failStates: [],
+      fx: 'halo',
+      color: '#ff8fd8',
+      bardicDie: die,
+    });
   }
   const paladin = c.classes.find((k) => k.name === 'Paladin');
   // Conduit divin du Paladin : à partir du niveau 3 (MdJ 2024 p. 148-149)

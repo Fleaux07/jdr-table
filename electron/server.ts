@@ -651,6 +651,33 @@ export async function startServer(opts: ServerOptions) {
     db.useCharacterResource(characterId, a.resourceKey, 1);
     characterChanged(characterId);
   }
+  /**
+   * Inspiration bardique (MdJ 2024 p. 59) : la cible reçoit le dé. Un personnage joueur le voit sur son téléphone
+   * (un seul à la fois : le nouveau remplace l'ancien) ; pour un monstre, le MJ est prévenu.
+   */
+  casts.onBardic = (fromId, fromName, tokenId, die) => {
+    const t = store.scene.tokens.find((x) => x.id === tokenId);
+    if (!t) return;
+    if (t.characterId && t.characterId !== fromId) {
+      db.setBardicDie(t.characterId, { die, from: fromName });
+      characterChanged(t.characterId);
+      casts.onNotice?.(t.characterId, `🎵 ${fromName} t'inspire : tu as un ${die} d'Inspiration bardique pendant 1 heure. Si tu rates un Test d20, lance-le et ajoute-le.`);
+    }
+    pushAlert({ kind: 'aptitude', tokenId, name: t.name, round: store.scene.combat?.round ?? 0, text: `🎵 Reçoit un ${die} d'Inspiration bardique de ${fromName} (1 heure, à ajouter à un Test d20 raté).` });
+  };
+
+  /** Le joueur lance son dé d'Inspiration bardique (son dé physique) : le dé est dépensé, le MJ voit le bonus. */
+  function useBardicDie(characterId: string, roll: number) {
+    const c = db.getCharacter(characterId);
+    const sides = Number(c?.bardicDie?.die.slice(1));
+    if (!c?.bardicDie || !Number.isInteger(roll) || roll < 1 || roll > sides) return;
+    db.setBardicDie(characterId, null);
+    characterChanged(characterId);
+    const t = store.scene.tokens.find((x) => x.characterId === characterId);
+    if (t) pushAlert({ kind: 'aptitude', tokenId: t.id, name: t.name, round: store.scene.combat?.round ?? 0, text: `🎵 Ajoute +${roll} (${c.bardicDie.die} d'Inspiration bardique de ${c.bardicDie.from}) à son Test d20.` });
+    casts.onNotice?.(characterId, `🎵 +${roll} à ton Test d20 : dis-le au MJ.`);
+  }
+
   casts.onRefund = (characterId, key) => {
     if (db.useCharacterResource(characterId, key, -1)) characterChanged(characterId);
   };
@@ -874,6 +901,8 @@ export async function startServer(opts: ServerOptions) {
         if (typeof msg.key === 'string' && db.useCharacterResource(client.characterId, msg.key, Number(msg.amount))) {
           characterChanged(client.characterId);
         }
+      } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/bardic-use') {
+        useBardicDie(client.characterId, Number(msg.roll));
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/class') {
         if (typeof msg.actionId === 'string') classAction(client.characterId, msg.actionId);
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/rage') {

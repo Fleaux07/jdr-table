@@ -24,6 +24,7 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
       // Magie de pacte : emplacements rendus par un Repos court ou long (MdJ 2024 p. 135)
       spellSlots: c.spellSlots.map((s) => (s.kind === 'pacte' ? { ...s, used: 0 } : s)),
       rageActive: false, // un repos dure au moins 1 heure, la Rage 10 minutes au plus (MdJ 2024 p. 51, 373)
+      bardicDie: null, // le dé d'Inspiration bardique ne dure qu'1 heure (p. 59)
     });
   };
 
@@ -36,6 +37,7 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
       hpCurrent: null,
       hitDiceUsed: 0,
       rageActive: false,
+      bardicDie: null,
     });
   };
 
@@ -95,6 +97,14 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
             );
           })}
         </ul>
+      )}
+      {c.bardicDie && (
+        <p className="small">
+          🎵 Dé d'Inspiration bardique reçu : <b>{c.bardicDie.die}</b> (de {c.bardicDie.from}, 1 heure, MdJ 2024 p. 59){' '}
+          <button className="ghost small" onClick={() => update({ bardicDie: null })} title="Dé dépensé ou heure écoulée">
+            Retirer
+          </button>
+        </p>
       )}
       <div className="row">
         <button className="ghost small" onClick={shortRest} title="MdJ 2024 p. 373">

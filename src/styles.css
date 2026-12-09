@@ -753,6 +753,8 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--accen
 
 /* ---------- Téléphone : ressources d'aptitude ---------- */
 .ph-rage { background: color-mix(in srgb, #e74c3c 22%, var(--panel)); border: 1px solid #e74c3c; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.ph-bardic { background: color-mix(in srgb, #ff8fd8 18%, var(--panel)); border: 1px solid #ff8fd8; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.ph-bardic-btn { background: color-mix(in srgb, #ff8fd8 40%, var(--panel-2)); border-color: #ff8fd8; width: 100%; }
 .ph-rage ul { margin: 6px 0 8px; padding-left: 18px; font-size: 0.9rem; }
 .ph-rage .ph-cancel { width: 100%; }
 .ph-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 10px; }

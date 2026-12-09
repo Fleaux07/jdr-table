@@ -58,6 +58,7 @@ interface CastSource {
   onlyUndead?: boolean; // zone : seuls les Morts-vivants (Renvoi des morts-vivants)
   failStates?: string[]; // états posés sur une cible qui rate son jet de sauvegarde
   resourceKey?: string; // ressource dépensée au lancement, rendue si on annule avant tout résultat
+  bardicDie?: string; // Inspiration bardique : dé donné à la cible
 }
 
 /** Une créature qui fait son jet de sauvegarde (ses PV sont lus au moment d'afficher). */
@@ -177,6 +178,8 @@ export class CastManager {
   onStateChanged: (() => void) | null = null;
   /** Une aptitude annulée avant tout résultat : l'utilisation dépensée est rendue. */
   onRefund: ((characterId: string, resourceKey: string) => void) | null = null;
+  /** Inspiration bardique donnée à un pion (MdJ 2024 p. 59). */
+  onBardic: ((fromCharacterId: string, fromName: string, tokenId: string, die: string) => void) | null = null;
 
   constructor(private db: Db, private store: SceneStore) {}
 
@@ -525,6 +528,7 @@ export class CastManager {
       onlyUndead: a.onlyUndead,
       failStates: a.failStates,
       resourceKey: a.resourceKey,
+      bardicDie: a.bardicDie,
     });
   }
 
@@ -680,6 +684,7 @@ export class CastManager {
         },
         'visual',
       );
+      if (s.spell.bardicDie) this.onBardic?.(s.characterId, s.characterName, t.id, s.spell.bardicDie);
       s.results.push({ letter: s.letter ?? '?', targetName: s.targetName ?? '?', d20: 0, total: 0, hit: true, crit: false, damage: null, applied: true });
       return this.nextRay(s);
     }

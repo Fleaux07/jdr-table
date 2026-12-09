@@ -313,6 +313,7 @@ export type ClientMessage =
   | { type: 'ability/second-wind'; d10: number } // téléphone : Second souffle du Guerrier, résultat du d10 physique
   | { type: 'ability/rage'; on: boolean } // téléphone : entrer en Rage (dépense une Rage) ou y mettre fin
   | { type: 'ability/class'; actionId: string } // téléphone : effet d'aptitude lancé comme un sort (Conduit divin…)
+  | { type: 'ability/bardic-use'; roll: number } // téléphone : lancer son dé d'Inspiration bardique (résultat du dé physique)
   | { type: 'cast/target'; letter: string }
   | { type: 'cast/slot'; level: number } // niveau de l'emplacement dépensé (sort du 1er niveau ou plus)
   | { type: 'cast/attack'; d20: number; bonus: number }
@@ -1151,6 +1152,7 @@ export interface Character {
   hpTemp: number;
   hitDiceUsed: number;
   rageActive: boolean; // Rage du Barbare en cours (MdJ 2024 p. 51) ; ses pions portent l'effet « rage »
+  bardicDie: { die: string; from: string } | null; // dé d'Inspiration bardique reçu (MdJ 2024 p. 59)
   deathSuccesses: number;
   deathFailures: number;
   inspiration: boolean;

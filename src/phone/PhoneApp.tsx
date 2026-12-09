@@ -122,6 +122,7 @@ function CombatTab({ c, send }: { c: Character; send: (m: ClientMessage) => void
   return (
     <>
       {c.rageActive && <RageBanner c={c} send={send} />}
+      {c.bardicDie && <BardicBanner c={c} send={send} />}
       <div className="ph-boxes">
         <Box label="CA" value={c.ac} />
         <Box label="Initiative" value={signed(d.initiative)} />
@@ -356,6 +357,53 @@ function SecondWind({ level, c, send, close }: { level: number; c: Character; se
  * Rage en cours (MdJ 2024 p. 51) : ce qu'elle donne, et le bouton pour y mettre fin. Les résistances sont rappelées au
  * MJ sur le pion (effet 😡) : c'est lui qui applique les dégâts.
  */
+/**
+ * Dé d'Inspiration bardique reçu (MdJ 2024 p. 59) : pendant 1 heure, quand le personnage rate un Test d20, il lance le
+ * dé et l'ajoute ; le dé est dépensé dès qu'il est lancé. Le joueur touche le chiffre de son dé physique.
+ */
+function BardicBanner({ c, send }: { c: Character; send: (m: ClientMessage) => void }) {
+  const [open, setOpen] = useState(false);
+  const [roll, setRoll] = useState<number | null>(null);
+  const b = c.bardicDie!;
+  const sides = Number(b.die.slice(1)) || 6;
+  return (
+    <div className="ph-bardic">
+      <b>🎵 Inspiration bardique : {b.die}</b> <small>de {b.from}, pendant 1 heure</small>
+      <p className="ph-cast-hint">Si tu rates un Test d20 (attaque, sauvegarde, test de caractéristique), lance ce dé et ajoute-le.</p>
+      <button className="ph-cast-btn ph-bardic-btn" onClick={() => setOpen(true)}>
+        Lancer mon {b.die}
+      </button>
+      {open && (
+        <div className="ph-cast" style={{ ['--spell' as string]: '#ff8fd8' }}>
+          <header className="ph-cast-head">
+            <h2>🎵 Inspiration bardique</h2>
+            <span>
+              {b.die} de {b.from} · le dé est dépensé dès qu'il est lancé
+            </span>
+          </header>
+          <p className="ph-cast-big">🎲 Lance ton {b.die}</p>
+          <NumberGrid min={1} max={sides} value={roll} onPick={setRoll} cols={sides > 8 ? 6 : 4} />
+          <button
+            className="ph-validate"
+            disabled={roll == null}
+            onClick={() => {
+              if (roll == null) return;
+              send({ type: 'ability/bardic-use', roll });
+              setOpen(false);
+              setRoll(null);
+            }}
+          >
+            {roll == null ? 'Choisis ton résultat' : `Valider : +${roll} à mon Test d20`}
+          </button>
+          <button className="ph-cancel" onClick={() => setOpen(false)}>
+            Annuler
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function RageBanner({ c, send }: { c: Character; send: (m: ClientMessage) => void }) {
   const r = c.resources.find((x) => x.rageDamage != null);
   const level = c.classes.find((k) => k.name === 'Barbare')?.level ?? 0;

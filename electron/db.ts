@@ -697,6 +697,11 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE characters ADD COLUMN rage_active INTEGER NOT NULL DEFAULT 0;
   `,
+
+  // v27 : dé d'Inspiration bardique reçu d'un Barde (MdJ 2024 p. 59) : {"die":"d8","from":"Lyra"} ou NULL
+  `
+  ALTER TABLE characters ADD COLUMN bardic_die TEXT;
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -2289,6 +2294,7 @@ export function openDatabase(dataDir: string) {
       hpTemp: Number(r.hp_temp),
       hitDiceUsed: Number(r.hit_dice_used),
       rageActive: Number(r.rage_active) === 1,
+      bardicDie: parse<{ die: string; from: string } | null>(r.bardic_die, null),
       deathSuccesses: Number(r.death_successes),
       deathFailures: Number(r.death_failures),
       inspiration: Number(r.inspiration) === 1,
@@ -2774,6 +2780,11 @@ export function openDatabase(dataDir: string) {
    * Enregistre la fiche modifiée par le MJ. Les listes (classes, sorts, objets…) sont réécrites ;
    * les catalogues (classes, races, objets, capacités…) sont retrouvés par leur nom, ou créés.
    */
+  /** Dé d'Inspiration bardique reçu (MdJ 2024 p. 59) ; null = aucun. Un seul à la fois : le nouveau remplace l'ancien. */
+  function setBardicDie(id: string, die: { die: string; from: string } | null) {
+    db.prepare(`UPDATE characters SET bardic_die = ?, updated_at = datetime('now') WHERE id = ?`).run(die ? JSON.stringify(die) : null, id);
+  }
+
   /** Rage du Barbare en cours ou terminée (MdJ 2024 p. 51). */
   function setCharacterRage(id: string, on: boolean) {
     db.prepare(`UPDATE characters SET rage_active = ?, updated_at = datetime('now') WHERE id = ?`).run(on ? 1 : 0, id);
@@ -2866,6 +2877,7 @@ export function openDatabase(dataDir: string) {
       }
 
       if (typeof c.rageActive === 'boolean') setCharacterRage(id, c.rageActive);
+      if (c.bardicDie !== undefined) setBardicDie(id, c.bardicDie && typeof c.bardicDie.die === 'string' ? { die: c.bardicDie.die, from: String(c.bardicDie.from ?? '') } : null);
       // Ressources : seules les utilisations dépensées (le maximum se recalcule)
       if (Array.isArray(c.resources)) {
         db.prepare('DELETE FROM character_resources WHERE character_id = ?').run(id);
@@ -3021,6 +3033,7 @@ export function openDatabase(dataDir: string) {
     setCharacterHp,
     useCharacterResource,
     setCharacterRage,
+    setBardicDie,
     setCharacterPortrait,
     linkTemplateToCharacter,
     getSpell,
