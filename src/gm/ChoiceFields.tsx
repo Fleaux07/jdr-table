@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { ABILITY_LIST } from '../character/common';
+import { useSheetActions } from './sheetActions';
 import {
   FEAT_CATEGORY_LABELS,
   SKILLS,
@@ -135,7 +136,51 @@ export function ChoiceFields({ c, src, effects, update, featCatalog, spells, loc
     );
   };
 
-  return <div className="cs-grid">{choices.map(field)}</div>;
+  const gear = choices.find((e) => e.key === 'equipement');
+  return (
+    <>
+      <div className="cs-grid">{choices.map(field)}</div>
+      {gear && (src.sourceKind === 'classe' || src.sourceKind === 'historique') && (
+        <StartingGear c={c} src={src as { sourceKind: 'classe' | 'historique'; sourceId: string }} chosen={answer('equipement')} />
+      )}
+    </>
+  );
+}
+
+/**
+ * Équipement de départ (MdJ 2024 p. 36, 41) : ajoute à l'inventaire l'option choisie (objets, pièces d'or, attaques des
+ * armes), ou la remplace par la nouvelle si on a changé d'option.
+ */
+function StartingGear({ c, src, chosen }: { c: Character; src: { sourceKind: 'classe' | 'historique'; sourceId: string }; chosen: unknown }) {
+  const actions = useSheetActions();
+  const [busy, setBusy] = useState(false);
+  if (!actions) return null;
+  const done = c.startingGear?.[`${src.sourceKind}:${src.sourceId}`];
+  const run = async () => {
+    setBusy(true);
+    try {
+      await actions.startingGear(src.sourceKind, src.sourceId);
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (typeof chosen !== 'string') return done ? (
+    <p className="small">
+      <span className="muted">Option {done.option} ajoutée à l'inventaire, mais plus aucune option n'est choisie. </span>
+      <button className="ghost small" disabled={busy} onClick={run}>Retirer de l'inventaire</button>
+    </p>
+  ) : null;
+  return (
+    <p className="small">
+      {done?.option === chosen ? (
+        <span className="muted">✓ Option {chosen} ajoutée à l'inventaire (objets marqués « Départ », {done.gp} po). </span>
+      ) : (
+        <button className="small" disabled={busy} onClick={run} title="Objets dans l'Équipement, pièces d'or dans la bourse, attaques des armes">
+          🎒 {done ? `Remplacer l'option ${done.option} par l'option ${chosen} dans l'inventaire` : `Ajouter l'option ${chosen} à l'inventaire`}
+        </button>
+      )}
+    </p>
+  );
 }
 
 /**

@@ -64,6 +64,7 @@ import { CLASS_FEATURES } from './classFeatures.js';
 import { BEASTS, beastAttacks, beastByName, wildShapeRules } from '../src/shared/beasts.js';
 import { ARMORS, ARMOR_CATEGORY_LABELS, armorOfItem, trainedFor, type ArmorCategory } from '../src/shared/armor.js';
 import { hitPointsOf } from '../src/shared/creation.js';
+import { WEAPONS, parseGear, proficientWith, weaponAttack, weaponOfItem } from '../src/shared/weapons.js';
 import { BACKGROUNDS, CLASSES, FEATS, RACES, SPELLS } from './seed.js';
 
 /**
@@ -731,6 +732,11 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE characters ADD COLUMN hp_auto INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE characters ADD COLUMN hp_rolls TEXT NOT NULL DEFAULT '{}';
+  `,
+
+  // v32 : équipement de départ ajouté à l'inventaire (MdJ 2024 p. 36, 41) : {"classe:class:guerrier": {"option":"A","gp":4}}
+  `
+  ALTER TABLE characters ADD COLUMN starting_gear TEXT NOT NULL DEFAULT '{}';
   `,
 ];
 
@@ -2235,6 +2241,124 @@ export function openDatabase(dataDir: string) {
     });
   }
 
+  /** Armes du livre dans le catalogue d'objets (MdJ 2024 p. 215) ; ce qui a déjà été saisi est gardé. */
+  function seedWeapons() {
+    tx(() => {
+      for (const w of WEAPONS) {
+        const id = findOrCreate('items', w.name);
+        db.prepare(
+          `UPDATE items SET
+             category = CASE WHEN category = '' THEN 'arme' ELSE category END,
+             weight_kg = COALESCE(weight_kg, ?),
+             cost = CASE WHEN cost = '' THEN ? ELSE cost END,
+             damage = CASE WHEN damage = '' THEN ? ELSE damage END,
+             properties = CASE WHEN properties = '' THEN ? ELSE properties END,
+             source = CASE WHEN source = '' THEN 'MdJ 2024 p. 215' ELSE source END
+           WHERE id = ?`,
+        ).run(w.weightKg, w.cost, w.damage, [w.properties, `botte : ${w.mastery}`].filter(Boolean).join(' · '), id);
+      }
+    });
+  }
+
+  /** Texte de l'option d'équipement choisie (« A : Lance, 2 dagues… » → « Lance, 2 dagues… »), ou null. */
+  function gearOptionText(c: Character, sourceKind: 'classe' | 'historique', sourceId: string): { option: string; text: string; label: string } | null {
+    const value = c.choices.find((x) => x.sourceKind === sourceKind && x.sourceId === sourceId && x.key === 'equipement')?.value;
+    if (typeof value !== 'string') return null;
+    const src = sourceKind === 'classe' ? listClasses().find((k) => k.id === sourceId) : listBackgrounds().find((b) => b.id === sourceId);
+    const decl = src?.effects.find((e): e is Extract<TraitEffect, { type: 'choix' }> => e.type === 'choix' && e.key === 'equipement');
+    const i = decl?.options.indexOf(value) ?? -1;
+    if (!src || !decl || i < 0) return null;
+    const text = String(decl.optionLabels?.[i] ?? '').replace(/^[A-C] : /, '');
+    return { option: value, text, label: `${src.name} (${value})` };
+  }
+
+  /** Maîtrises d'arme du personnage, en textes (classe, espèce, dons, saisie libre). */
+  const weaponTexts = (c: Character) => [...c.derived.grantedWeapons.map((w) => w.name), c.profWeapons];
+
+  /** Ligne d'attaque calculée pour un objet de l'inventaire qui est une arme du livre. */
+  function attackForItem(c: Character, itemName: string) {
+    const w = weaponOfItem(itemName);
+    if (!w) return null;
+    const magic = Number(/\+(\d+)\s*$/.exec(itemName)?.[1] ?? 0);
+    return weaponAttack(w, c.derived.mods, c.derived.proficiencyBonus, proficientWith(w, weaponTexts(c)), magic);
+  }
+
+  /**
+   * Équipement de départ (MdJ 2024 p. 36, 41 ; options A / B de la classe et de l'historique) : ajoute à l'inventaire les
+   * objets de l'option choisie (marqués « Départ : … »), ses pièces d'or, et les attaques de ses armes. Si une option avait
+   * déjà été ajoutée pour cette source, elle est d'abord retirée (objets marqués, attaques de ces armes, pièces).
+   */
+  function applyStartingGear(id: string, sourceKind: 'classe' | 'historique', sourceId: string): Character | string {
+    const c = getCharacter(id);
+    if (!c) return 'Personnage introuvable';
+    const key = `${sourceKind}:${sourceId}`;
+    const row = db.prepare('SELECT starting_gear, gp FROM characters WHERE id = ?').get(id) as Row;
+    const record = parse<Record<string, { option: string; gp: number; tag: string; weapons: string[] }>>(row.starting_gear, {});
+    const chosen = gearOptionText(c, sourceKind, sourceId);
+    tx(() => {
+      let gp = Number(row.gp);
+      const prev = record[key];
+      if (prev) {
+        db.prepare('DELETE FROM character_items WHERE character_id = ? AND notes = ?').run(id, prev.tag);
+        for (const w of prev.weapons) {
+          db.prepare('DELETE FROM character_attacks WHERE character_id = ? AND name = ? AND item_id = (SELECT id FROM items WHERE name = ? COLLATE NOCASE)').run(id, w, w);
+        }
+        gp = Math.max(0, gp - prev.gp);
+        delete record[key];
+      }
+      if (chosen) {
+        const gear = parseGear(chosen.text);
+        const tag = `Départ : ${chosen.label}`;
+        let order = Number((db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS n FROM character_items WHERE character_id = ?').get(id) as Row).n) + 1;
+        let atkOrder = Number((db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS n FROM character_attacks WHERE character_id = ?').get(id) as Row).n) + 1;
+        const weapons: string[] = [];
+        for (const it of gear.items) {
+          const itemId = findOrCreate('items', it.name);
+          db.prepare('INSERT INTO character_items (id, character_id, item_id, quantity, equipped, notes, sort_order) VALUES (?, ?, ?, ?, 0, ?, ?)').run(
+            newId(), id, itemId, it.quantity, tag, order++,
+          );
+          const atk = attackForItem(c, it.name);
+          const has = db.prepare('SELECT 1 FROM character_attacks WHERE character_id = ? AND item_id = ?').get(id, itemId);
+          if (atk && !has) {
+            db.prepare('INSERT INTO character_attacks (id, character_id, name, attack_bonus, damage, notes, item_id, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+              newId(), id, it.name, atk.attackBonus, atk.damage, atk.notes, itemId, atkOrder++,
+            );
+            weapons.push(it.name);
+          }
+        }
+        gp += gear.gp;
+        record[key] = { option: chosen.option, gp: gear.gp, tag, weapons };
+      }
+      db.prepare(`UPDATE characters SET gp = ?, starting_gear = ?, updated_at = datetime('now') WHERE id = ?`).run(gp, json(record), id);
+    });
+    return getCharacter(id)!;
+  }
+
+  /**
+   * Attaques d'après les armes de l'inventaire (MdJ 2024 p. 213-215) : une ligne par arme du livre qui n'en a pas encore,
+   * et les lignes déjà liées à une arme recalculées (bonus d'attaque, dégâts, propriétés et botte).
+   */
+  function refreshWeaponAttacks(id: string): Character | null {
+    const c = getCharacter(id);
+    if (!c) return null;
+    tx(() => {
+      let order = Number((db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS n FROM character_attacks WHERE character_id = ?').get(id) as Row).n) + 1;
+      for (const a of c.attacks) {
+        const item = a.itemId ? (db.prepare('SELECT name FROM items WHERE id = ?').get(a.itemId) as Row | undefined) : undefined;
+        const atk = item ? attackForItem(c, String(item.name)) : null;
+        if (atk) db.prepare('UPDATE character_attacks SET attack_bonus = ?, damage = ?, notes = ? WHERE id = ?').run(atk.attackBonus, atk.damage, atk.notes, a.id);
+      }
+      for (const it of c.items) {
+        const atk = attackForItem(c, it.name);
+        if (!atk || c.attacks.some((a) => a.itemId === it.itemId)) continue;
+        db.prepare('INSERT INTO character_attacks (id, character_id, name, attack_bonus, damage, notes, item_id, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+          newId(), id, it.name, atk.attackBonus, atk.damage, atk.notes, it.itemId, order++,
+        );
+      }
+    });
+    return getCharacter(id);
+  }
+
   function getCharacter(id: string): Character | null {
     const r = db
       .prepare(
@@ -2477,6 +2601,9 @@ export function openDatabase(dataDir: string) {
       hpMax: hpAuto && hp ? hp.max : Number(r.hp_max),
       hpAuto,
       hpRolls,
+      startingGear: Object.fromEntries(
+        Object.entries(parse<Record<string, { option: string; gp: number }>>(r.starting_gear, {})).map(([k, v]) => [k, { option: v.option, gp: v.gp }]),
+      ),
       hpCurrent: r.hp_current == null ? null : Number(r.hp_current),
       hpTemp: Number(r.hp_temp),
       hitDiceUsed: Number(r.hit_dice_used),
@@ -3277,6 +3404,7 @@ export function openDatabase(dataDir: string) {
   seedSpells();
   fillSpellScaling();
   seedArmors();
+  seedWeapons();
   seedBeasts();
 
   return {
@@ -3287,6 +3415,8 @@ export function openDatabase(dataDir: string) {
     schemaVersion: MIGRATIONS.length,
     /** Exporte toute la campagne (base + images + sons) dans un fichier .jdr. */
     exportCampaign: (outFile: string) => exportCampaign(db, uploadsDir, outFile),
+    applyStartingGear,
+    refreshWeaponAttacks,
     registerAsset,
     listAssets,
     listDecalImages,

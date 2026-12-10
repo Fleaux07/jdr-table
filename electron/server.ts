@@ -256,6 +256,28 @@ export async function startServer(opts: ServerOptions) {
     characterChanged(id);
     res.json(c);
   });
+  // Équipement de départ de la classe ou de l'historique ajouté à l'inventaire (MdJ 2024 p. 36, 41)
+  app.post('/api/characters/:id/starting-gear', gmOnly, express.json(), (req, res) => {
+    const id = String(req.params.id);
+    const kind = req.body?.sourceKind;
+    if (kind !== 'classe' && kind !== 'historique') return res.status(400).send('Source inconnue');
+    const c = db.applyStartingGear(id, kind, String(req.body?.sourceId ?? ''));
+    if (typeof c === 'string') return res.status(404).send(c);
+    store.applyCharacter(c, id);
+    broadcastState();
+    characterChanged(id);
+    res.json(c);
+  });
+  // Attaques d'après les armes de l'inventaire (MdJ 2024 p. 213-215)
+  app.post('/api/characters/:id/weapon-attacks', gmOnly, (req, res) => {
+    const id = String(req.params.id);
+    const c = db.refreshWeaponAttacks(id);
+    if (!c) return res.status(404).send('Personnage introuvable');
+    store.applyCharacter(c, id);
+    broadcastState();
+    characterChanged(id);
+    res.json(c);
+  });
   app.delete('/api/characters/:id', gmOnly, (req, res) => {
     const id = String(req.params.id);
     db.deleteCharacter(id);

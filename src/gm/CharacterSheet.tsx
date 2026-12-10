@@ -13,6 +13,7 @@ import { ComputedPanel } from './ComputedPanel';
 import { CreationWizard } from './CreationWizard';
 import { HpPanel } from './HpPanel';
 import { LevelUp } from './LevelUp';
+import { SheetActionsContext, type SheetActions } from './sheetActions';
 import { ARMORS } from '../shared/armor';
 import {
   ALIGNMENTS,
@@ -252,6 +253,28 @@ export function CharacterSheet({
     timer.current = setTimeout(save, 600);
   };
 
+  /** Action faite par le serveur : on enregistre d'abord ce qui est en cours, puis on reprend la fiche renvoyée. */
+  const serverAction = async (run: () => Promise<Character>) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    try {
+      if (dirty.current && latest.current) {
+        dirty.current = false;
+        await charactersApi.update(latest.current);
+      }
+      const next = await run();
+      latest.current = keepBlankRows(next, latest.current);
+      setC(latest.current);
+      setSaveState('saved');
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  const sheetActions: SheetActions = {
+    startingGear: (kind, sourceId) => serverAction(() => charactersApi.startingGear(id, kind, sourceId)),
+    weaponAttacks: () => serverAction(() => charactersApi.weaponAttacks(id)),
+  };
+
   const update = (patch: Partial<Character>) => {
     if (!latest.current) return;
     latest.current = { ...latest.current, ...patch };
@@ -310,6 +333,7 @@ export function CharacterSheet({
   const spellsByLevel = c.spells; // dans l'ordre reçu (triés par niveau à l'ouverture)
 
   return (
+    <SheetActionsContext.Provider value={sheetActions}>
     <aside className="stat-sheet char-sheet">
       <header className="cs-header">
         <button className="cs-portrait" onClick={() => fileInput.current?.click()} title="Changer le portrait (aussi l'image de son pion)">
@@ -751,6 +775,13 @@ export function CharacterSheet({
             </>
           )}
         />
+        <button
+          className="ghost small"
+          onClick={() => sheetActions.weaponAttacks()}
+          title="Une ligne par arme du livre de l'Équipement qui n'en a pas ; les lignes liées à une arme sont recalculées (bonus, dégâts, propriétés, botte ; MdJ 2024 p. 213-215)"
+        >
+          ⚔️ Attaques d'après les armes
+        </button>
       </Section>
 
       <Section title="Équipement" open={false}>
@@ -946,6 +977,7 @@ export function CharacterSheet({
       </>
       )}
     </aside>
+    </SheetActionsContext.Provider>
   );
 }
 

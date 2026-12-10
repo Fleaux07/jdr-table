@@ -1194,7 +1194,9 @@ export interface Character {
   speedAuto: boolean;
   hpMax: number; // calculé si hpAuto (MdJ 2024 p. 40, 42, 44), sinon saisi
   hpAuto: boolean;
-  hpRolls: Record<string, number>; // jets de dé de vie par niveau : { "classId:niveau de classe": 7 } ; absent = valeur fixe
+  hpRolls: Record<string, number>;
+  // Équipement de départ ajouté à l'inventaire, par source (« classe:<id> », « historique:<id> ») : option et pièces d'or
+  startingGear: Record<string, { option: string; gp: number }>; // jets de dé de vie par niveau : { "classId:niveau de classe": 7 } ; absent = valeur fixe
   hpCurrent: number | null; // null = PV au maximum
   hpTemp: number;
   hitDiceUsed: number;

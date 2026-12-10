@@ -349,6 +349,13 @@ export const charactersApi = {
     }),
   remove: (id: string) => api<{ ok: true }>(charUrl(id), { method: 'DELETE' }),
   newCode: (id: string) => api<{ code: string }>(`${charUrl(id)}/new-code`, { method: 'POST' }),
+  startingGear: (id: string, sourceKind: 'classe' | 'historique', sourceId: string) =>
+    api<Character>(`${charUrl(id)}/starting-gear`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sourceKind, sourceId }),
+    }),
+  weaponAttacks: (id: string) => api<Character>(`${charUrl(id)}/weapon-attacks`, { method: 'POST' }),
 };
 
 /** Téléphone d'un joueur : sa fiche, reçue et mise à jour en direct (lecture seule). */

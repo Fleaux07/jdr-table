@@ -116,6 +116,16 @@ function diceText(d: { count: number; sides: number; bonus: number; type: string
 /** Allonge d'une arme de corps à corps (5e) : 1,50 m, les cases adjacentes. */
 const MELEE_REACH_M = 1.5;
 
+/**
+ * Portée d'une ligne d'attaque d'après ses notes (MdJ 2024 p. 213-214) : « portée 24/96 » (Munitions, Lancer) → jusqu'à la
+ * portée longue (au-delà de la portée normale, Désavantage : rappelé, pas appliqué) ; Allonge : 3 m ; sinon 1,50 m.
+ */
+function attackRangeM(notes: string): number {
+  const m = /port[ée]e\s+(\d+(?:,\d+)?)\s*\/\s*(\d+(?:,\d+)?)/i.exec(notes);
+  if (m) return Number(m[2].replace(',', '.'));
+  return /allonge/i.test(notes) ? MELEE_REACH_M + 1.5 : MELEE_REACH_M;
+}
+
 interface Session {
   id: string;
   characterId: string;
@@ -550,7 +560,7 @@ export class CastManager {
       kind: 'weapon',
       name: atk.name,
       icon: '⚔️',
-      rangeM: MELEE_REACH_M,
+      rangeM: attackRangeM(atk.notes),
       damage: atk.damage,
       fx: 'epee',
       color: '#e8e8f0',
