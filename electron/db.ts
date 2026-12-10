@@ -66,6 +66,8 @@ import { ARMORS, ARMOR_CATEGORY_LABELS, armorOfItem, trainedFor, type ArmorCateg
 import { hitPointsOf } from '../src/shared/creation.js';
 import { WEAPONS, parseGear, proficientWith, weaponAttack, weaponOfItem } from '../src/shared/weapons.js';
 import { BACKGROUNDS, CLASSES, FEATS, RACES, SPELLS } from './seed.js';
+import { ITEM_BATCHES } from './itemSeeds.js';
+import { EMPTY_ITEM, type CatalogItem, type ItemInput } from '../src/shared/items.js';
 
 /**
  * Migrations du schéma, dans l'ordre. On n'en modifie JAMAIS une déjà publiée :
@@ -737,6 +739,14 @@ const MIGRATIONS: string[] = [
   // v32 : équipement de départ ajouté à l'inventaire (MdJ 2024 p. 36, 41) : {"classe:class:guerrier": {"option":"A","gp":4}}
   `
   ALTER TABLE characters ADD COLUMN starting_gear TEXT NOT NULL DEFAULT '{}';
+  `,
+
+  // v33 : compendium des objets : nom anglais, rareté et harmonisation (objets magiques), mots-clés
+  `
+  ALTER TABLE items ADD COLUMN name_en TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN rarity TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN attunement TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN tags TEXT NOT NULL DEFAULT '';
   `,
 ];
 
@@ -2260,6 +2270,140 @@ export function openDatabase(dataDir: string) {
     });
   }
 
+  // ------------------------------------------------------------ compendium des objets
+
+  const ITEM_COLS: [keyof ItemInput, string][] = [
+    ['name', 'name'], ['nameEn', 'name_en'], ['category', 'category'], ['rarity', 'rarity'], ['attunement', 'attunement'],
+    ['weightKg', 'weight_kg'], ['cost', 'cost'], ['damage', 'damage'], ['properties', 'properties'],
+    ['description', 'description'], ['source', 'source'], ['tags', 'tags'],
+  ];
+
+  function rowToItem(r: Row): CatalogItem {
+    return {
+      id: String(r.id),
+      name: String(r.name),
+      nameEn: String(r.name_en ?? ''),
+      category: String(r.category),
+      rarity: String(r.rarity ?? ''),
+      attunement: String(r.attunement ?? ''),
+      weightKg: r.weight_kg == null ? null : Number(r.weight_kg),
+      cost: String(r.cost),
+      damage: String(r.damage),
+      properties: String(r.properties),
+      description: String(r.description),
+      source: String(r.source),
+      tags: String(r.tags ?? ''),
+      uses: Number(r.uses ?? 0),
+    };
+  }
+
+  /** Tout le compendium des objets, avec le nombre de personnages qui ont chaque objet. */
+  function listItems(): CatalogItem[] {
+    return (
+      db.prepare(
+        `SELECT i.*, (SELECT COUNT(DISTINCT character_id) FROM character_items ci WHERE ci.item_id = i.id) AS uses
+         FROM items i ORDER BY i.name COLLATE NOCASE`,
+      ).all() as Row[]
+    ).map(rowToItem);
+  }
+
+  function getItem(id: string): CatalogItem | null {
+    const r = db.prepare(
+      `SELECT i.*, (SELECT COUNT(DISTINCT character_id) FROM character_items ci WHERE ci.item_id = i.id) AS uses FROM items i WHERE id = ?`,
+    ).get(id) as Row | undefined;
+    return r ? rowToItem(r) : null;
+  }
+
+  /** Nettoie ce qui vient de l'écran ou d'un import. */
+  function cleanItem(x: Partial<ItemInput>): ItemInput {
+    const out: ItemInput = { ...EMPTY_ITEM };
+    for (const [k] of ITEM_COLS) {
+      const v = x[k];
+      if (k === 'weightKg') out.weightKg = v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.max(0, Number(v));
+      else if (v != null) (out as unknown as Record<string, string>)[k] = String(v).trim().slice(0, k === 'description' ? 50000 : 500);
+    }
+    return out;
+  }
+
+  /** Crée (id null) ou modifie un objet du compendium. Renvoie un message d'erreur si le nom est vide ou déjà pris. */
+  function saveItem(id: string | null, input: Partial<ItemInput>): CatalogItem | string {
+    const x = cleanItem(input);
+    if (!x.name) return "Il faut un nom d'objet.";
+    const other = db.prepare('SELECT id FROM items WHERE name = ? COLLATE NOCASE').get(x.name) as Row | undefined;
+    if (other && String(other.id) !== id) return `Un objet s'appelle déjà « ${x.name} ».`;
+    const values = ITEM_COLS.map(([k]) => x[k] as string | number | null);
+    if (id) {
+      const r = db.prepare(
+        `UPDATE items SET ${ITEM_COLS.map(([, c]) => `${c} = ?`).join(', ')}, updated_at = datetime('now') WHERE id = ?`,
+      ).run(...values, id);
+      if (!r.changes) return 'Objet introuvable.';
+    } else {
+      id = newId();
+      db.prepare(`INSERT INTO items (id, ${ITEM_COLS.map(([, c]) => c).join(', ')}) VALUES (?, ${ITEM_COLS.map(() => '?').join(', ')})`).run(id, ...values);
+    }
+    return getItem(id)!;
+  }
+
+  /** Supprime un objet du compendium, sauf s'il est dans l'inventaire d'un personnage (il en disparaîtrait). */
+  function deleteItem(id: string): true | string {
+    const users = (
+      db.prepare(
+        'SELECT DISTINCT c.name FROM character_items ci JOIN characters c ON c.id = ci.character_id WHERE ci.item_id = ? ORDER BY c.name',
+      ).all(id) as Row[]
+    ).map((r) => String(r.name));
+    if (users.length) return `Dans l'inventaire de : ${users.join(', ')}. Retire-le d'abord de leur fiche.`;
+    db.prepare('DELETE FROM items WHERE id = ?').run(id);
+    return true;
+  }
+
+  /**
+   * Import en masse (MJ) : chaque objet est retrouvé par son nom.
+   * - mode 'remplir' : un objet existant ne reçoit que les champs encore vides ;
+   * - mode 'remplacer' : les champs remplis dans l'import remplacent ceux de l'objet (les champs vides de l'import ne
+   *   changent rien).
+   */
+  function importItems(list: Partial<ItemInput>[], mode: 'remplir' | 'remplacer'): { created: number; updated: number; unchanged: number } {
+    let created = 0;
+    let updated = 0;
+    let unchanged = 0;
+    tx(() => {
+      for (const raw of list) {
+        const x = cleanItem(raw);
+        if (!x.name) continue;
+        const found = db.prepare('SELECT * FROM items WHERE name = ? COLLATE NOCASE').get(x.name) as Row | undefined;
+        if (!found) {
+          saveItem(null, x);
+          created++;
+          continue;
+        }
+        const cur = rowToItem(found);
+        const next: ItemInput = { ...cur };
+        for (const [k] of ITEM_COLS) {
+          if (k === 'name') continue;
+          const v = x[k];
+          const empty = (val: unknown) => val == null || val === '';
+          if (empty(v)) continue;
+          if (mode === 'remplacer' || empty(cur[k])) (next as unknown as Record<string, unknown>)[k] = v;
+        }
+        if (ITEM_COLS.some(([k]) => next[k] !== cur[k])) {
+          saveItem(cur.id, next);
+          updated++;
+        } else unchanged++;
+      }
+    });
+    return { created, updated, unchanged };
+  }
+
+  /** Lots d'objets fournis avec l'appli (electron/itemSeeds.ts) : chacun versé une fois, sans écraser le MJ. */
+  function seedItems() {
+    for (const b of ITEM_BATCHES) {
+      const key = `items:${b.key}@v${b.version}`;
+      if (getSetting(key, false)) continue;
+      importItems(b.items, 'remplir');
+      setSetting(key, true);
+    }
+  }
+
   /** Texte de l'option d'équipement choisie (« A : Lance, 2 dagues… » → « Lance, 2 dagues… »), ou null. */
   function gearOptionText(c: Character, sourceKind: 'classe' | 'historique', sourceId: string): { option: string; text: string; label: string } | null {
     const value = c.choices.find((x) => x.sourceKind === sourceKind && x.sourceId === sourceId && x.key === 'equipement')?.value;
@@ -3408,6 +3552,7 @@ export function openDatabase(dataDir: string) {
   fillSpellScaling();
   seedArmors();
   seedWeapons();
+  seedItems();
   seedBeasts();
 
   return {
@@ -3420,6 +3565,14 @@ export function openDatabase(dataDir: string) {
     exportCampaign: (outFile: string) => exportCampaign(db, uploadsDir, outFile),
     applyStartingGear,
     refreshWeaponAttacks,
+    listItems,
+    getItem,
+    /** Personnages qui ont cet objet dans leur inventaire (à prévenir quand il change). */
+    itemCharacterIds: (id: string) =>
+      (db.prepare('SELECT DISTINCT character_id FROM character_items WHERE item_id = ?').all(id) as Row[]).map((r) => String(r.character_id)),
+    saveItem,
+    deleteItem,
+    importItems,
     registerAsset,
     listAssets,
     listDecalImages,

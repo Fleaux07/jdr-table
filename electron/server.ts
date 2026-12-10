@@ -352,6 +352,39 @@ export async function startServer(opts: ServerOptions) {
     const { characters, creatures } = db.spellUsage(String(req.params.id));
     res.json({ characters, creatures });
   });
+  // --- Compendium des objets ---
+  app.get('/api/items', gmOnly, (_req, res) => res.json(db.listItems()));
+  app.post('/api/items', gmOnly, express.json({ limit: '1mb' }), (req, res) => {
+    const r = db.saveItem(null, req.body ?? {});
+    if (typeof r === 'string') res.status(400).send(r);
+    else res.json(r);
+  });
+  app.put('/api/items/:id', gmOnly, express.json({ limit: '1mb' }), (req, res) => {
+    const id = String(req.params.id);
+    const r = db.saveItem(id, req.body ?? {});
+    if (typeof r === 'string') {
+      res.status(400).send(r);
+      return;
+    }
+    for (const cid of db.itemCharacterIds(id)) characterChanged(cid); // nom ou poids changé dans leur inventaire
+    res.json(r);
+  });
+  app.delete('/api/items/:id', gmOnly, (req, res) => {
+    const r = db.deleteItem(String(req.params.id));
+    if (typeof r === 'string') res.status(409).send(r);
+    else res.json({ ok: true });
+  });
+  // Import en masse : { items: ItemInput[], mode: 'remplir' | 'remplacer' }
+  app.post('/api/items/import', gmOnly, express.json({ limit: '50mb' }), (req, res) => {
+    const list = Array.isArray(req.body?.items) ? req.body.items : null;
+    if (!list) {
+      res.status(400).send("Import : il faut une liste d'objets.");
+      return;
+    }
+    const report = db.importItems(list, req.body?.mode === 'remplacer' ? 'remplacer' : 'remplir');
+    res.json(report);
+  });
+
   app.delete('/api/spells/:id', gmOnly, (req, res) => {
     const id = String(req.params.id);
     const { characterIds } = db.spellUsage(id);

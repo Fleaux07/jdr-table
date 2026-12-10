@@ -20,6 +20,7 @@ export function Toolbox({
   onRulerShared,
   selected,
   onOpenCompendium,
+  onOpenItems,
   decalPanel,
   explosionPanel,
   children,
@@ -32,6 +33,7 @@ export function Toolbox({
   onRulerShared: (v: boolean) => void;
   selected: Token | null; // pion sélectionné (onglet Effets)
   onOpenCompendium: () => void;
+  onOpenItems: () => void;
   decalPanel?: ReactNode; // onglet 🩸 Décors
   explosionPanel?: ReactNode; // onglet ✨ Effets : explosion posée sur la carte
   children?: ReactNode; // autres sections (ex. Personnages)
@@ -162,6 +164,9 @@ export function Toolbox({
         <h3>📚 Bibliothèque</h3>
         <button onClick={onOpenCompendium} title="Créer, modifier, dupliquer, supprimer des sorts">
           Compendium des sorts
+        </button>
+        <button onClick={onOpenItems} title="Armes, armures, équipement, objets magiques : créer, modifier, importer">
+          Compendium des objets
         </button>
       </section>
       {children}

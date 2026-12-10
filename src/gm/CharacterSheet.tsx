@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ABILITY_LIST, COIN_LABELS, COIN_NAMES, FEATURE_SOURCE_LABELS, abilityShort, signed, spellLevelLabel } from '../character/common';
-import { backgroundsApi, charactersApi, classesApi, featsApi, racesApi, spellsApi, uploadImage } from '../net/useSync';
+import { backgroundsApi, charactersApi, classesApi, featsApi, itemsApi, racesApi, spellsApi, uploadImage } from '../net/useSync';
 import { BookRef } from './BookRef';
 import { BackgroundPanel } from './BackgroundPanel';
 import { ChoiceFields, missingChoices } from './ChoiceFields';
 import { ClassFeaturesPanel } from './ClassFeaturesPanel';
 import { RacePanel } from './RacePanel';
 import { SpellCompendium } from './SpellCompendium';
+import { ItemCompendium } from './ItemCompendium';
 import { SpellProgression } from './SpellProgression';
 import { ResourcesPanel } from './ResourcesPanel';
 import { ComputedPanel } from './ComputedPanel';
@@ -178,6 +179,12 @@ export function CharacterSheet({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [compendiumOpen, setCompendiumOpen] = useState(false);
+  const [itemsOpen, setItemsOpen] = useState(false);
+  // Noms du compendium des objets, proposés quand on tape un objet dans l'inventaire
+  const [itemNames, setItemNames] = useState<string[]>([]);
+  useEffect(() => {
+    itemsApi.list().then((l) => setItemNames(l.map((x) => x.name))).catch(() => {});
+  }, [itemsOpen]);
   // Assistant de création : ouvert d'office sur une fiche vierge (ni classe, ni espèce, ni historique)
   const [wizard, setWizard] = useState(false);
   const [levelUp, setLevelUp] = useState(false); // montée de niveau, déclenchée par le MJ
@@ -794,8 +801,8 @@ export function CharacterSheet({
           ))}
         </div>
         <datalist id="cs-armors">
-          {ARMORS.map((a) => (
-            <option key={a.name} value={a.name} />
+          {[...new Set([...ARMORS.map((a) => a.name), ...itemNames])].map((n) => (
+            <option key={n} value={n} />
           ))}
         </datalist>
         <p className="muted small">
@@ -817,6 +824,24 @@ export function CharacterSheet({
             </>
           )}
         />
+        <button className="cs-add" onClick={() => setItemsOpen(true)}>
+          ＋ Ajouter des objets (Compendium)
+        </button>
+        {itemsOpen && (
+          <ItemCompendium
+            onClose={() => setItemsOpen(false)}
+            onAdd={(item, quantity) => {
+              // Même objet déjà dans le sac (sans note) : on augmente la quantité
+              const i = c.items.findIndex((x) => x.name.toLowerCase() === item.name.toLowerCase() && !x.notes);
+              update({
+                items:
+                  i >= 0
+                    ? c.items.map((x, j) => (j === i ? { ...x, quantity: x.quantity + quantity } : x))
+                    : [...c.items, { id: '', itemId: item.id, name: item.name, quantity, equipped: false, weightKg: item.weightKg, notes: '' }],
+              });
+            }}
+          />
+        )}
       </Section>
 
       <Section title="Dons" open={c.feats.length > 0}>

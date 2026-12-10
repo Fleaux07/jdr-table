@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Action, Asset, BackgroundInfo, AssetKind, CastVisual, Character, ClassInfo, FeatInfo, RaceInfo, CombatAlert, PhoneTurn, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, SpellInput, SpellSummary, SpellUsage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, TouchTarget, FxEvent } from '../shared/types';
 import { FX_DURATION, preloadSprite, type ActiveFx } from '../board/FxLayer';
 import { EXPLOSION_SPRITE } from '../shared/types';
+import type { CatalogItem, ItemInput } from '../shared/items';
 
 // L'explosion est chargée dès l'ouverture de l'écran : la première ne doit pas partir à vide.
 if (typeof window !== 'undefined') preloadSprite(EXPLOSION_SPRITE.url);
@@ -293,6 +294,23 @@ export const soundsApi = {
       method: 'POST',
       headers: { 'Content-Type': file.type || 'audio/mpeg', 'X-File-Name': encodeURIComponent(file.name) },
       body: file,
+    }),
+};
+
+export const itemsApi = {
+  list: () => api<CatalogItem[]>('/api/items'),
+  save: (id: string | null, it: ItemInput) =>
+    api<CatalogItem>(id ? `/api/items/${encodeURIComponent(id)}` : '/api/items', {
+      method: id ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(it),
+    }),
+  remove: (id: string) => api<{ ok: true }>(`/api/items/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  importMany: (items: ItemInput[], mode: 'remplir' | 'remplacer') =>
+    api<{ created: number; updated: number; unchanged: number }>('/api/items/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items, mode }),
     }),
 };
 

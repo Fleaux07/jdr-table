@@ -805,3 +805,16 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--accen
 .cs-hp-table { border-collapse: collapse; margin: 0.25rem 0; }
 .cs-hp-table td { padding: 0.1rem 0.5rem; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
 .cs-hp-table tr:last-child td { border-bottom: none; }
+
+/* Compendium des objets */
+.item-editor { display: flex; flex-direction: column; gap: 6px; }
+.item-editor h3 { margin-bottom: 4px; }
+.item-editor .row { gap: 8px; align-items: flex-end; }
+.item-field { display: flex; flex-direction: column; gap: 2px; flex: 1; font-size: 0.85rem; }
+.item-field > span { color: var(--muted, #9aa0a6); }
+.item-field input, .item-field textarea { width: 100%; box-sizing: border-box; }
+.item-text p { margin: 0.35em 0; }
+.item-fact { display: inline-block; margin-right: 12px; }
+.cp-add { margin-top: 10px; gap: 8px; align-items: center; }
+.modal.item-import { width: min(760px, 94vw); max-height: 88vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.item-import-text { width: 100%; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem; }
