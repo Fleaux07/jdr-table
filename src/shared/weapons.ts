@@ -128,7 +128,7 @@ function singular(s: string): string {
   const stop = words.findIndex((w, i) => i > 0 && /^(de|d'|du|des|en|à)/.test(w));
   const end = stop < 0 ? words.length : stop;
   return words
-    .map((w, i) => (i < end ? w.replace(/eaux$/, 'eau').replace(/([^s])s$/, '$1') : w))
+    .map((w, i) => (i < end ? w.replace(/eaux$/, 'eau').replace(/ieux$/, 'ieu').replace(/([^s])s$/, '$1') : w))
     .join(' ');
 }
 
@@ -138,17 +138,19 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * Lit le texte d'une option d'équipement de départ (« Lance, 2 dagues, paquetage d'explorateur et 11 po ») :
  * les objets (quantité en tête, mis au singulier) et les pièces d'or.
  */
-export function parseGear(text: string): { items: GearLine[]; gp: number } {
+export function parseGear(text: string): { items: GearLine[]; gp: number; sp: number } {
   let gp = 0;
+  let sp = 0;
   const items: GearLine[] = [];
   const parts = text
-    .split(/,\s*|\s+\+\s+|\s+et\s+(?=\d+\s*po\b)/)
+    .split(/,\s*|\s+\+\s+|\s+et\s+(?=\d+\s*p[oa]\b)/)
     .map((p) => p.trim())
     .filter(Boolean);
   for (const p of parts) {
-    const coins = /^(\d+)\s*po$/i.exec(p);
+    const coins = /^(\d+)\s*(po|pa)$/i.exec(p);
     if (coins) {
-      gp += Number(coins[1]);
+      if (coins[2].toLowerCase() === 'po') gp += Number(coins[1]);
+      else sp += Number(coins[1]);
       continue;
     }
     const q = /^(\d+)\s+(.+)$/.exec(p);
@@ -159,5 +161,5 @@ export function parseGear(text: string): { items: GearLine[]; gp: number } {
     if (w) name = w.name;
     items.push({ name: cap(name), quantity: qty });
   }
-  return { items, gp };
+  return { items, gp, sp };
 }

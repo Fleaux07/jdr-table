@@ -1196,7 +1196,7 @@ export interface Character {
   hpAuto: boolean;
   hpRolls: Record<string, number>;
   // Équipement de départ ajouté à l'inventaire, par source (« classe:<id> », « historique:<id> ») : option et pièces d'or
-  startingGear: Record<string, { option: string; gp: number }>; // jets de dé de vie par niveau : { "classId:niveau de classe": 7 } ; absent = valeur fixe
+  startingGear: Record<string, { option: string; gp: number; sp: number }>; // jets de dé de vie par niveau : { "classId:niveau de classe": 7 } ; absent = valeur fixe
   hpCurrent: number | null; // null = PV au maximum
   hpTemp: number;
   hitDiceUsed: number;

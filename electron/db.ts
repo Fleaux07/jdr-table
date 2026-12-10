@@ -2292,11 +2292,12 @@ export function openDatabase(dataDir: string) {
     const c = getCharacter(id);
     if (!c) return 'Personnage introuvable';
     const key = `${sourceKind}:${sourceId}`;
-    const row = db.prepare('SELECT starting_gear, gp FROM characters WHERE id = ?').get(id) as Row;
-    const record = parse<Record<string, { option: string; gp: number; tag: string; weapons: string[] }>>(row.starting_gear, {});
+    const row = db.prepare('SELECT starting_gear, gp, sp FROM characters WHERE id = ?').get(id) as Row;
+    const record = parse<Record<string, { option: string; gp: number; sp?: number; tag: string; weapons: string[] }>>(row.starting_gear, {});
     const chosen = gearOptionText(c, sourceKind, sourceId);
     tx(() => {
       let gp = Number(row.gp);
+      let sp = Number(row.sp);
       const prev = record[key];
       if (prev) {
         db.prepare('DELETE FROM character_items WHERE character_id = ? AND notes = ?').run(id, prev.tag);
@@ -2304,6 +2305,7 @@ export function openDatabase(dataDir: string) {
           db.prepare('DELETE FROM character_attacks WHERE character_id = ? AND name = ? AND item_id = (SELECT id FROM items WHERE name = ? COLLATE NOCASE)').run(id, w, w);
         }
         gp = Math.max(0, gp - prev.gp);
+        sp = Math.max(0, sp - (prev.sp ?? 0));
         delete record[key];
       }
       if (chosen) {
@@ -2327,9 +2329,10 @@ export function openDatabase(dataDir: string) {
           }
         }
         gp += gear.gp;
-        record[key] = { option: chosen.option, gp: gear.gp, tag, weapons };
+        sp += gear.sp;
+        record[key] = { option: chosen.option, gp: gear.gp, sp: gear.sp, tag, weapons };
       }
-      db.prepare(`UPDATE characters SET gp = ?, starting_gear = ?, updated_at = datetime('now') WHERE id = ?`).run(gp, json(record), id);
+      db.prepare(`UPDATE characters SET gp = ?, sp = ?, starting_gear = ?, updated_at = datetime('now') WHERE id = ?`).run(gp, sp, json(record), id);
     });
     return getCharacter(id)!;
   }
@@ -2602,7 +2605,7 @@ export function openDatabase(dataDir: string) {
       hpAuto,
       hpRolls,
       startingGear: Object.fromEntries(
-        Object.entries(parse<Record<string, { option: string; gp: number }>>(r.starting_gear, {})).map(([k, v]) => [k, { option: v.option, gp: v.gp }]),
+        Object.entries(parse<Record<string, { option: string; gp: number; sp?: number }>>(r.starting_gear, {})).map(([k, v]) => [k, { option: v.option, gp: v.gp, sp: v.sp ?? 0 }]),
       ),
       hpCurrent: r.hp_current == null ? null : Number(r.hp_current),
       hpTemp: Number(r.hp_temp),

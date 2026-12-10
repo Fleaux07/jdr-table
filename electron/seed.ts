@@ -1370,3 +1370,40 @@ export const BACKGROUNDS = BACKGROUND_SEEDS.map((b) => {
     ].join('\n'),
   };
 });
+
+// Historique hors Manuel des joueurs 2024, ajouté à la demande du MJ : « Hanté », du scénario Curse of Strahd (2016),
+// règles de 2014 (pas de valeurs de caractéristique ni de don d'origine). Sans les tables de hasard (événement,
+// personnalité, babioles). Texte reformulé d'après la fiche fournie par le MJ.
+const HAUNTED_GEAR =
+  "Coffre, pied-de-biche, marteau, 3 pieux de bois, symbole sacré, flasque d'eau bénite, menottes, miroir d'acier, flasque d'huile, boîte d'allume-feu, 3 torches, vêtements communs, babiole, 1 pa";
+BACKGROUNDS.push({
+  key: 'bg:hante',
+  version: 1,
+  name: 'Hanté',
+  featId: null as unknown as string,
+  featPreset: {},
+  effects: [
+    {
+      type: 'choix', key: 'competences', label: 'Compétences (2 au choix)', kind: 'competence',
+      options: [...SK('arcana', 'investigation', 'religion', 'survival')], count: 2, grants: 'maitrise',
+    },
+    {
+      type: 'choix', key: 'langue_exotique', label: 'Langue exotique', kind: 'langue', count: 1,
+      options: ['Abyssal', 'Céleste', 'Commun des profondeurs', 'Draconique', 'Infernal', 'Primordial', 'Profond', 'Sylvestre'],
+    },
+    { type: 'choix', key: 'langue', label: 'Autre langue', kind: 'langue', options: [], count: 1 },
+    {
+      type: 'choix', key: 'equipement', label: 'Équipement', kind: 'texte', options: ['A'], count: 1,
+      optionLabels: [`A : ${HAUNTED_GEAR}`],
+    },
+  ],
+  source: 'Curse of Strahd (2016), règles de 2014 : hors Manuel des joueurs 2024',
+  description: [
+    "Une chose terrible vous hante, dont vous n'osez pas parler et qu'aucune arme ni aucun sort ne peut chasser : une ombre, un cauchemar, un souvenir, un murmure dans le noir. Elle vous isole et vous fait douter de votre raison ; vous devez la surmonter avant qu'elle ne vous détruise.",
+    "Maîtrises de compétence. Deux au choix parmi Arcanes, Investigation, Religion et Survie",
+    'Langues. Deux au choix, dont une exotique : abyssal, céleste, commun des profondeurs, draconique, infernal, primordial, profond ou sylvestre',
+    "Équipement. Un sac de chasseur de monstres (coffre, pied-de-biche, marteau, 3 pieux de bois, symbole sacré, flasque d'eau bénite, menottes, miroir d'acier, flasque d'huile, boîte d'allume-feu et 3 torches), des vêtements communs, une babiole qui compte pour vous et 1 pa",
+    "Événement effroyable. Avant l'aventure, un sombre moment, une décision fatale ou une tragédie a décidé de votre vie, et une obscurité menace de vous consumer. Choisissez cet événement avec le MJ.",
+    "Cœur des ténèbres. On lit dans votre regard que vous avez affronté une horreur inimaginable. Même si certains vous craignent, les gens du peuple vous reçoivent avec courtoisie et font de leur mieux pour vous aider ; à moins que vous ne soyez un danger pour eux, ils peuvent même prendre les armes à vos côtés si vous affrontez seul un ennemi.",
+  ].join('\n'),
+});

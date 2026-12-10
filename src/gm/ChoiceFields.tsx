@@ -173,7 +173,7 @@ function StartingGear({ c, src, chosen }: { c: Character; src: { sourceKind: 'cl
   return (
     <p className="small">
       {done?.option === chosen ? (
-        <span className="muted">✓ Option {chosen} ajoutée à l'inventaire (objets marqués « Départ », {done.gp} po). </span>
+        <span className="muted">✓ Option {chosen} ajoutée à l'inventaire (objets marqués « Départ », {[done.gp ? `${done.gp} po` : '', done.sp ? `${done.sp} pa` : ''].filter(Boolean).join(' et ') || 'pas de pièces'}). </span>
       ) : (
         <button className="small" disabled={busy} onClick={run} title="Objets dans l'Équipement, pièces d'or dans la bourse, attaques des armes">
           🎒 {done ? `Remplacer l'option ${done.option} par l'option ${chosen} dans l'inventaire` : `Ajouter l'option ${chosen} à l'inventaire`}
