@@ -53,6 +53,9 @@ const IMAGE_TYPES: Record<string, string> = {
   'image/jpeg': '.jpg',
   'image/webp': '.webp',
   'image/gif': '.gif',
+  // Cartes animées
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
 };
 
 const SOUND_TYPES: Record<string, string> = {
@@ -98,10 +101,10 @@ export async function startServer(opts: ServerOptions) {
 
   // --- Images (cartes, pions) ---
   app.use('/uploads', express.static(db.uploadsDir, { maxAge: '1d' }));
-  app.post('/api/upload', gmOnly, express.raw({ type: 'image/*', limit: '100mb' }), (req, res) => {
+  app.post('/api/upload', gmOnly, express.raw({ type: ['image/*', 'video/mp4', 'video/webm'], limit: '500mb' }), (req, res) => {
     const ext = IMAGE_TYPES[req.headers['content-type'] ?? ''];
     if (!ext || !Buffer.isBuffer(req.body)) {
-      res.status(400).send('Format non supporté (png, jpg, webp, gif)');
+      res.status(400).send('Format non supporté (png, jpg, webp, gif, mp4, webm)');
       return;
     }
     const kind = (['map', 'token', 'handout'] as const).find((k) => k === req.query.kind) ?? 'map';

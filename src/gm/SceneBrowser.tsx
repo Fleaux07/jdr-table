@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { scenesApi } from '../net/useSync';
+import { isVideoUrl, scenesApi } from '../net/useSync';
 import type { SceneSummary } from '../shared/types';
 
 /** Minuscules, sans accents : « Forêt » et « foret » se retrouvent. */
@@ -100,7 +100,15 @@ export function SceneBrowser({ onClose }: { onClose: () => void }) {
               onMouseEnter={() => setCursor(i)}
               onClick={() => load(s)}
             >
-              <div className="thumb">{s.mapUrl ? <img src={s.mapUrl} alt="" loading="lazy" /> : <span>▦</span>}</div>
+              <div className="thumb">{s.mapUrl ? (
+                  isVideoUrl(s.mapUrl) ? (
+                    <video src={s.mapUrl + '#t=0.5'} muted preload="metadata" />
+                  ) : (
+                    <img src={s.mapUrl} alt="" loading="lazy" />
+                  )
+                ) : (
+                  <span>▦</span>
+                )}</div>
               <div className="scene-info">
                 <strong>
                   {s.name}

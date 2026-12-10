@@ -48,7 +48,15 @@ function NumberField({
 }
 
 /** Bouton qui ouvre le sélecteur de fichier image. */
-function ImagePicker({ label, onFile }: { label: string; onFile: (f: File) => void }) {
+function ImagePicker({
+  label,
+  onFile,
+  accept = 'image/png,image/jpeg,image/webp,image/gif',
+}: {
+  label: string;
+  onFile: (f: File) => void;
+  accept?: string;
+}) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -56,7 +64,7 @@ function ImagePicker({ label, onFile }: { label: string; onFile: (f: File) => vo
       <input
         ref={input}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif"
+        accept={accept}
         hidden
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -154,7 +162,7 @@ export function MapPanel({
   return (
     <Panel title="🗺️ Carte">
       <div className="row">
-        <ImagePicker label="Importer une carte" onFile={onImport} />
+        <ImagePicker label="Importer une carte" onFile={onImport} accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" />
         {scene.map && <button onClick={() => dispatch({ type: 'map/set', map: null })}>Retirer</button>}
       </div>
       <button onClick={() => openDataFolder()} title="Base de données (campagne.db), images et sauvegardes">

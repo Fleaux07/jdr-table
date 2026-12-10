@@ -7,6 +7,7 @@ import { RulerLayer } from './RulerLayer';
 import { FxLayer, type ActiveFx } from './FxLayer';
 import { CastLayer } from './CastLayer';
 import { Decals, type DecalEditing } from './Decals';
+import { isVideoUrl } from '../net/useSync';
 import { isDead, stateIcon, sceneSize, type CastVisual, type Cell, type FogZone, type Grid, type Ruler, type Scene, type ScreenSize, type Token } from '../shared/types';
 
 /** Outil du brouillard actif sur l'écran MJ. */
@@ -70,13 +71,32 @@ interface Draft {
   cursor: { x: number; y: number };
 }
 
-/** Charge une image HTML pour Konva. */
+/** Charge l'image (ou la vidéo en boucle, sans son) de la carte pour Konva. */
 function useHtmlImage(url: string | undefined) {
-  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  const [img, setImg] = useState<HTMLImageElement | HTMLVideoElement | null>(null);
   useEffect(() => {
     if (!url) {
       setImg(null);
       return;
+    }
+    if (isVideoUrl(url)) {
+      const v = document.createElement('video');
+      v.muted = true;
+      v.loop = true;
+      v.playsInline = true;
+      v.autoplay = true;
+      v.preload = 'auto';
+      v.onloadeddata = () => {
+        setImg(v);
+        void v.play().catch(() => {});
+      };
+      v.src = url;
+      return () => {
+        v.onloadeddata = null;
+        v.pause();
+        v.removeAttribute('src');
+        v.load();
+      };
     }
     const i = new window.Image();
     i.onload = () => setImg(i);
@@ -90,6 +110,19 @@ function useHtmlImage(url: string | undefined) {
 
 export function Board({ scene, width, height, transform, ruler, effects = [], castVisuals = [], gm }: BoardProps) {
   const mapImg = useHtmlImage(scene.map?.url);
+  // Carte vidéo : la couche de la carte est redessinée à chaque image.
+  const mapLayer = useRef<Konva.Layer>(null);
+  const isVideo = typeof HTMLVideoElement !== 'undefined' && mapImg instanceof HTMLVideoElement;
+  useEffect(() => {
+    if (!isVideo || !mapLayer.current) return;
+    let raf = 0;
+    const tick = () => {
+      mapLayer.current?.batchDraw();
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [isVideo, mapImg]);
   const { width: mapW, height: mapH } = sceneSize(scene);
   const { grid } = scene;
   const tool: FogTool = gm?.fogTool ?? 'none';
@@ -297,12 +330,14 @@ export function Board({ scene, width, height, transform, ruler, effects = [], ca
         if (p) gm.onDecalPlace(p.x, p.y);
       }}
     >
-      <Layer>
+      <Layer ref={mapLayer} listening={true}>
         {mapImg ? (
           <KImage name="map" image={mapImg} width={mapW} height={mapH} />
         ) : (
           <Rect name="map" width={mapW} height={mapH} fill="#3a3f35" />
         )}
+      </Layer>
+      <Layer>
         {grid.visible && <GridLines grid={grid} width={mapW} height={mapH} thick={!gm} />}
         <Decals
           decals={scene.decals ?? []}

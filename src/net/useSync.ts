@@ -189,6 +189,9 @@ export function useWindowSize(): ScreenSize {
 }
 
 /** Envoie une image au serveur (elle est enregistrée dans la bibliothèque). */
+/** Carte animée (vidéo) plutôt qu'image fixe. */
+export const isVideoUrl = (url: string | null | undefined) => !!url && /\.(mp4|webm)(\?|$)/i.test(url);
+
 export async function uploadImage(file: File, kind: AssetKind): Promise<Asset> {
   const res = await fetch(`/api/upload?kind=${kind}`, {
     method: 'POST',
@@ -199,6 +202,17 @@ export async function uploadImage(file: File, kind: AssetKind): Promise<Asset> {
   const asset = (await res.json()) as Asset;
   if (!asset.width || !asset.height) {
     // Format dont le serveur n'a pas su lire la taille : on la mesure dans le navigateur.
+    if (isVideoUrl(asset.url)) {
+      const v = document.createElement('video');
+      v.preload = 'metadata';
+      v.muted = true;
+      await new Promise<void>((ok, ko) => {
+        v.onloadedmetadata = () => ok();
+        v.onerror = () => ko(new Error('Vidéo illisible (codec non pris en charge ?)'));
+        v.src = asset.url;
+      });
+      return { ...asset, width: v.videoWidth, height: v.videoHeight };
+    }
     const img = new Image();
     img.src = asset.url;
     await img.decode();

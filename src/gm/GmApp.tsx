@@ -359,7 +359,7 @@ export function GmApp() {
           e.preventDefault();
           setDragOver(false);
           const file = e.dataTransfer.files[0];
-          if (file?.type.startsWith('image/')) importMap(file);
+          if (file?.type.startsWith('image/') || file?.type === 'video/mp4' || file?.type === 'video/webm') importMap(file);
         }}
       >
         {scene && transform && boardSize.w > 0 && (
