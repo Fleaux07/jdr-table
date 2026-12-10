@@ -2404,6 +2404,36 @@ export function openDatabase(dataDir: string) {
     }
   }
 
+  /**
+   * Objets de l'historique Hanté (noms de 2014) remplacés dans les inventaires par l'objet du Manuel des joueurs 2024
+   * (demande du MJ ; la Gourde garde son nom). Une fois ; l'ancien objet du catalogue est supprimé s'il ne sert plus.
+   */
+  const RENAMED_2014: [string, string][] = [
+    ["Boîte d'allume-feu", 'Boîte à amadou'], // MdJ 2024 p. 222
+    ['Rations/1 jour', 'Rations'], // p. 228
+    ['Corde en chanvre de 15 m', 'Corde'], // p. 224
+    ['Miroir en acier', 'Miroir'], // p. 226
+    ['Huile/flasque', 'Huile'], // p. 225-226
+    ['Eau bénite/flasque', 'Eau bénite'], // p. 224
+    ['Focaliseur arcanique/sceptre', 'Focaliseur arcanique (sceptre)'], // p. 225
+    ['Symbole sacré/amulette', 'Symbole sacré (amulette)'], // p. 228
+  ];
+  function renameItems2014() {
+    const key = 'items:renommage-2014@v1';
+    if (getSetting(key, false)) return;
+    tx(() => {
+      for (const [oldName, newName] of RENAMED_2014) {
+        const from = db.prepare('SELECT id FROM items WHERE name = ? COLLATE NOCASE').get(oldName) as Row | undefined;
+        const to = db.prepare('SELECT id FROM items WHERE name = ? COLLATE NOCASE').get(newName) as Row | undefined;
+        if (!from || !to) continue;
+        db.prepare('UPDATE character_items SET item_id = ? WHERE item_id = ?').run(String(to.id), String(from.id));
+        db.prepare('UPDATE character_attacks SET item_id = ? WHERE item_id = ?').run(String(to.id), String(from.id));
+        db.prepare('DELETE FROM items WHERE id = ? AND NOT EXISTS (SELECT 1 FROM character_items WHERE item_id = ?)').run(String(from.id), String(from.id));
+      }
+      setSetting(key, true);
+    });
+  }
+
   /** Texte de l'option d'équipement choisie (« A : Lance, 2 dagues… » → « Lance, 2 dagues… »), ou null. */
   function gearOptionText(c: Character, sourceKind: 'classe' | 'historique', sourceId: string): { option: string; text: string; label: string } | null {
     const value = c.choices.find((x) => x.sourceKind === sourceKind && x.sourceId === sourceId && x.key === 'equipement')?.value;
@@ -3553,6 +3583,7 @@ export function openDatabase(dataDir: string) {
   seedArmors();
   seedWeapons();
   seedItems();
+  renameItems2014();
   seedBeasts();
 
   return {
