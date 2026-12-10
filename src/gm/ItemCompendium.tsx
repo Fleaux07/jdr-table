@@ -5,6 +5,8 @@ import {
 } from '../shared/items';
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+/** Objet magique : une rareté, ou le mot-clé « objet magique » (potion de guérison, parchemins de sort : le MdJ 2024 ne donne pas leur rareté). */
+const isMagic = (it: CatalogItem) => !!it.rarity || /objet magique/i.test(it.tags);
 const weightText = (kg: number | null) => (kg == null ? '' : `${String(kg).replace('.', ',')} kg`);
 
 /** Ligne de caractéristiques sous le nom : « Objet merveilleux · Rare · harmonisation (par un Magicien) ». */
@@ -64,7 +66,7 @@ export function ItemCompendium({ onAdd, onClose }: { onAdd?: (item: CatalogItem,
     return (all ?? []).filter(
       (it) =>
         (!category || (category === '-' ? !it.category : norm(it.category) === category)) &&
-        (!rarity || (rarity === 'ordinaire' ? !it.rarity : rarity === 'magique' ? !!it.rarity : it.rarity === rarity)) &&
+        (!rarity || (rarity === 'ordinaire' ? !isMagic(it) : rarity === 'magique' ? isMagic(it) : it.rarity === rarity)) &&
         (!q || norm(it.name).includes(q) || norm(it.nameEn).includes(q) || norm(it.tags).includes(q)),
     );
   }, [all, query, category, rarity]);

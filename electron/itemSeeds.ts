@@ -193,4 +193,18 @@ export const ITEM_BATCHES: ItemBatch[] = [
       {"name":"Traîneau","category":"Véhicule","weightKg":150,"cost":"20 po","description":"Véhicule tracté. Une bête qui tire une calèche, une charrette, un char, un traîneau ou un chariot peut déplacer jusqu'à cinq fois sa capacité de charge de base, poids du véhicule compris ; plusieurs bêtes qui tirent le même véhicule additionnent leur capacité de charge.","source":"MdJ 2024 p. 229","tags":"véhicule"},
     ],
   },
+  {
+    // Jeu de test (inventé, pas dans le livre) : un objet par fonction des objets magiques (charges, harmonisation,
+    // non identifié, bonus +1 d'arme et de bouclier). Le MdJ 2024 ne décrit que la potion de guérison et les parchemins de sort.
+    key: 'jeu-de-test-objets-magiques',
+    version: 1,
+    items: [
+      {"name":"Baguette de test à charges","category":"Baguette","rarity":"Peu commun","weightKg":0.5,"description":"Objet de test inventé pour essayer l'appli : pas dans le Manuel des joueurs, à supprimer quand tu veux.\nRéglage conseillé dans l'inventaire. Charges : 7 sur 7, rechargées à l'aube.\nÉclair de test. Dépensez 1 charge : une étincelle jaillit du bout de la baguette (aucun effet de jeu).","source":"Jeu de test (inventé)","tags":"jeu de test, objet magique"},
+      {"name":"Anneau de test (harmonisation)","category":"Anneau","rarity":"Rare","attunement":"oui","description":"Objet de test inventé pour essayer l'appli : pas dans le Manuel des joueurs, à supprimer quand tu veux.\nRéglage conseillé dans l'inventaire. Cocher « harmonisé » (3 objets au maximum, MdJ 2024 p. 232).\nLueur. Tant que vous êtes harmonisé avec l'anneau, il brille faiblement (aucun effet de jeu).","source":"Jeu de test (inventé)","tags":"jeu de test, objet magique"},
+      {"name":"Amulette de test (non identifiée)","category":"Objet merveilleux","rarity":"Peu commun","attunement":"par un Lanceur de sorts","weightKg":0.5,"description":"Objet de test inventé pour essayer l'appli : pas dans le Manuel des joueurs, à supprimer quand tu veux.\nRéglage conseillé dans l'inventaire. Décocher « identifié » et écrire ce que voit le joueur, par exemple : Une amulette d'argent terni, froide au toucher.\nSecret. Une fois identifiée, le joueur lit ce texte (aucun effet de jeu).","source":"Jeu de test (inventé)","tags":"jeu de test, objet magique"},
+      {"name":"Épée longue +1","category":"arme","rarity":"Peu commun","weightKg":1.5,"damage":"1d8 tranchants","properties":"Polyvalente (1d10) · botte : Sape","description":"Objet de test inventé pour essayer l'appli : pas dans le Manuel des joueurs, à supprimer quand tu veux.\nBonus magique. Le « +1 » à la fin du nom s'ajoute aux jets d'attaque et de dégâts : le bouton « Attaques d'après les armes » de la fiche le prend en compte.","source":"Jeu de test (inventé)","tags":"jeu de test, objet magique"},
+      {"name":"Bouclier +1","category":"armure","rarity":"Peu commun","weightKg":3,"properties":"Bouclier, CA +2","description":"Objet de test inventé pour essayer l'appli : pas dans le Manuel des joueurs, à supprimer quand tu veux.\nBonus magique. Le « +1 » à la fin du nom s'ajoute à la CA quand le bouclier est coché « équipé » (CA +3 en tout).","source":"Jeu de test (inventé)","tags":"jeu de test, objet magique"},
+      {"name":"Potion de test (3 gorgées)","category":"Potion","rarity":"Commun","weightKg":0.25,"description":"Objet de test inventé pour essayer l'appli : pas dans le Manuel des joueurs, à supprimer quand tu veux.\nRéglage conseillé dans l'inventaire. Charges : 3 sur 3, ne se rechargent pas (une par gorgée).","source":"Jeu de test (inventé)","tags":"jeu de test, objet magique"},
+    ],
+  },
 ];
