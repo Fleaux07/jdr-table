@@ -3,6 +3,7 @@
 
 import type { Character, CharacterResource } from '../shared/types';
 import { BEASTS, beastAllowed } from '../shared/beasts';
+import { trickeryPlan } from '../shared/warlock';
 
 const RECHARGE = (r: CharacterResource) =>
   r.recharge === 'repos_court'
@@ -27,6 +28,20 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
       rageActive: false, // un repos dure au moins 1 heure, la Rage 10 minutes au plus (MdJ 2024 p. 51, 373)
       bardicDie: null, // le dé d'Inspiration bardique ne dure qu'1 heure (p. 59)
       innateSorcery: false, // Sorcellerie innée : 1 minute (p. 92)
+    });
+  };
+
+  // Rouerie magique (MdJ 2024 p. 136-137) : emplacements de pacte regagnés, une utilisation dépensée
+  const isTrickery = (key: string) => c.classes.some((k) => k.name === 'Occultiste' && `${k.classId}/rouerie` === key);
+  const trick = trickeryPlan(c);
+  const useTrickery = () => {
+    if (typeof trick === 'string') return alert(trick);
+    update({
+      resources: c.resources.map((r) => (r.key === trick.resourceKey ? { ...r, used: r.used + 1 } : r)),
+      spellSlots: c.spellSlots.map((s) => {
+        const g = s.kind === 'pacte' && trick.regain.find((x) => x.level === s.level);
+        return g ? { ...s, used: s.used - g.count } : s;
+      }),
     });
   };
 
@@ -92,6 +107,19 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
                   {left}/{r.max}
                   {r.unit ? ` ${r.unit}` : ''} · {RECHARGE(r)}
                 </span>
+                {isTrickery(r.key) && (
+                  <>
+                    {' '}
+                    <button
+                      className="ghost small"
+                      onClick={useTrickery}
+                      disabled={typeof trick === 'string'}
+                      title={typeof trick === 'string' ? trick : "Rite d'1 minute (MdJ 2024 p. 136) : rend les emplacements de pacte et dépense l'utilisation"}
+                    >
+                      🌀 Rite{typeof trick === 'string' ? '' : ` : +${trick.total} emplacement${trick.total > 1 ? 's' : ''} de pacte`}
+                    </button>
+                  </>
+                )}
                 {r.rageDamage != null && (
                   <label className="small" title="Rage en cours (MdJ 2024 p. 51) : effet 😡 sur ses pions. Cocher ne dépense pas d'utilisation.">
                     {' '}

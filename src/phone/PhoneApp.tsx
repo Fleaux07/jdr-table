@@ -8,6 +8,7 @@ import { BEASTS, beastAllowed, beastByName } from '../shared/beasts';
 import { CastFlow, NumberGrid } from './CastFlow';
 import { PhoneSpellCard } from './PhoneSpellCard';
 import { PhoneTurnBanner } from './PhoneTurn';
+import { trickeryPlan } from '../shared/warlock';
 
 type Tab = 'combat' | 'sorts' | 'competences' | 'sac' | 'perso';
 const TABS: { id: Tab; icon: string; label: string }[] = [
@@ -254,6 +255,9 @@ function PhoneResource({ r, c, send, touchTargets }: { r: CharacterResource; c: 
   // Second souffle (MdJ 2024 p. 105) : 1d10 + niveau de Guerrier PV ; le joueur lance son d10, le serveur soigne.
   const fighter = c.classes.find((k) => `${k.classId}/second_souffle` === r.key);
   const isRage = c.classes.some((k) => k.name === 'Barbare' && `${k.classId}/rage` === r.key);
+  // Rouerie magique (MdJ 2024 p. 136) : le serveur rend les emplacements de pacte
+  const isTrickery = c.classes.some((k) => k.name === 'Occultiste' && `${k.classId}/rouerie` === r.key);
+  const trick = isTrickery ? trickeryPlan(c) : null;
   const [rolling, setRolling] = useState(false);
   // Effets lançables sur la carte avec cette ressource (Conduit divin du Clerc…)
   const actions = classActions(c).filter((a) => a.resourceKey === r.key);
@@ -304,6 +308,11 @@ function PhoneResource({ r, c, send, touchTargets }: { r: CharacterResource; c: 
                 ? send({ type: 'ability/sorcery', op: 'innate' })
                 : sorcery === 'restauration'
                 ? send({ type: 'ability/sorcery', op: 'restore' })
+                : isTrickery
+                ? typeof trick === 'string'
+                  ? alert(trick)
+                  : confirm(`Rouerie magique : rite d'1 minute, puis ${trick!.total} emplacement(s) de pacte regagné(s). Utilisable une fois par Repos long. Continuer ?`) &&
+                    send({ type: 'ability/trickery' })
                 : druid && c.derived.wildShape
                 ? setShaping(true)
                 : fighter
@@ -317,7 +326,7 @@ function PhoneResource({ r, c, send, touchTargets }: { r: CharacterResource; c: 
                       : use(pool ? amount : 1)
             }
           >
-            {sorcery === 'points' ? '🔮 Sorcellerie' : sorcery === 'innee' && left > 0 ? (c.innateSorcery ? 'Active' : '✨ Activer') : sorcery === 'restauration' && left > 0 ? 'Après un Repos court' : druid && c.derived.wildShape && left > 0 ? '🐾 Se transformer' : isRage && c.rageActive ? 'En Rage' : left === 0 ? 'Épuisé' : isRage ? '😡 Entrer en Rage' : paladin ? '🙌 Imposer les mains' : pool ? 'Dépenser' : 'Utiliser'}
+            {sorcery === 'points' ? '🔮 Sorcellerie' : sorcery === 'innee' && left > 0 ? (c.innateSorcery ? 'Active' : '✨ Activer') : sorcery === 'restauration' && left > 0 ? 'Après un Repos court' : druid && c.derived.wildShape && left > 0 ? '🐾 Se transformer' : isRage && c.rageActive ? 'En Rage' : left === 0 ? 'Épuisé' : isRage ? '😡 Entrer en Rage' : isTrickery ? '🌀 Rite (1 min)' : paladin ? '🙌 Imposer les mains' : pool ? 'Dépenser' : 'Utiliser'}
           </button>
         </span>
       </div>

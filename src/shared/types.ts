@@ -335,6 +335,7 @@ export type ClientMessage =
   | { type: 'attack/start'; attackId: string } // attaque au corps à corps (ligne « Attaques » de la fiche)
   | { type: 'race/start'; traitId: string; shape: AreaShape } // trait d'espèce à zone (Souffle du drakéide)
   | { type: 'resource/use'; key: string; amount: number } // téléphone : dépenser (> 0) ou rendre (< 0) une ressource d'aptitude
+  | { type: 'ability/trickery' } // téléphone : Rouerie magique de l'Occultiste (emplacements de pacte rendus)
   | { type: 'ability/second-wind'; d10: number } // téléphone : Second souffle du Guerrier, résultat du d10 physique
   | { type: 'ability/rage'; on: boolean } // téléphone : entrer en Rage (dépense une Rage) ou y mettre fin
   | { type: 'ability/class'; actionId: string; rolls?: number[] } // téléphone : effet d'aptitude lancé comme un sort (Conduit divin…)

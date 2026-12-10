@@ -24,6 +24,7 @@ import type { Db } from './db.js';
 import { CastManager } from './cast.js';
 import { classActions } from '../src/shared/classActions.js';
 import { armorOfItem } from '../src/shared/armor.js';
+import { trickeryPlan } from '../src/shared/warlock.js';
 import { beastAllowed, beastByName } from '../src/shared/beasts.js';
 import { inspectCampaign, stagePendingImport } from './campaignFile.js';
 import { isDead, SLOT_CREATION, SPELL_FX, wildShapeEndingState, type AreaShape } from '../src/shared/types.js';
@@ -637,6 +638,26 @@ export async function startServer(opts: ServerOptions) {
    * - restore : Restauration ensorcelée (niveau 5, p. 93), après un Repos court ;
    * - metamagic : une option connue, son coût en points ; le MJ applique l'effet.
    */
+  /**
+   * Rouerie magique de l'Occultiste, depuis le téléphone (MdJ 2024 p. 136) : rite d'1 minute, puis des emplacements
+   * de Magie de pacte dépensés sont regagnés, jusqu'à la moitié du maximum (arrondie au supérieur) ; une fois par
+   * Repos long. Maître de l'occulte (niveau 20, p. 137) : tous. Calcul : src/shared/warlock.ts.
+   */
+  function trickery(characterId: string) {
+    const c = db.getCharacter(characterId);
+    if (!c) return;
+    const plan = trickeryPlan(c);
+    if (typeof plan === 'string') return casts.onNotice?.(characterId, plan);
+    for (const g of plan.regain) db.useSpellSlot(characterId, g.level, 'pacte', -g.count);
+    db.useCharacterResource(characterId, plan.resourceKey, 1);
+    const text = `🌀 Rouerie magique (rite d'1 minute) : ${plan.total} emplacement${plan.total > 1 ? 's' : ''} de pacte regagné${plan.total > 1 ? 's' : ''}${plan.master ? " (Maître de l'occulte : tous)" : ` (au plus ${Math.ceil(plan.max / 2)})`}.`;
+    casts.onNotice?.(characterId, text);
+    const t = store.scene.tokens.find((x) => x.characterId === characterId);
+    if (t) pushAlert({ kind: 'aptitude', tokenId: t.id, name: t.name, round: store.scene.combat?.round ?? 0, text });
+    characterChanged(characterId);
+    broadcastState();
+  }
+
   function sorcery(characterId: string, op: string, level: number, kind: 'normal' | 'pacte', name: string) {
     const c = db.getCharacter(characterId);
     const so = c?.derived.sorcery;
@@ -1249,6 +1270,8 @@ export async function startServer(opts: ServerOptions) {
         if (typeof msg.actionId === 'string') classAction(client.characterId, msg.actionId, Array.isArray(msg.rolls) ? msg.rolls.map(Number) : []);
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/rage') {
         rage(client.characterId, msg.on === true);
+      } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/trickery') {
+        trickery(client.characterId);
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/second-wind') {
         secondWind(client.characterId, Number(msg.d10));
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'race/start') {
