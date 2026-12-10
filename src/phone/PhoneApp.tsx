@@ -9,6 +9,8 @@ import { CastFlow, NumberGrid } from './CastFlow';
 import { PhoneSpellCard } from './PhoneSpellCard';
 import { PhoneTurnBanner } from './PhoneTurn';
 import { trickeryPlan } from '../shared/warlock';
+import { PhoneItemCard } from './PhoneItemCard';
+import { ItemBadges } from '../character/ItemCard';
 
 type Tab = 'combat' | 'sorts' | 'competences' | 'sac' | 'perso';
 const TABS: { id: Tab; icon: string; label: string }[] = [
@@ -973,8 +975,11 @@ function ArmorNotes({ c }: { c: Character }) {
 }
 
 function BagTab({ c, send }: { c: Character; send: (m: ClientMessage) => void }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const opened = c.items.find((x) => x.id === openId) ?? null;
   return (
     <>
+      {opened && <PhoneItemCard it={opened} send={send} onClose={() => setOpenId(null)} />}
       <div className="ph-coins">
         {(Object.keys(COIN_LABELS) as (keyof typeof COIN_LABELS)[]).map((k) => (
           <div key={k} className={`ph-coin ${k}`}>
@@ -986,13 +991,16 @@ function BagTab({ c, send }: { c: Character; send: (m: ClientMessage) => void })
       <H>Équipement</H>
       <ul className="ph-list">
         {c.items.map((it, i) => (
-          <li key={i}>
+          <li key={i} className="ph-item" onClick={() => setOpenId(it.id)}>
             {it.quantity !== 1 && <b>{it.quantity}× </b>}
-            {it.name}
+            <span className="ph-item-name">{it.name}</span> <ItemBadges it={it} />
             {armorOfItem(it.name) ? (
               <button
                 className={`ph-equip${it.equipped ? ' on' : ''}`}
-                onClick={() => send({ type: 'item/equip', itemId: it.id, equipped: !it.equipped })}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  send({ type: 'item/equip', itemId: it.id, equipped: !it.equipped });
+                }}
                 title={it.equipped ? 'Retirer' : 'Équiper (une seule armure et un seul bouclier à la fois)'}
               >
                 {it.equipped ? '🛡️ équipé' : 'Équiper'}

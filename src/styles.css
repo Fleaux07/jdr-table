@@ -818,3 +818,14 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--accen
 .cp-add { margin-top: 10px; gap: 8px; align-items: center; }
 .modal.item-import { width: min(760px, 94vw); max-height: 88vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .item-import-text { width: 100%; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem; }
+
+/* Objets magiques dans l'inventaire */
+.item-badge { font-size: 0.75rem; margin-left: 2px; white-space: nowrap; }
+.item-badge.charges { color: #f1c40f; }
+.cs-fold { padding: 0 4px; min-width: 20px; }
+.inv-detail { background: var(--panel); border-radius: 6px; padding: 6px 8px; margin-top: 2px; }
+.inv-detail .item-text p { margin: 0.3em 0; font-size: 0.85rem; }
+.inv-magic { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.ph-item { cursor: pointer; }
+.ph-item-name { text-decoration: underline dotted rgba(255, 255, 255, 0.35); text-underline-offset: 3px; }
+.ph-item-charges { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: 8px 0; }

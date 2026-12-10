@@ -511,7 +511,13 @@ export async function startServer(opts: ServerOptions) {
   const clients = new Map<WebSocket, Client>();
 
   server.on('upgrade', (req, socket, head) => {
-    if (req.url !== '/ws') return; // les autres (ex. rechargement Vite) sont gérés ailleurs
+    // Une connexion coupée brutalement ne doit jamais arrêter le serveur (erreur « ECONNRESET » non gérée).
+    socket.on('error', () => socket.destroy());
+    if (req.url !== '/ws') {
+      // Les autres (ex. rechargement Vite en développement) sont gérés ailleurs ; sans autre gestionnaire, on ferme.
+      if (server.listenerCount('upgrade') <= 1) socket.destroy();
+      return;
+    }
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   });
 
@@ -542,6 +548,21 @@ export async function startServer(opts: ServerOptions) {
     for (const [ws, client] of clients) sendQr(ws, client);
   }
 
+  /**
+   * Fiche envoyée au téléphone du joueur : un objet non identifié (MdJ 2024 p. 232) ne montre que ce que le MJ a écrit,
+   * ni son nom, ni sa fiche, ni ses charges.
+   */
+  function forPhone(c: Character): Character {
+    return {
+      ...c,
+      items: c.items.map((it) =>
+        it.identified === false
+          ? { ...it, name: (it.unidentifiedText ?? "").split(/\r?\n/)[0] || 'Objet non identifié', info: null, charges: null, attuned: false, notes: '' }
+          : it,
+      ),
+    };
+  }
+
   /** Une fiche a changé : le MJ la recharge, le téléphone du joueur reçoit la nouvelle version. */
   function characterChanged(id: string) {
     const c = db.getCharacter(id);
@@ -549,7 +570,7 @@ export async function startServer(opts: ServerOptions) {
     for (const [ws, client] of clients) {
       if (client.role === 'gm') send(ws, { type: 'character-changed', id });
       else if (client.role === 'sheet' && client.characterId === id) {
-        if (c) send(ws, { type: 'character', character: c });
+        if (c) send(ws, { type: 'character', character: forPhone(c) });
         else {
           send(ws, { type: 'error', message: 'Cette fiche a été supprimée par le MJ.' });
           ws.close();
@@ -1229,7 +1250,7 @@ export async function startServer(opts: ServerOptions) {
         }
         const c: Client = { role: 'sheet', characterId: character.id };
         clients.set(ws, c);
-        send(ws, { type: 'character', character });
+        send(ws, { type: 'character', character: forPhone(character) });
         sendState(ws, c); // son tour de combat
         sendCasts(ws, c); // un sort était peut-être en cours (téléphone rechargé)
       } else if (msg.type === 'hello') {
@@ -1293,6 +1314,11 @@ export async function startServer(opts: ServerOptions) {
         wildShape(client.characterId, typeof msg.form === 'string' ? msg.form : null);
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/wild-forms') {
         if (Array.isArray(msg.forms)) wildForms(client.characterId, msg.forms.map(String));
+      } else if (client?.role === 'sheet' && client.characterId && msg.type === 'item/charge') {
+        // Téléphone : charges d'un objet de SON inventaire, identifié ; bornées entre 0 et le maximum.
+        if (typeof msg.itemId === 'string' && db.useItemCharge(client.characterId, msg.itemId, Number(msg.amount))) {
+          characterChanged(client.characterId);
+        }
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'item/equip') {
         if (typeof msg.itemId === 'string') equipArmor(client.characterId, msg.itemId, msg.equipped === true);
       } else if (client?.role === 'sheet' && client.characterId && msg.type === 'ability/lay-on-hands') {

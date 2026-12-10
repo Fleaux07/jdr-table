@@ -8,6 +8,7 @@ import { ClassFeaturesPanel } from './ClassFeaturesPanel';
 import { RacePanel } from './RacePanel';
 import { SpellCompendium } from './SpellCompendium';
 import { ItemCompendium } from './ItemCompendium';
+import { InventoryRow } from './InventoryRow';
 import { SpellProgression } from './SpellProgression';
 import { ResourcesPanel } from './ResourcesPanel';
 import { ComputedPanel } from './ComputedPanel';
@@ -35,6 +36,7 @@ import {
   type CharacterSpellSlot,
   type FeatureSource,
   type SkillKey,
+  MAX_ATTUNED,
 } from '../shared/types';
 
 // ------------------------------------------------------------------ petits champs
@@ -814,16 +816,19 @@ export function CharacterSheet({
           blank={() => ({ id: '', itemId: '', name: '', quantity: 1, equipped: false, weightKg: null, notes: '' })}
           addLabel="objet"
           render={(it, set) => (
-            <>
-              <input type="number" className="tiny" min={0} value={it.quantity} onChange={(e) => set({ quantity: toNum(e.target.value) })} title="Quantité" />
-              <LazyInput className="grow" placeholder="Objet" list="cs-armors" value={it.name} onCommit={(v) => set({ name: v })} />
-              <label className="inline" title="Équipé / porté">
-                <input type="checkbox" checked={it.equipped} onChange={(e) => set({ equipped: e.target.checked })} />
-                équipé
-              </label>
-            </>
+            <InventoryRow
+              it={it}
+              set={set}
+              attunedCount={c.items.filter((x) => x.attuned).length}
+              nameInput={<LazyInput className="grow" placeholder="Objet" list="cs-armors" value={it.name} onCommit={(v) => set({ name: v })} />}
+            />
           )}
         />
+        {c.items.some((x) => x.attuned || x.info?.attunement) && (
+          <p className="small" title="MdJ 2024 p. 232">
+            ✨ Harmonisation : {c.items.filter((x) => x.attuned).length} / {MAX_ATTUNED} objets
+          </p>
+        )}
         <button className="cs-add" onClick={() => setItemsOpen(true)}>
           ＋ Ajouter des objets (Compendium)
         </button>

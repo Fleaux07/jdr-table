@@ -346,6 +346,7 @@ export type ClientMessage =
   | { type: 'ability/sorcery'; op: 'innate' | 'innate-end' | 'convert' | 'create' | 'restore' | 'metamagic'; level?: number; kind?: 'normal' | 'pacte'; name?: string }
   | { type: 'ability/wild-shape'; form: string | null } // téléphone : prendre une Forme sauvage (null : la quitter)
   | { type: 'ability/wild-forms'; forms: string[] } // téléphone : formes connues
+  | { type: 'item/charge'; itemId: string; amount: number } // téléphone : dépenser (> 0) ou rendre (< 0) des charges d'un objet
   | { type: 'item/equip'; itemId: string; equipped: boolean } // téléphone : enfiler / retirer une armure ou un bouclier
   | { type: 'cast/target'; letter: string }
   | { type: 'cast/slot'; level: number } // niveau de l'emplacement dépensé (sort du 1er niveau ou plus)
@@ -955,7 +956,42 @@ export interface CharacterItem {
   equipped: boolean;
   weightKg: number | null; // poids unitaire, s'il est renseigné dans le catalogue
   notes: string;
+  // Objets magiques (MdJ 2024 p. 232) : réglés pour cet exemplaire dans l'inventaire du personnage
+  identified?: boolean; // false : le joueur ne voit que unidentifiedText (absent = true)
+  unidentifiedText?: string; // ce que le joueur voit tant que l'objet n'est pas identifié
+  attuned?: boolean; // harmonisé (3 objets au maximum, p. 232)
+  charges?: ItemCharges | null; // baguettes, bâtons… (null = pas de charges)
+  info?: ItemDetails | null; // fiche du compendium (lecture seule ; masquée au téléphone si non identifié)
 }
+
+/** Charges d'un objet magique. Interprétation (pas dans le Manuel des joueurs) : le MJ règle le maximum et la recharge. */
+export interface ItemCharges {
+  max: number;
+  used: number;
+  recharge: 'aube' | 'repos_long' | 'repos_court' | 'jamais';
+}
+
+export const CHARGE_RECHARGE_LABELS: Record<ItemCharges['recharge'], string> = {
+  aube: "à l'aube",
+  repos_long: 'Repos long',
+  repos_court: 'Repos court ou long',
+  jamais: 'ne se recharge pas',
+};
+
+/** Ce que le compendium dit de l'objet (affiché dans l'inventaire). */
+export interface ItemDetails {
+  category: string;
+  rarity: string;
+  attunement: string;
+  cost: string;
+  damage: string;
+  properties: string;
+  description: string;
+  source: string;
+}
+
+/** Harmonisation : trois objets magiques au maximum à la fois (MdJ 2024 p. 232). */
+export const MAX_ATTUNED = 3;
 
 export interface CharacterAttack {
   id: string;

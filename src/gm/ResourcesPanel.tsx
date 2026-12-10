@@ -1,7 +1,7 @@
 // Ressources des aptitudes de classe (Rage, Inspiration bardique, points de Credo…) et repos (MdJ 2024 p. 373).
 // Le maximum se calcule d'après la classe et le niveau ; la fiche n'enregistre que ce qui est dépensé.
 
-import type { Character, CharacterResource } from '../shared/types';
+import type { Character, CharacterResource, ItemCharges } from '../shared/types';
 import { BEASTS, beastAllowed } from '../shared/beasts';
 import { trickeryPlan } from '../shared/warlock';
 
@@ -11,6 +11,13 @@ const RECHARGE = (r: CharacterResource) =>
     : r.shortRegain
       ? `${r.shortRegain} rendu(s) par un Repos court, tout par un Repos long`
       : 'Repos long';
+
+/**
+ * Charges des objets magiques rendues (interprétation, pas dans le Manuel des joueurs : le MJ règle la recharge de
+ * chaque objet ; ici on rend toutes les charges, à ajuster à la main si l'objet n'en récupère qu'une partie).
+ */
+const rechargeItems = (c: Character, when: ItemCharges['recharge'][]) =>
+  c.items.map((it) => (it.charges && when.includes(it.charges.recharge) ? { ...it, charges: { ...it.charges, used: 0 } } : it));
 
 export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Partial<Character>) => void }) {
   const setUsed = (key: string, used: number) =>
@@ -23,6 +30,7 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
       resources: c.resources.map((r) =>
         r.recharge === 'repos_court' ? { ...r, used: 0 } : r.shortRegain ? { ...r, used: Math.max(0, r.used - r.shortRegain) } : r,
       ),
+      items: rechargeItems(c, ['repos_court']),
       // Magie de pacte : emplacements rendus par un Repos court ou long (MdJ 2024 p. 135)
       spellSlots: c.spellSlots.map((s) => (s.kind === 'pacte' ? { ...s, used: 0 } : s)),
       rageActive: false, // un repos dure au moins 1 heure, la Rage 10 minutes au plus (MdJ 2024 p. 51, 373)
@@ -50,6 +58,7 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
     if (!confirm('Repos long : PV au maximum, dés de vie rendus, toutes les ressources et tous les emplacements de sort rendus ?')) return;
     update({
       resources: c.resources.map((r) => ({ ...r, used: 0 })),
+      items: rechargeItems(c, ['repos_court', 'repos_long']),
       // Les emplacements créés avec des points de Sorcellerie disparaissent (MdJ 2024 p. 93)
       spellSlots: c.spellSlots.map((s) => ({ ...s, used: 0, created: 0 })).filter((s) => s.max > 0),
       hpCurrent: null,
@@ -158,6 +167,15 @@ export function ResourcesPanel({ c, update }: { c: Character; update: (patch: Pa
         <button className="ghost small" onClick={longRest} title="MdJ 2024 p. 373">
           Repos long
         </button>
+        {c.items.some((it) => it.charges?.recharge === 'aube' && it.charges.used > 0) && (
+          <button
+            className="ghost small"
+            onClick={() => update({ items: rechargeItems(c, ['aube']) })}
+            title="Rend toutes les charges des objets qui se rechargent à l'aube (à ajuster si l'objet n'en récupère qu'une partie)"
+          >
+            🌅 Aube : charges des objets
+          </button>
+        )}
       </div>
     </div>
   );

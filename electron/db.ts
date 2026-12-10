@@ -35,6 +35,7 @@ import {
   type TraitEffect,
   type CharacterFeature,
   type CharacterItem,
+  type ItemCharges,
   type CharacterSpell,
   type CharacterSpellSlot,
   type CharacterResource,
@@ -747,6 +748,16 @@ const MIGRATIONS: string[] = [
   ALTER TABLE items ADD COLUMN rarity TEXT NOT NULL DEFAULT '';
   ALTER TABLE items ADD COLUMN attunement TEXT NOT NULL DEFAULT '';
   ALTER TABLE items ADD COLUMN tags TEXT NOT NULL DEFAULT '';
+  `,
+
+  // v34 : objets magiques dans l'inventaire (MdJ 2024 p. 232) : identifié, texte vu avant identification, harmonisé, charges
+  `
+  ALTER TABLE character_items ADD COLUMN identified INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE character_items ADD COLUMN unidentified_text TEXT NOT NULL DEFAULT '';
+  ALTER TABLE character_items ADD COLUMN attuned INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE character_items ADD COLUMN charges_max INTEGER;
+  ALTER TABLE character_items ADD COLUMN charges_used INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE character_items ADD COLUMN charges_recharge TEXT NOT NULL DEFAULT 'aube';
   `,
 ];
 
@@ -2591,7 +2602,9 @@ export function openDatabase(dataDir: string) {
     const items = (
       db
         .prepare(
-          `SELECT ci.*, i.name, i.weight_kg FROM character_items ci JOIN items i ON i.id = ci.item_id
+          `SELECT ci.*, i.name, i.weight_kg, i.category AS i_category, i.rarity AS i_rarity, i.attunement AS i_attunement,
+             i.cost AS i_cost, i.damage AS i_damage, i.properties AS i_properties, i.description AS i_description, i.source AS i_source
+           FROM character_items ci JOIN items i ON i.id = ci.item_id
            WHERE ci.character_id = ? ORDER BY ci.sort_order`,
         )
         .all(id) as Row[]
@@ -2604,6 +2617,27 @@ export function openDatabase(dataDir: string) {
         equipped: Number(i.equipped) === 1,
         weightKg: i.weight_kg == null ? null : Number(i.weight_kg),
         notes: String(i.notes),
+        identified: Number(i.identified) !== 0,
+        unidentifiedText: String(i.unidentified_text ?? ''),
+        attuned: Number(i.attuned) === 1,
+        charges:
+          i.charges_max == null
+            ? null
+            : {
+                max: Number(i.charges_max),
+                used: Number(i.charges_used),
+                recharge: (['aube', 'repos_long', 'repos_court', 'jamais'].includes(String(i.charges_recharge)) ? String(i.charges_recharge) : 'aube') as ItemCharges['recharge'],
+              },
+        info: {
+          category: String(i.i_category ?? ''),
+          rarity: String(i.i_rarity ?? ''),
+          attunement: String(i.i_attunement ?? ''),
+          cost: String(i.i_cost ?? ''),
+          damage: String(i.i_damage ?? ''),
+          properties: String(i.i_properties ?? ''),
+          description: String(i.i_description ?? ''),
+          source: String(i.i_source ?? ''),
+        },
       }),
     );
     const attacks = (
@@ -3329,6 +3363,16 @@ export function openDatabase(dataDir: string) {
     db.prepare(`UPDATE characters SET innate_sorcery = ?, updated_at = datetime('now') WHERE id = ?`).run(on ? 1 : 0, id);
   }
   /** Emplacements de sort : dépenser (+1) ou rendre (−1) un emplacement, ou en créer un (Sorcellerie, p. 93). */
+  /** Téléphone : dépenser (> 0) ou rendre (< 0) des charges d'un objet de l'inventaire, entre 0 et le maximum. */
+  function useItemCharge(characterId: string, rowId: string, amount: number): boolean {
+    const n = Math.round(Number(amount));
+    if (!Number.isFinite(n) || n === 0) return false;
+    const r = db.prepare(
+      'UPDATE character_items SET charges_used = MAX(0, MIN(charges_max, charges_used + ?)) WHERE id = ? AND character_id = ? AND charges_max IS NOT NULL AND identified = 1 AND charges_used != MAX(0, MIN(charges_max, charges_used + ?))',
+    ).run(n, rowId, characterId, n);
+    return r.changes > 0;
+  }
+
   function useSpellSlot(id: string, level: number, kind: 'normal' | 'pacte', delta: number): boolean {
     const r = db.prepare('UPDATE character_spell_slots SET used = used + ? WHERE character_id = ? AND level = ? AND kind = ? AND used + ? BETWEEN 0 AND max + created').run(delta, id, level, kind, delta);
     return r.changes > 0;
@@ -3476,8 +3520,15 @@ export function openDatabase(dataDir: string) {
       db.prepare('DELETE FROM character_items WHERE character_id = ?').run(id);
       named<CharacterItem>(c.items).forEach((it, i) =>
         db.prepare(
-          'INSERT INTO character_items (id, character_id, item_id, quantity, equipped, notes, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        ).run(newId(), id, findOrCreate('items', str(it.name)), int(it.quantity, 0, 1), it.equipped ? 1 : 0, str(it.notes), i),
+          `INSERT INTO character_items (id, character_id, item_id, quantity, equipped, notes, sort_order,
+             identified, unidentified_text, attuned, charges_max, charges_used, charges_recharge) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          newId(), id, findOrCreate('items', str(it.name)), int(it.quantity, 0, 1), it.equipped ? 1 : 0, str(it.notes), i,
+          it.identified === false ? 0 : 1, str(it.unidentifiedText), it.attuned ? 1 : 0,
+          it.charges ? int(it.charges.max, 0, 0) : null,
+          it.charges ? Math.max(0, Math.min(int(it.charges.max, 0, 0), int(it.charges.used, 0, 0))) : 0,
+          it.charges && ['aube', 'repos_long', 'repos_court', 'jamais'].includes(it.charges.recharge) ? it.charges.recharge : 'aube',
+        ),
       );
 
       db.prepare('DELETE FROM character_attacks WHERE character_id = ?').run(id);
@@ -3639,6 +3690,7 @@ export function openDatabase(dataDir: string) {
     setWildShape,
     setInnateSorcery,
     useSpellSlot,
+    useItemCharge,
     createSpellSlot,
     setWildForms,
     setCharacterPortrait,
