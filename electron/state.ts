@@ -1,5 +1,5 @@
 import { pointVisibleThroughFog, visibleThroughFog } from '../src/shared/geometry.js';
-import { abilityMod, isDead, LINKED_TOKEN_FIELDS, rageEndingState, TOKEN_EFFECTS, wildShapeEndingState, withEffect, withRage, type Action, type Character, type Combat, type Fog, type LinkedTokenField, type Scene, type Token, type TokenTemplate } from '../src/shared/types.js';
+import { abilityMod, isDead, LINKED_TOKEN_FIELDS, rageEndingState, TOKEN_EFFECTS, wildShapeEndingState, withEffect, withRage, type Action, type Character, type Combat, type Fog, type LinkedTokenField, type Scene, type Token, type TokenTemplate, type TvViewOptions } from '../src/shared/types.js';
 import { CombatEvents, reduceCombat, removeTokenFromCombat, rollInitiative, type CombatAction } from './combat.js';
 import type { Db } from './db.js';
 
@@ -57,8 +57,21 @@ export function reduce(scene: Scene, action: Action): Scene {
 
 const withFog = (scene: Scene, fog: Fog): Scene => ({ ...scene, fog });
 
-/** Ce qu'un pion montre aux joueurs : pas de PV, d'états, de lien vers le statblock… */
-function publicToken(t: Token): Token {
+/** Le pion a-t-il droit à sa barre de vie sur la télé ? (PJ = pion lié à une fiche de personnage) */
+function tvShowsHp(t: Token, tv: TvViewOptions): boolean {
+  if (t.hpMax == null || t.hpMax <= 0) return false;
+  const pc = !!t.characterId;
+  return tv.hpBars === 'all' || (tv.hpBars === 'pcs' && pc) || (tv.hpBars === 'monsters' && !pc);
+}
+
+/**
+ * Ce qu'un pion montre aux joueurs : pas de PV, d'états, de lien vers le statblock…
+ * Sauf la barre de vie, si le MJ l'a choisi (⚙️) : la proportion seulement, et les chiffres s'il les montre.
+ */
+function publicToken(t: Token, tv: TvViewOptions): Token {
+  const max = t.hpMax ?? 0;
+  const cur = Math.max(0, t.hpCurrent ?? max);
+  const temp = t.hpTemp ?? 0;
   return {
     id: t.id,
     name: t.name,
@@ -72,6 +85,13 @@ function publicToken(t: Token): Token {
     ...(isDead(t) && { dead: true }),
     // États du jeu (à terre, charmé…) : la télé les montre ; les autres notes du MJ ne partent pas.
     states: (t.conditions ?? []).filter((c) => c !== 'mort' && TOKEN_EFFECTS.some((e) => e.key === c)),
+    ...(tvShowsHp(t, tv) && {
+      tvHp: {
+        ratio: Math.min(1, cur / max),
+        temp: Math.min(1, temp / max),
+        ...(tv.hpNumbers && { text: `${cur}/${max}${temp > 0 ? ` +${temp}` : ''}` }),
+      },
+    }),
   };
 }
 
@@ -79,7 +99,7 @@ function publicToken(t: Token): Token {
  * Ce que les joueurs ont le droit de recevoir.
  * Les éléments cachés et les infos MJ sont RETIRÉS des données : ils n'arrivent jamais à la télé.
  */
-export function toPlayerView(scene: Scene): Scene {
+export function toPlayerView(scene: Scene, tv: TvViewOptions = { hpBars: 'none', hpNumbers: false }): Scene {
   // Le nom de la carte peut trahir la suite (« Repaire du dragon ») : la télé ne le reçoit pas.
   // Brouillard : la télé ne reçoit que les zones RÉVÉLÉES (sans leur nom), et seulement les pions
   // dont le centre est dans une zone révélée. Un pion dans le noir n'est donc jamais envoyé.
@@ -90,7 +110,7 @@ export function toPlayerView(scene: Scene): Scene {
       ? scene.fog.zones.filter((z) => z.revealed).map((z) => ({ ...z, name: '' }))
       : [],
   };
-  const tokens = scene.tokens.filter((t) => !t.hidden && visibleThroughFog(scene, t)).map(publicToken);
+  const tokens = scene.tokens.filter((t) => !t.hidden && visibleThroughFog(scene, t)).map((t) => publicToken(t, tv));
   return {
     ...scene,
     name: '',

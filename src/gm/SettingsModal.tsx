@@ -103,6 +103,34 @@ export function SettingsModal({
               </label>
             </section>
             <section className="setting">
+              <h3>Barres de vie sur la télé</h3>
+              <div className="field">
+                <span>Montrer la barre de vie de</span>
+                <select value={settings.tvHpBars} onChange={(e) => set({ tvHpBars: e.target.value as GmSettings['tvHpBars'] })}>
+                  <option value="none">Personne</option>
+                  <option value="pcs">Personnages joueurs</option>
+                  <option value="monsters">Monstres et PNJ</option>
+                  <option value="all">Tous les pions</option>
+                </select>
+              </div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={settings.tvHpNumbers}
+                  disabled={settings.tvHpBars === 'none'}
+                  onChange={(e) => set({ tvHpNumbers: e.target.checked })}
+                />
+                <span>
+                  <b>Avec les chiffres</b> (« 12/20 » au-dessus de la barre)
+                  <br />
+                  <span className="muted small">
+                    Décoché : la barre seule (vert, orange, rouge), sans les PV exacts. Les pions cachés ou dans le brouillard
+                    n'envoient jamais rien. Toi, tu vois toujours toutes les barres.
+                  </span>
+                </span>
+              </label>
+            </section>
+            <section className="setting">
               <h3>Attaques au corps à corps (⚔️ depuis le téléphone)</h3>
               <div className="field">
                 <span>Son du coup</span>

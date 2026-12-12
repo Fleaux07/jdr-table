@@ -51,6 +51,8 @@ export interface Token {
   dead?: boolean;
   /** États visibles de tous (télé) : seulement ceux de la liste TOKEN_EFFECTS, hors « mort ». */
   states?: string[];
+  /** Barre de vie montrée à la télé (réglage du MJ) : proportion, PV temporaires, et « 12/20 » si le MJ montre les chiffres. */
+  tvHp?: { ratio: number; temp: number; text?: string };
 }
 
 /** Effets que le MJ pose lui-même sur un pion (onglet ✨ Effets). Enregistrés dans tokens.conditions. */
@@ -668,12 +670,21 @@ export interface FxEvent {
 export interface GmSettings {
   autoAc: boolean; // true = l'appli compare le jet à la CA toute seule ; false = le MJ valide chaque attaque
   showDamageOnTv: boolean; // afficher « −7 » au-dessus de la cible sur la télé
+  // Barres de vie sur la télé : aucune, personnages joueurs, monstres et PNJ, ou tous les pions
+  tvHpBars: TvHpBars;
+  tvHpNumbers: boolean; // montrer aussi « 12/20 » au-dessus de la barre (sinon la barre seule)
   meleeSoundId: string | null; // son des attaques au corps à corps (joué quand le d20 est validé)
   meleeSprite: SpriteSheet | null; // animation du coup (planche d'images) ; null = arc dessiné par l'appli
   // Dossier des pages du Manuel des joueurs sur CE PC (p001.pdf, p186.pdf…) : boutons « 📖 p. N » ; '' = pas choisi
   rulesPdfDir: string;
 }
-export const DEFAULT_GM_SETTINGS: GmSettings = { autoAc: false, showDamageOnTv: false, meleeSoundId: null, meleeSprite: null, rulesPdfDir: '' };
+export type TvHpBars = 'none' | 'pcs' | 'monsters' | 'all';
+/** Ce que le MJ accepte de montrer à la télé (tiré de ses réglages). */
+export interface TvViewOptions {
+  hpBars: TvHpBars;
+  hpNumbers: boolean;
+}
+export const DEFAULT_GM_SETTINGS: GmSettings = { autoAc: false, showDamageOnTv: false, tvHpBars: 'none', tvHpNumbers: false, meleeSoundId: null, meleeSprite: null, rulesPdfDir: '' };
 
 /** Une planche d'images (sprite sheet) : images de même taille, rangées en lignes, lues de gauche à droite. */
 export interface SpriteSheet {

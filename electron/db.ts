@@ -1464,6 +1464,8 @@ export function openDatabase(dataDir: string) {
     const next = { ...getGmSettings() };
     if (typeof patch.autoAc === 'boolean') next.autoAc = patch.autoAc;
     if (typeof patch.showDamageOnTv === 'boolean') next.showDamageOnTv = patch.showDamageOnTv;
+    if (patch.tvHpBars === 'none' || patch.tvHpBars === 'pcs' || patch.tvHpBars === 'monsters' || patch.tvHpBars === 'all') next.tvHpBars = patch.tvHpBars;
+    if (typeof patch.tvHpNumbers === 'boolean') next.tvHpNumbers = patch.tvHpNumbers;
     if (patch.meleeSprite === null) next.meleeSprite = null;
     else if (patch.meleeSprite && typeof patch.meleeSprite === 'object') {
       const sp = patch.meleeSprite;

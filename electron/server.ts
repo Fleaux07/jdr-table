@@ -415,6 +415,8 @@ export async function startServer(opts: ServerOptions) {
   app.put('/api/gm-settings', gmOnly, express.json(), (req, res) => {
     const settings = db.setGmSettings(req.body ?? {});
     for (const [ws, c] of clients) if (c.role === 'gm') send(ws, { type: 'gm-settings', settings });
+    // Barres de vie : la télé reçoit tout de suite la carte avec (ou sans) les PV.
+    for (const [ws, c] of clients) if (c.role === 'player') sendState(ws, c);
     res.json(settings);
   });
 
@@ -522,6 +524,11 @@ export async function startServer(opts: ServerOptions) {
   });
 
   const send = (ws: WebSocket, msg: ServerMessage) => ws.send(JSON.stringify(msg));
+  /** Ce que le MJ accepte de montrer à la télé (barres de vie). */
+  const tvOptions = () => {
+    const s = db.getGmSettings();
+    return { hpBars: s.tvHpBars, hpNumbers: s.tvHpNumbers };
+  };
 
   // Les téléphones (rôle « sheet ») ne reçoivent jamais la carte : seulement leur fiche.
   const sendState = (ws: WebSocket, client: Client) => {
@@ -532,7 +539,7 @@ export async function startServer(opts: ServerOptions) {
     }
     send(ws, {
       type: 'state',
-      scene: client.role === 'gm' ? store.scene : toPlayerView(store.scene),
+      scene: client.role === 'gm' ? store.scene : toPlayerView(store.scene, tvOptions()),
     });
   };
 

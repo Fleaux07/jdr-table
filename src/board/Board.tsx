@@ -489,7 +489,7 @@ function TokenView({
         />
       )}
       {selected && <Circle x={s / 2} y={s / 2} radius={r + 6} stroke="#ffd34d" strokeWidth={4} />}
-      {gm && token.hpMax != null && <HpBar token={token} width={s} scale={scale} />}
+      {gm ? token.hpMax != null && <HpBar hp={gmHp(token)} width={s} scale={scale} /> : token.tvHp && <HpBar hp={token.tvHp} width={s} scale={scale} />}
       <Circle
         x={s / 2}
         y={s / 2}
@@ -647,12 +647,20 @@ function TvFrame({
   );
 }
 
-/** Barre de vie au-dessus d'un pion (écran MJ uniquement : la télé ne reçoit jamais les PV). */
-function HpBar({ token, width, scale }: { token: Token; width: number; scale: number }) {
+/** Barre de vie vue par le MJ : toujours avec les chiffres. */
+function gmHp(token: Token): NonNullable<Token['tvHp']> {
   const max = token.hpMax ?? 1;
   const cur = token.hpCurrent ?? max;
   const temp = token.hpTemp ?? 0;
-  const ratio = Math.max(0, Math.min(1, cur / max));
+  return { ratio: cur / max, temp: temp / max, text: `${cur}/${max}${temp > 0 ? ` +${temp}` : ''}` };
+}
+
+/**
+ * Barre de vie au-dessus d'un pion. Écran MJ : toujours. Télé : seulement les pions que le MJ a choisis (⚙️) ;
+ * le serveur n'envoie alors que la proportion, et les chiffres si le MJ les montre.
+ */
+function HpBar({ hp, width, scale }: { hp: NonNullable<Token['tvHp']>; width: number; scale: number }) {
+  const ratio = Math.max(0, Math.min(1, hp.ratio));
   // Taille minimale À L'ÉCRAN (en pixels), pour rester lisible même sur une carte à petites cases.
   const w = Math.max(width * 0.9, 40 / scale);
   const h = Math.max(width * 0.11, 6 / scale);
@@ -664,21 +672,23 @@ function HpBar({ token, width, scale }: { token: Token; width: number; scale: nu
     <Group x={x} y={y} listening={false}>
       <Rect width={w} height={h} fill="rgba(0,0,0,0.7)" stroke="#000" strokeWidth={1} cornerRadius={h / 2} />
       {ratio > 0 && <Rect width={w * ratio} height={h} fill={color} cornerRadius={h / 2} />}
-      {temp > 0 && (
-        <Rect width={Math.min(w, w * (temp / max))} height={h * 0.4} y={h * 0.6} fill="#5aa9e6" cornerRadius={h / 4} />
+      {hp.temp > 0 && (
+        <Rect width={Math.min(w, w * hp.temp)} height={h * 0.4} y={h * 0.6} fill="#5aa9e6" cornerRadius={h / 4} />
       )}
-      <Text
-        text={`${cur}/${max}${temp > 0 ? ` +${temp}` : ''}`}
-        width={w}
-        y={-font - 1}
-        align="center"
-        fontSize={font}
-        fontStyle="bold"
-        fill={cur === 0 ? '#ff6b6b' : '#fff'}
-        stroke="#000"
-        strokeWidth={font * 0.12}
-        fillAfterStrokeEnabled
-      />
+      {hp.text && (
+        <Text
+          text={hp.text}
+          width={w}
+          y={-font - 1}
+          align="center"
+          fontSize={font}
+          fontStyle="bold"
+          fill={ratio === 0 ? '#ff6b6b' : '#fff'}
+          stroke="#000"
+          strokeWidth={font * 0.12}
+          fillAfterStrokeEnabled
+        />
+      )}
     </Group>
   );
 }
