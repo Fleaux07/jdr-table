@@ -15,6 +15,7 @@ import {
   DEFAULT_GM_SETTINGS,
   DEFAULT_SCENE,
   DEFAULT_SCENE_NAME,
+  SIZE_CELLS,
   type Ability,
   type Asset,
   type AssetKind,
@@ -1673,6 +1674,90 @@ export function openDatabase(dataDir: string) {
 
   function deleteCreature(id: string) {
     db.prepare('DELETE FROM creatures WHERE id = ?').run(id);
+  }
+
+  /** Pions posés et pions de la bibliothèque reliés à une fiche (une fiche utilisée ne se supprime pas). */
+  function creatureUsage(id: string): number {
+    const n = (sql: string) => Number((db.prepare(sql).get(id) as Row).n);
+    return n('SELECT count(*) AS n FROM tokens WHERE creature_id = ?') + n('SELECT count(*) AS n FROM token_templates WHERE creature_id = ?');
+  }
+
+  /** Toutes les fiches, avec leur nombre d'utilisations (compendium des monstres). */
+  function listCreaturesWithUsage(): (Creature & { uses: number })[] {
+    const uses = new Map<string, number>();
+    for (const sql of [
+      'SELECT creature_id AS id, count(*) AS n FROM tokens WHERE creature_id IS NOT NULL GROUP BY creature_id',
+      'SELECT creature_id AS id, count(*) AS n FROM token_templates WHERE creature_id IS NOT NULL GROUP BY creature_id',
+    ]) {
+      for (const r of db.prepare(sql).all() as Row[]) uses.set(String(r.id), (uses.get(String(r.id)) ?? 0) + Number(r.n));
+    }
+    return listCreatures().map((c) => ({ ...c, uses: uses.get(c.id) ?? 0 }));
+  }
+
+  function creatureNameTaken(name: string, exceptId: string | null): boolean {
+    const r = db.prepare('SELECT id FROM creatures WHERE name = ? COLLATE NOCASE').get(name.trim()) as Row | undefined;
+    return !!r && String(r.id) !== exceptId;
+  }
+
+  /**
+   * Import de fiches (compendium des monstres) : une fiche retrouvée par son nom est complétée (champs vides
+   * seulement) ou remplacée ; sinon créée. L'image du pion d'une fiche existante est gardée.
+   */
+  function importCreatures(list: (Omit<Creature, 'id'>)[], mode: 'remplir' | 'remplacer'): { created: number; updated: number; unchanged: number } {
+    let created = 0;
+    let updated = 0;
+    let unchanged = 0;
+    const empty = (v: unknown) =>
+      v == null || v === '' || (Array.isArray(v) && v.length === 0) || (typeof v === 'object' && !Array.isArray(v) && Object.keys(v as object).length === 0);
+    tx(() => {
+      for (const x of list) {
+        if (!x.name?.trim()) continue;
+        const found = db.prepare('SELECT * FROM creatures WHERE name = ? COLLATE NOCASE').get(x.name.trim()) as Row | undefined;
+        if (!found) {
+          saveCreature({ ...x, name: x.name.trim() });
+          created++;
+          continue;
+        }
+        const cur = rowToCreature(found);
+        const next: Creature = { ...cur };
+        for (const k of Object.keys(x) as (keyof Creature)[]) {
+          if (k === 'id' || k === 'name' || k === 'tokenAssetId') continue;
+          const v = x[k as keyof typeof x];
+          if (empty(v)) continue;
+          if (mode === 'remplacer' || empty(cur[k])) (next as unknown as Record<string, unknown>)[k] = v;
+        }
+        if (JSON.stringify(next) !== JSON.stringify(cur)) {
+          saveCreature(next);
+          updated++;
+        } else unchanged++;
+      }
+    });
+    return { created, updated, unchanged };
+  }
+
+  /**
+   * Pion de la bibliothèque relié à une fiche (« Poser sur la carte » depuis le compendium) : celui qui porte le nom
+   * de la fiche, sinon un nouveau (taille d'après la catégorie de taille, image de la fiche s'il y en a une).
+   */
+  function templateForCreature(creatureId: string): TokenTemplate | null {
+    const c = getCreature(creatureId);
+    if (!c) return null;
+    const found = db
+      .prepare('SELECT id FROM token_templates WHERE creature_id = ? AND name = ? COLLATE NOCASE ORDER BY created_at LIMIT 1')
+      .get(c.id, c.name) as Row | undefined;
+    if (found) return getTemplate(String(found.id));
+    const id = newId();
+    db.prepare(
+      'INSERT INTO token_templates (id, name, color, size, image_asset_id, creature_id) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(id, c.name, c.kind === 'npc' ? '#4a7bd1' : '#b33939', SIZE_CELLS[c.size] ?? 1, c.tokenAssetId, c.id);
+    return getTemplate(id);
+  }
+
+  /** Échecs aux jets de sauvegarde contre la mort (0 à 3), écrits par le serveur (dégâts subis à 0 PV, MdJ 2024 p. 29). */
+  function setDeathFailures(id: string, n: number) {
+    db.prepare(`UPDATE characters SET death_failures = ?, updated_at = datetime('now') WHERE id = ?`).run(
+      Math.max(0, Math.min(3, Math.round(n))), id,
+    );
   }
 
   // ------------------------------------------------------------ personnages joueurs
@@ -3678,6 +3763,12 @@ export function openDatabase(dataDir: string) {
     getCreature,
     saveCreature,
     deleteCreature,
+    creatureUsage,
+    listCreaturesWithUsage,
+    creatureNameTaken,
+    importCreatures,
+    templateForCreature,
+    setDeathFailures,
     listCharacters,
     getCharacter,
     getCharacterByCode,

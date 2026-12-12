@@ -10,7 +10,12 @@ import {
   type Speed,
   type Spell,
   type Token,
+  type Scene,
+  type FxEvent,
+  type GmSettings,
 } from '../shared/types';
+import type { MonsterAction } from '../shared/creatures';
+import { MonsterActionList, MonsterAttackPanel } from './MonsterAttack';
 import { HpEditor } from './HpEditor';
 import { SpellCard } from './SpellCard';
 
@@ -131,17 +136,28 @@ export function StatSheet({
   dispatch,
   onClose,
   onCast,
+  scene,
+  castFx,
+  settings,
+  pickTarget,
 }: {
   token: Token;
   dispatch: (a: Action) => void;
   onClose: () => void;
   onCast: (spell: Spell) => void;
+  scene?: Scene;
+  castFx: (fx: FxEvent, shared: boolean) => void;
+  settings: GmSettings | null;
+  /** Choisir la cible en cliquant sur un pion de la carte (null = arrêter). */
+  pickTarget: (cb: ((tokenId: string) => void) | null) => void;
 }) {
   const [creature, setCreature] = useState<Creature | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openSpellId, setOpenSpellId] = useState<string | null>(null);
+  const [attack, setAttack] = useState<MonsterAction | null>(null);
 
   useEffect(() => {
+    setAttack(null);
     setOpenSpellId(null);
     setCreature(null);
     setError(null);
@@ -153,8 +169,6 @@ export function StatSheet({
   }, [token.creatureId]);
 
   const c = creature;
-  const skills = c ? Object.entries(c.skills) : [];
-  const saves = c ? (Object.entries(c.saves) as [Ability, number][]) : [];
 
   return (
     <>
@@ -176,10 +190,44 @@ export function StatSheet({
       {error && <p className="error">{error}</p>}
       {token.creatureId && !c && !error && <p className="muted">Chargement…</p>}
 
+      {c && attack && scene && (
+        <MonsterAttackPanel
+          key={`${token.id}:${attack.name}`}
+          attacker={token}
+          creature={c}
+          action={attack}
+          scene={scene}
+          castFx={castFx}
+          settings={settings}
+          pickTarget={pickTarget}
+          onClose={() => setAttack(null)}
+        />
+      )}
       {c && (
+        <MonsterActionList creature={c} onUse={setAttack} active={attack?.name ?? null} />
+      )}
+
+      {c && <StatBlock c={c} onOpenSpell={setOpenSpellId} />}
+    </aside>
+    </>
+  );
+}
+
+/** Bloc de statistiques d'une créature (fiche d'un pion, compendium des monstres). */
+export function StatBlock({ c, onOpenSpell }: { c: Creature; onOpenSpell: (id: string) => void }) {
+  const skills = Object.entries(c.skills);
+  const saves = Object.entries(c.saves) as [Ability, number][];
+  return (
         <div className="statblock">
           <p className="sb-sub">
-            {capitalize(c.creatureType)} de taille {SIZE_LABELS[c.size].toLowerCase()}, {c.alignment}
+            {[
+              c.creatureType
+                ? `${capitalize(c.creatureType)} de taille ${SIZE_LABELS[c.size].toLowerCase()}`
+                : `Taille ${SIZE_LABELS[c.size].toLowerCase()}`,
+              c.alignment,
+            ]
+              .filter(Boolean)
+              .join(', ')}
           </p>
           <hr />
           <Line label="Classe d'armure">
@@ -222,7 +270,7 @@ export function StatSheet({
           </Line>
           <hr />
           <Traits items={c.traits} />
-          {c.spellcasting && <SpellcastingBlock c={c} onOpenSpell={setOpenSpellId} />}
+          {c.spellcasting && <SpellcastingBlock c={c} onOpenSpell={onOpenSpell} />}
           <Traits title="Actions" items={c.actions} />
           <Traits title="Actions bonus" items={c.bonusActions} />
           <Traits title="Réactions" items={c.reactions} />
@@ -235,8 +283,5 @@ export function StatSheet({
           )}
           {c.source && <p className="muted small">Source : {c.source}</p>}
         </div>
-      )}
-    </aside>
-    </>
   );
 }

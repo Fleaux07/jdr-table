@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Board, type FogTool, type Transform } from '../board/Board';
 import { uploadImage, useSync } from '../net/useSync';
-import { DEFAULT_SCENE_NAME, sceneSize, type FogZone, type Ruler, type Scene, type ScreenSize, type Spell } from '../shared/types';
+import { DEFAULT_SCENE_NAME, sceneSize, type FogZone, type Ruler, type Scene, type ScreenSize, type Spell, type Token, type TokenTemplate } from '../shared/types';
 import { CastCards } from './CastCards';
 import { CombatAlerts } from './CombatAlerts';
 import { CombatPanel } from './CombatPanel';
@@ -16,6 +16,7 @@ import { SpellCompendium } from './SpellCompendium';
 import { ItemCompendium } from './ItemCompendium';
 import { TokenLibrary } from './TokenLibrary';
 import { StatSheet } from './StatSheet';
+import { MonsterCompendium } from './MonsterCompendium';
 import { Toolbox, type GmTool } from './Toolbox';
 import { DecalPanel, type DecalBrush } from './DecalPanel';
 import { ExplosionPanel, type ExplosionBrush } from './ExplosionPanel';
@@ -50,6 +51,7 @@ export function GmApp() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [compendiumOpen, setCompendiumOpen] = useState(false);
   const [itemsOpen, setItemsOpen] = useState(false);
+  const [monstersOpen, setMonstersOpen] = useState(false);
   const [browserOpen, setBrowserOpen] = useState(false);
   const [boardRef, boardSize] = useElementSize<HTMLDivElement>();
   const [transform, setTransform] = useState<Transform | null>(null);
@@ -95,6 +97,9 @@ export function GmApp() {
     setSheetTokenId(null);
     setSelectedId(tokenId);
   };
+  // Attaque d'un monstre (fiche du pion) : la cible peut se choisir d'un clic sur un pion de la carte.
+  const [targetPick, setTargetPick] = useState<((tokenId: string) => void) | null>(null);
+  const pickTarget = useCallback((cb: ((tokenId: string) => void) | null) => setTargetPick(() => cb), []);
   const [dragOver, setDragOver] = useState(false);
   // Brouillard : outil actif, aimantation, zone sélectionnée (réglages d'écran, non enregistrés)
   const [fogTool, setFogToolState] = useState<FogTool>('none');
@@ -261,6 +266,7 @@ export function GmApp() {
       if (e.key === 'Escape') {
         if (explosion.armed) setExplosion({ ...explosion, armed: false });
         else if (casting) setCasting(null);
+        else if (targetPick) targetPick(''); // '' : choix de la cible abandonné (la fiche reste ouverte)
         else {
           setSheetTokenId(null);
           setSheetCharacterId(null);
@@ -279,7 +285,7 @@ export function GmApp() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, selectedDecalId, dispatch, saveNow, tool, casting, explosion]);
+  }, [selectedId, selectedDecalId, dispatch, saveNow, tool, casting, explosion, targetPick]);
 
   /** Centre de la vue MJ, en pixels de la carte (pour placer les nouveaux pions). */
   const viewCenter = () => {
@@ -288,6 +294,39 @@ export function GmApp() {
       x: (boardSize.w / 2 - transform.x) / transform.scale,
       y: (boardSize.h / 2 - transform.y) / transform.scale,
     };
+  };
+
+  /** Compendium des monstres : pose un pion relié à la fiche, sur la case libre la plus proche du centre de ma vue. */
+  const placeTemplate = (tpl: TokenTemplate, hidden: boolean) => {
+    if (!scene) return;
+    const { x, y } = viewCenter();
+    const g = scene.grid;
+    const c0 = Math.floor((x - g.offsetX) / g.size);
+    const r0 = Math.floor((y - g.offsetY) / g.size);
+    const busy = (c: number, r: number) =>
+      scene.tokens.some((t) => c < t.col + t.size && c + tpl.size > t.col && r < t.row + t.size && r + tpl.size > t.row);
+    let spot = { col: c0, row: r0 };
+    search: for (let d = 0; d < 12; d++) {
+      for (let dc = -d; dc <= d; dc++) {
+        for (let dr = -d; dr <= d; dr++) {
+          if (Math.max(Math.abs(dc), Math.abs(dr)) !== d || busy(c0 + dc, r0 + dr)) continue;
+          spot = { col: c0 + dc, row: r0 + dr };
+          break search;
+        }
+      }
+    }
+    const token: Token = {
+      id: crypto.randomUUID?.() ?? Math.random().toString(36).slice(2),
+      templateId: tpl.id,
+      name: tpl.name,
+      color: tpl.color,
+      size: tpl.size,
+      imageUrl: tpl.imageUrl,
+      ...spot,
+      hidden,
+    };
+    dispatch({ type: 'token/add', token });
+    setSelectedId(token.id);
   };
 
   return (
@@ -388,8 +427,8 @@ export function GmApp() {
               rulerActive: tool === 'ruler',
               onRulerChange,
               onOpenSheet: openSheet,
-              targeting: !!casting,
-              onTokenTarget: castOn,
+              targeting: !!casting || !!targetPick,
+              onTokenTarget: (id) => (casting ? castOn(id) : targetPick?.(id)),
               decalTool: tool === 'decals',
               decalEditing: {
                 selectedId: selectedDecalId,
@@ -423,7 +462,16 @@ export function GmApp() {
           />
         )}
         {sheetToken && !sheetCharacterId && !casting && (
-          <StatSheet token={sheetToken} dispatch={dispatch} onClose={() => setSheetTokenId(null)} onCast={setCasting} />
+          <StatSheet
+            token={sheetToken}
+            dispatch={dispatch}
+            onClose={() => setSheetTokenId(null)}
+            onCast={setCasting}
+            scene={scene ?? undefined}
+            castFx={castFx}
+            settings={gmSettings}
+            pickTarget={pickTarget}
+          />
         )}
         <CastCards casts={casts} send={send} autoAc={!!gmSettings?.autoAc} />
         <CombatAlerts alerts={combatAlerts} send={send} onSelect={setSelectedId} />
@@ -431,6 +479,12 @@ export function GmApp() {
           <div className="cast-banner">
             ✨ <b>{casting.name}</b> : clique sur le pion ciblé
             <button onClick={() => setCasting(null)}>Annuler (Échap)</button>
+          </div>
+        )}
+        {targetPick && !casting && (
+          <div className="cast-banner">
+            🎯 Clique sur le pion visé par le monstre
+            <button onClick={() => targetPick('')}>Annuler (Échap)</button>
           </div>
         )}
       </main>
@@ -445,6 +499,7 @@ export function GmApp() {
           selected={scene.tokens.find((t) => t.id === selectedId) ?? null}
           onOpenCompendium={() => setCompendiumOpen(true)}
           onOpenItems={() => setItemsOpen(true)}
+          onOpenMonsters={() => setMonstersOpen(true)}
           explosionPanel={<ExplosionPanel brush={explosion} onBrush={setExplosion} />}
           decalPanel={
             <DecalPanel
@@ -470,6 +525,7 @@ export function GmApp() {
       {browserOpen && <SceneBrowser onClose={() => setBrowserOpen(false)} />}
       {compendiumOpen && <SpellCompendium onClose={() => setCompendiumOpen(false)} />}
       {itemsOpen && <ItemCompendium onClose={() => setItemsOpen(false)} />}
+      {monstersOpen && scene && <MonsterCompendium onClose={() => setMonstersOpen(false)} onPlace={placeTemplate} />}
       {settingsOpen && <SettingsModal settings={gmSettings} onChange={setGmSettings} onClose={() => setSettingsOpen(false)} />}
     </div>
   );

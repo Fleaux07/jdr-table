@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, Asset, BackgroundInfo, AssetKind, CastVisual, Character, ClassInfo, FeatInfo, RaceInfo, CombatAlert, PhoneTurn, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, SpellInput, SpellSummary, SpellUsage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, TouchTarget, FxEvent } from '../shared/types';
+import type { Ability, Action, Creature, Asset, BackgroundInfo, AssetKind, CastVisual, Character, ClassInfo, FeatInfo, RaceInfo, CombatAlert, PhoneTurn, CharacterSummary, ClientMessage, GmCast, GmSettings, PhoneCast, QrInfo, SpellInput, SpellSummary, SpellUsage, GmInfo, Scene, SceneSummary, ScreenSize, Ruler, ServerMessage, Sound, Spell, TokenTemplate, TouchTarget, FxEvent } from '../shared/types';
 import { FX_DURATION, preloadSprite, type ActiveFx } from '../board/FxLayer';
 import { EXPLOSION_SPRITE } from '../shared/types';
 import type { CatalogItem, ItemInput } from '../shared/items';
+import type { CreatureInput } from '../shared/creatures';
 
 // L'explosion est chargée dès l'ouverture de l'écran : la première ne doit pas partir à vide.
 if (typeof window !== 'undefined') preloadSprite(EXPLOSION_SPRITE.url);
@@ -295,6 +296,51 @@ export const soundsApi = {
       headers: { 'Content-Type': file.type || 'audio/mpeg', 'X-File-Name': encodeURIComponent(file.name) },
       body: file,
     }),
+};
+
+const postJson = (body: unknown): RequestInit => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+/** Défenses d'un pion (attaque d'un monstre) : voir /api/tokens/:id/defense. */
+export interface TokenDefense {
+  ac: number | null;
+  resistances: string;
+  vulnerabilities: string;
+  immunities: string;
+  saves: Record<Ability, number> | null;
+  isCharacter: boolean;
+  deathFailures: number | null;
+  conditional: string; // Résistances sous condition : rappelées, non comptées
+}
+export interface MonsterHitUndo {
+  tokenId: string;
+  hpCurrent: number | null;
+  hpTemp: number;
+  deathFailures: number | null;
+}
+
+/** Compendium des monstres (bestiaire) et coups des monstres. */
+export const creaturesApi = {
+  list: () => api<(Creature & { uses: number })[]>('/api/creatures'),
+  save: (id: string | null, c: CreatureInput) =>
+    api<Creature>(id ? `/api/creatures/${encodeURIComponent(id)}` : '/api/creatures', {
+      ...postJson(c),
+      method: id ? 'PUT' : 'POST',
+    }),
+  remove: (id: string) => api<{ ok: true }>(`/api/creatures/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  importMany: (creatures: CreatureInput[], mode: 'remplir' | 'remplacer') =>
+    api<{ created: number; updated: number; unchanged: number }>('/api/creatures/import', postJson({ creatures, mode })),
+  template: (id: string) => api<TokenTemplate>(`/api/creatures/${encodeURIComponent(id)}/template`, { method: 'POST' }),
+  defense: (tokenId: string) => api<TokenDefense>(`/api/tokens/${encodeURIComponent(tokenId)}/defense`),
+  hit: (tokenId: string, damage: number, crit: boolean) =>
+    api<{ undo: MonsterHitUndo; hpBefore: number; hpAfter: number; tempAbsorbed: number; notes: string[] }>(
+      '/api/monster-hit',
+      postJson({ tokenId, damage, crit }),
+    ),
+  undoHit: (undo: MonsterHitUndo) => api<{ ok: true }>('/api/monster-hit/undo', postJson(undo)),
 };
 
 export const itemsApi = {

@@ -5,6 +5,7 @@ import path from 'node:path';
 import express from 'express';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type {
+  Ability,
   AssetKind,
   Character,
   ClientMessage,
@@ -25,9 +26,10 @@ import { CastManager } from './cast.js';
 import { classActions } from '../src/shared/classActions.js';
 import { armorOfItem } from '../src/shared/armor.js';
 import { trickeryPlan } from '../src/shared/warlock.js';
+import { normalizeCreature } from '../src/shared/creatures.js';
 import { beastAllowed, beastByName } from '../src/shared/beasts.js';
 import { inspectCampaign, stagePendingImport } from './campaignFile.js';
-import { isDead, SLOT_CREATION, SPELL_FX, wildShapeEndingState, type AreaShape } from '../src/shared/types.js';
+import { abilityMod, isDead, SLOT_CREATION, SPELL_FX, wildShapeEndingState, type AreaShape } from '../src/shared/types.js';
 import { concentrationDc, type CombatEventMap } from './combat.js';
 import { SceneStore, toPlayerView } from './state.js';
 import { pointVisibleThroughFog, tokenDistanceCells } from '../src/shared/geometry.js';
@@ -216,6 +218,158 @@ export async function startServer(opts: ServerOptions) {
     const c = db.getCreature(String(req.params.id));
     if (c) res.json(c);
     else res.status(404).send('Fiche introuvable');
+  });
+
+  // --- Compendium des monstres : toutes les fiches, création, modification, suppression, import ---
+  app.get('/api/creatures', gmOnly, (_req, res) => res.json(db.listCreaturesWithUsage()));
+  const saveCreatureFrom = (id: string | null, body: unknown, res: express.Response) => {
+    const input = body && typeof body === 'object' ? normalizeCreature(body as Record<string, unknown>) : null;
+    if (!input) return void res.status(400).send('Il faut au moins un nom.');
+    if (db.creatureNameTaken(input.name, id)) return void res.status(409).send(`Une fiche « ${input.name} » existe déjà.`);
+    const cur = id ? db.getCreature(id) : null;
+    if (id && !cur) return void res.status(404).send('Fiche introuvable');
+    const saved = db.saveCreature({ ...input, id: id ?? undefined, tokenAssetId: cur?.tokenAssetId ?? null });
+    // Les pions posés reprennent les PV max de la fiche s'ils n'en ont pas de propres : la carte est renvoyée.
+    broadcastState();
+    res.json(saved);
+  };
+  app.post('/api/creatures', gmOnly, express.json({ limit: '5mb' }), (req, res) => saveCreatureFrom(null, req.body, res));
+  app.put('/api/creatures/:id', gmOnly, express.json({ limit: '5mb' }), (req, res) => saveCreatureFrom(String(req.params.id), req.body, res));
+  app.delete('/api/creatures/:id', gmOnly, (req, res) => {
+    const id = String(req.params.id);
+    const uses = db.creatureUsage(id);
+    if (uses > 0) {
+      res.status(409).send(`Fiche utilisée par ${uses} pion(s) (posés ou dans « Mes pions ») : retire-les d'abord.`);
+      return;
+    }
+    db.deleteCreature(id);
+    res.json({ ok: true });
+  });
+  app.post('/api/creatures/import', gmOnly, express.json({ limit: '50mb' }), (req, res) => {
+    const list = Array.isArray(req.body?.creatures) ? (req.body.creatures as unknown[]) : null;
+    if (!list) return void res.status(400).send('Import : il faut une liste de fiches.');
+    const clean = list
+      .map((x) => (x && typeof x === 'object' ? normalizeCreature(x as Record<string, unknown>) : null))
+      .filter((x): x is NonNullable<typeof x> => !!x);
+    res.json(db.importCreatures(clean, req.body?.mode === 'remplacer' ? 'remplacer' : 'remplir'));
+  });
+  /** Pion de « Mes pions » relié à la fiche (créé au besoin) : le compendium le pose ensuite sur la carte. */
+  app.post('/api/creatures/:id/template', gmOnly, (req, res) => {
+    const tpl = db.templateForCreature(String(req.params.id));
+    if (!tpl) return void res.status(404).send('Fiche introuvable');
+    broadcastTemplates();
+    res.json(tpl);
+  });
+
+  /**
+   * Défenses d'un pion de la carte affichée, pour l'attaque d'un monstre : CA, Résistances / Vulnérabilités /
+   * Immunités (texte), bonus de sauvegarde. Personnage : sa fiche (Résistances des traits, Rage sur le pion).
+   */
+  app.get('/api/tokens/:id/defense', gmOnly, (req, res) => {
+    const t = store.scene.tokens.find((x) => x.id === String(req.params.id));
+    if (!t) return void res.status(404).send('Pion introuvable');
+    const out = {
+      ac: null as number | null,
+      resistances: '',
+      vulnerabilities: '',
+      immunities: '',
+      saves: null as Record<Ability, number> | null,
+      isCharacter: !!t.characterId,
+      deathFailures: null as number | null,
+      conditional: '', // Résistances sous condition (rappel seulement)
+    };
+    if (t.characterId) {
+      const c = db.getCharacter(t.characterId);
+      if (c) {
+        out.ac = c.ac;
+        // Résistances sans condition : comptées. Celles « pendant la Rage » : seulement si le pion est en Rage
+        // (MdJ 2024 p. 51 : contondants, perforants, tranchants). Les autres conditions : rappelées, au MJ de voir.
+        const raging = (t.conditions ?? []).includes('rage');
+        const res2: string[] = [];
+        const cond: string[] = [];
+        for (const r of c.derived.resistances) {
+          if (!r.condition) res2.push(r.damage);
+          else if (/rage/i.test(r.condition)) {
+            if (raging) res2.push(`${r.damage} (Rage)`);
+          } else cond.push(`${r.damage} (${r.condition})`);
+        }
+        if (raging && !c.derived.resistances.some((r) => /rage/i.test(r.condition))) res2.push('contondant, perforant, tranchant (Rage)');
+        out.resistances = res2.join(', ');
+        out.conditional = cond.join(', ');
+        out.saves = c.derived.saves;
+        out.deathFailures = c.deathFailures;
+      }
+    } else if (t.creatureId) {
+      const c = db.getCreature(t.creatureId);
+      if (c) {
+        out.ac = c.ac;
+        out.resistances = c.damageResistances;
+        out.vulnerabilities = c.damageVulnerabilities;
+        out.immunities = c.damageImmunities;
+        const saves = {} as Record<Ability, number>;
+        for (const a of ['str', 'dex', 'con', 'int', 'wis', 'cha'] as Ability[]) saves[a] = c.saves[a] ?? abilityMod(c.abilities[a]);
+        out.saves = saves;
+      }
+    }
+    res.json(out);
+  });
+
+  /**
+   * Coup d'un monstre (ou d'un PNJ) sur un pion, depuis la fiche du MJ. Les dégâts arrivent déjà réduits
+   * (Résistance…) ; ici : PV temporaires d'abord (MdJ 2024 p. 29), puis PV, sans descendre sous 0 (p. 27).
+   * Personnage déjà à 0 PV : un échec au jet de sauvegarde contre la mort, deux sur un Coup critique, et la mort
+   * si les dégâts atteignent son maximum de PV (p. 29). Tomber à 0 avec un excédent au moins égal au maximum de
+   * PV : mort sur le coup (Dégâts massifs, p. 28). Renvoie de quoi annuler.
+   */
+  app.post('/api/monster-hit', gmOnly, express.json(), (req, res) => {
+    const t = store.scene.tokens.find((x) => x.id === String(req.body?.tokenId));
+    const damage = Math.max(0, Math.floor(Number(req.body?.damage) || 0));
+    const crit = req.body?.crit === true;
+    if (!t || t.hpMax == null) return void res.status(400).send("Ce pion n'a pas de PV.");
+    const cur = Math.max(0, t.hpCurrent ?? t.hpMax);
+    const temp = t.hpTemp ?? 0;
+    const undo = { tokenId: t.id, hpCurrent: t.hpCurrent ?? null, hpTemp: temp, deathFailures: null as number | null };
+    const notes: string[] = [];
+    const character = t.characterId ? db.getCharacter(t.characterId) : null;
+    const absorbed = Math.min(temp, damage);
+    const rest = damage - absorbed;
+    const after = Math.max(0, cur - rest);
+    if (damage > 0) store.apply({ type: 'token/update', id: t.id, patch: { hpTemp: temp - absorbed, hpCurrent: after } });
+    if (character && damage > 0) {
+      if (cur === 0 && rest > 0) {
+        undo.deathFailures = character.deathFailures;
+        const fails = Math.min(3, character.deathFailures + (crit ? 2 : 1));
+        db.setDeathFailures(character.id, fails);
+        notes.push(`Dégâts à 0 PV : ${crit ? '2 échecs (Coup critique)' : '1 échec'} au JS contre la mort (${fails}/3, MdJ 2024 p. 29).`);
+        if (fails >= 3) notes.push('3 échecs : le personnage meurt (p. 29).');
+        if (rest >= t.hpMax) notes.push(`Dégâts (${rest}) ≥ PV max (${t.hpMax}) : le personnage meurt (p. 29).`);
+      } else if (after === 0 && rest - cur >= t.hpMax) {
+        notes.push(`Dégâts massifs : excédent de ${rest - cur} ≥ PV max (${t.hpMax}), mort sur le coup (MdJ 2024 p. 28).`);
+      } else if (after === 0) {
+        notes.push('À 0 PV : Inconscient, jets de sauvegarde contre la mort (MdJ 2024 p. 28-29).');
+      }
+      characterChanged(character.id);
+    } else if (!character && after === 0 && cur > 0) {
+      notes.push('À 0 PV : un monstre meurt, sauf si le MJ le traite comme un personnage (MdJ 2024 p. 28).');
+    }
+    broadcastState();
+    res.json({ undo, hpBefore: cur, hpAfter: after, tempAbsorbed: absorbed, notes });
+  });
+  app.post('/api/monster-hit/undo', gmOnly, express.json(), (req, res) => {
+    const u = req.body ?? {};
+    const t = store.scene.tokens.find((x) => x.id === String(u.tokenId));
+    if (!t) return void res.status(404).send('Pion introuvable');
+    store.apply({
+      type: 'token/update',
+      id: t.id,
+      patch: { hpCurrent: u.hpCurrent == null ? null : Math.max(0, Number(u.hpCurrent)), hpTemp: Math.max(0, Number(u.hpTemp) || 0) },
+    });
+    if (t.characterId) {
+      if (u.deathFailures != null) db.setDeathFailures(t.characterId, Number(u.deathFailures));
+      characterChanged(t.characterId);
+    }
+    broadcastState();
+    res.json({ ok: true });
   });
 
   // --- Personnages joueurs (gestion réservée au MJ ; le téléphone reçoit sa fiche par la connexion temps réel) ---

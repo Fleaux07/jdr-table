@@ -829,3 +829,31 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--accen
 .ph-item { cursor: pointer; }
 .ph-item-name { text-decoration: underline dotted rgba(255, 255, 255, 0.35); text-underline-offset: 3px; }
 .ph-item-charges { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: 8px 0; }
+
+/* Tour d'un monstre (fiche du pion) */
+.ma-list { display: flex; flex-direction: column; gap: 4px; }
+.ma-row { display: flex; gap: 4px; align-items: stretch; }
+.ma-btn { flex: 1; display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 1px; padding: 4px 8px; }
+.ma-btn small { color: var(--muted); }
+.ma-btn.save { border-left: 3px solid #ff9a3c; }
+.ma-row.active .ma-btn { border-color: var(--accent); }
+.ma-panel { background: var(--panel-2); border: 1px solid var(--accent); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.ma-panel header { justify-content: space-between; }
+.ma-panel h4 { margin: 0; }
+.ma-panel p { margin: 0; }
+.ma-desc { max-height: 6em; overflow: auto; }
+.ma-target select { flex: 1; min-width: 0; }
+.ma-step { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--border); padding-top: 6px; }
+.ma-result { font-size: 0.9rem; }
+.ma-result.hit b { color: var(--ok); }
+.ma-result.miss b { color: var(--danger); }
+.ma-part { justify-content: space-between; flex-wrap: wrap; }
+.ma-part select { max-width: 11em; }
+.ma-rider { color: #e0a030; }
+.ma-panel input.tiny { width: 4.5em; }
+.ma-log { margin: 0; padding-left: 1.2em; }
+.ma-log li.undone { opacity: 0.55; text-decoration: line-through; }
+
+/* Compendium des monstres */
+.creature-editor .small-field { flex: 0 1 6.5em; }
+.creature-editor .row { flex-wrap: wrap; align-items: flex-end; }

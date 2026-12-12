@@ -21,6 +21,7 @@ export function Toolbox({
   selected,
   onOpenCompendium,
   onOpenItems,
+  onOpenMonsters,
   decalPanel,
   explosionPanel,
   children,
@@ -34,6 +35,7 @@ export function Toolbox({
   selected: Token | null; // pion sélectionné (onglet Effets)
   onOpenCompendium: () => void;
   onOpenItems: () => void;
+  onOpenMonsters: () => void;
   decalPanel?: ReactNode; // onglet 🩸 Décors
   explosionPanel?: ReactNode; // onglet ✨ Effets : explosion posée sur la carte
   children?: ReactNode; // autres sections (ex. Personnages)
@@ -167,6 +169,9 @@ export function Toolbox({
         </button>
         <button onClick={onOpenItems} title="Armes, armures, équipement, objets magiques : créer, modifier, importer">
           Compendium des objets
+        </button>
+        <button onClick={onOpenMonsters} title="Monstres et PNJ : lire, créer, modifier, importer, poser sur la carte">
+          Compendium des monstres
         </button>
       </section>
       {children}
