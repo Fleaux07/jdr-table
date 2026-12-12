@@ -116,14 +116,18 @@ export interface MonsterAction {
 
 const num = (s: string) => Number(s.replace(',', '.'));
 
-/** « tranchants » → « tranchant » ; « de poison » → « poison ». */
+/** « tranchants » → « tranchant » ; « de poison » → « poison » ; « contondants ou tranchants » → « contondant ou tranchant ». */
 function damageType(word: string): string {
-  return word.toLowerCase().replace(/s$/, '');
+  return word
+    .toLowerCase()
+    .split(/\s+ou\s+(?:de\s+|d['’])?/)
+    .map((w) => w.replace(/s$/, ''))
+    .join(' ou ');
 }
 
 /** Les dégâts d'un passage de texte, dans l'ordre : « 5 (1d6 + 2) dégâts tranchants plus 7 (2d6) dégâts de poison ». */
 export function parseDamageParts(text: string): DamagePart[] {
-  const re = /(\d+)\s*(?:\(\s*(\d+)\s*d\s*(\d+)\s*(?:([+\-−])\s*(\d+))?\s*\))?\s*dégâts?\s+(?:de\s+|d['’])?([a-zA-ZÀ-ÿ]+)/g;
+  const re = /(\d+)\s*(?:\(\s*(\d+)\s*d\s*(\d+)\s*(?:([+\-−])\s*(\d+))?\s*\))?\s*dégâts?\s+(?:de\s+|d['’])?([a-zA-ZÀ-ÿ]+(?:\s+ou\s+(?:de\s+|d['’])?[a-zA-ZÀ-ÿ]+)?)/g;
   const parts: DamagePart[] = [];
   for (const m of text.matchAll(re)) {
     const sign = m[4] === '+' ? 1 : -1;
@@ -180,7 +184,7 @@ export function parseMonsterAction(a: NamedText): MonsterAction {
   };
   if (/^attaques? multiples?/i.test(a.name)) return { ...base, kind: 'multi' };
 
-  const head = /^(?:attaque\s+)?(?:au\s+)?(corps à corps(?:\s+ou\s+à distance)?|à distance)\b[^:]*:\s*([+\-−]\s*\d+)/i.exec(desc);
+  const head = /^(?:attaque\s+(?:d['’]arme\s+|de\s+sort\s+)?)?(?:au\s+)?(corps à corps(?:\s+ou\s+à distance)?|à distance)\b[^:]*:\s*([+\-−]\s*\d+)/i.exec(desc);
   if (head) {
     const hit = /Touché\s*:\s*(.*)$/is.exec(desc);
     const [sentence, after] = hit ? firstSentence(hit[1]) : ['', ''];
@@ -243,6 +247,11 @@ export function suggestFactor(
   type: string,
   def: { resistances: string; vulnerabilities: string; immunities: string },
 ): { factor: DamageFactor; why: string } {
+  const alts = type.split(' ou ');
+  if (alts.length > 1) {
+    const each = alts.map((x) => suggestFactor(x, def));
+    return each.every((x) => x.factor === each[0].factor) ? each[0] : { factor: 1, why: `Type au choix (${type}) : à trancher` };
+  }
   const t = norm(type);
   if (!t) return { factor: 1, why: '' };
   const has = (text: string) => norm(text).includes(t) || /tous les degats/.test(norm(text));

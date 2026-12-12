@@ -69,6 +69,7 @@ import { hitPointsOf } from '../src/shared/creation.js';
 import { WEAPONS, parseGear, proficientWith, weaponAttack, weaponOfItem } from '../src/shared/weapons.js';
 import { BACKGROUNDS, CLASSES, FEATS, RACES, SPELLS } from './seed.js';
 import { ITEM_BATCHES } from './itemSeeds.js';
+import { CREATURE_BATCHES } from './creatureSeeds.js';
 import { EMPTY_ITEM, type CatalogItem, type ItemInput } from '../src/shared/items.js';
 
 /**
@@ -1751,6 +1752,27 @@ export function openDatabase(dataDir: string) {
       'INSERT INTO token_templates (id, name, color, size, image_asset_id, creature_id) VALUES (?, ?, ?, ?, ?, ?)',
     ).run(id, c.name, c.kind === 'npc' ? '#4a7bd1' : '#b33939', SIZE_CELLS[c.size] ?? 1, c.tokenAssetId, c.id);
     return getTemplate(id);
+  }
+
+  /**
+   * Lots de fiches fournis avec l'appli (electron/creatureSeeds.ts) : chacun versé une fois, sans écraser le MJ.
+   * `publicDir` : dossier des fichiers du site, où sont les images des pions (creatures/…).
+   */
+  function seedCreatures(publicDir: string) {
+    for (const b of CREATURE_BATCHES) {
+      const key = `creatures:${b.key}@v${b.version}`;
+      if (getSetting(key, false)) continue;
+      importCreatures(b.creatures.map((x) => x.creature), 'remplir');
+      for (const x of b.creatures) {
+        if (!x.image) continue;
+        const row = db.prepare('SELECT id, token_asset_id FROM creatures WHERE name = ? COLLATE NOCASE').get(x.creature.name) as Row | undefined;
+        const file = path.join(publicDir, x.image);
+        if (!row || row.token_asset_id || !fs.existsSync(file)) continue;
+        const asset = registerAsset(fs.readFileSync(file), path.extname(file), x.creature.name, 'token');
+        db.prepare(`UPDATE creatures SET token_asset_id = ?, updated_at = datetime('now') WHERE id = ?`).run(asset.id, String(row.id));
+      }
+      setSetting(key, true);
+    }
   }
 
   /** Échecs aux jets de sauvegarde contre la mort (0 à 3), écrits par le serveur (dégâts subis à 0 PV, MdJ 2024 p. 29). */
@@ -3769,6 +3791,7 @@ export function openDatabase(dataDir: string) {
     importCreatures,
     templateForCreature,
     setDeathFailures,
+    seedCreatures,
     listCharacters,
     getCharacter,
     getCharacterByCode,

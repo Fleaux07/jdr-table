@@ -91,6 +91,12 @@ export function lanAddresses(): string[] {
 
 export async function startServer(opts: ServerOptions) {
   const { db } = opts;
+  // Fiches de monstres fournies avec l'appli, avec l'image de leur pion (public/ en développement, dist-web sinon).
+  try {
+    db.seedCreatures(opts.dev ? path.resolve(opts.webDir, '..', 'public') : opts.webDir);
+  } catch (e) {
+    console.error('Fiches de monstres fournies : versement impossible', e);
+  }
   const store = new SceneStore(db);
 
   const app = express();
