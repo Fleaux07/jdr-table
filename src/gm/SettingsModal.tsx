@@ -239,7 +239,9 @@ export function SettingsModal({
                 >
                   📁 Choisir le dossier…
                 </button>
-                <span className="muted small">{settings?.rulesPdfDir || 'Pas encore choisi'}</span>
+                <span className="muted small path-text" title={settings?.rulesPdfDir || ''}>
+                  {settings?.rulesPdfDir || 'Pas encore choisi'}
+                </span>
                 {settings?.rulesPdfDir && (
                   <button className="ghost" onClick={() => rulesApi.open(186).catch((e: Error) => setError(e.message))} title="Ouvrir la page 186 pour essayer">
                     📖 Essayer (p. 186)

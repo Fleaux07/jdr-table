@@ -435,7 +435,12 @@ body.phone { overflow: auto; background: #16151a; }
 
 /* ---------- Paramètres du MJ ---------- */
 .brand .settings-btn { padding: 2px 6px; font-size: 1.05rem; }
+/* Plus haute que l'écran (barres de vie, sons, PDF, export…) : la fenêtre défile, l'en-tête reste visible. */
+.modal.settings-modal { overflow-y: auto; max-height: 86vh; }
+.settings-modal > * { flex-shrink: 0; }
+.settings-modal > .modal-header { position: sticky; top: -14px; z-index: 1; background: var(--panel); padding: 14px 0 6px; margin-top: -14px; }
 .settings-modal .setting { display: flex; flex-direction: column; gap: 12px; }
+.settings-modal .path-text { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
 .settings-modal h3 { margin: 4px 0 0; font-size: 1rem; }
 .settings-modal .check { align-items: flex-start; gap: 10px; }
 .settings-modal .check input { margin-top: 4px; }
